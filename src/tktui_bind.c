@@ -412,8 +412,8 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
 
     serial++;
     TuiWin_RootPos(w, &wx, &wy);
-    TuiCanvas_Unit(w, &cw, &ch);
-    if (!TuiCanvas_Point(w, ev, &px, &py)) { px = ev->rootX - wx; py = ev->rootY - wy; }
+    TuiWin_Unit(w, &cw, &ch);
+    TuiWin_Point(w, ev, &px, &py);
     Tcl_DStringInit(&ds);
     while (*s) {
         const char *p = strchr(s, '%');
@@ -436,10 +436,10 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
             v = buf;
             break;
         }
-        case 'x': if (ev->type == EV_CONFIGURE) { NUM(1, w->x); } NUM(pointer, px);
-        case 'y': if (ev->type == EV_CONFIGURE) { NUM(1, w->y); } NUM(pointer, py);
-        case 'X': NUM(pointer, ev->rootX);
-        case 'Y': NUM(pointer, ev->rootY);
+        case 'x': if (ev->type == EV_CONFIGURE) { NUM(1, TUI_PXX(w->x)); } NUM(pointer, px);
+        case 'y': if (ev->type == EV_CONFIGURE) { NUM(1, TUI_PXY(w->y)); } NUM(pointer, py);
+        case 'X': NUM(pointer, TUI_PXX(ev->rootX) + tuiUnitW / 2);
+        case 'Y': NUM(pointer, TUI_PXY(ev->rootY) + tuiUnitH / 2);
         case 'b': NUM(ev->type == EV_BUTTON || ev->type == EV_BUTTONREL, ev->button);
         case 's': NUM(pointer, ev->state & MOD_MASK);
         case 'D': NUM(ev->type == EV_WHEEL, ev->delta);
@@ -745,11 +745,11 @@ static int Generate(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[
         case STATE:  ev.state |= (unsigned)v; break;
         case X:      x = v; exact = 1; break;
         case Y:      y = v; exact = 1; break;
-        case ROOTX:  ev.rootX = v; break;
-        case ROOTY:  ev.rootY = v; break;
+        case ROOTX:  ev.rootX = TuiCell_At(v, 0); break;
+        case ROOTY:  ev.rootY = TuiCell_At(v, 1); break;
         }
     }
-    if (exact) TuiCanvas_At(w, &ev, x, y);
+    if (exact) TuiWin_SetPoint(w, &ev, x, y);
     if (ev.type == EV_KEY || ev.type == EV_KEYREL) {
         ev.ch = TuiKeysym_ToChar(ev.name);
         /* Tkと同じく、キーイベントはフォーカスのあるウィンドウへ向かう。 */

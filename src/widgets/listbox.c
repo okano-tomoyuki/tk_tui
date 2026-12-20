@@ -235,7 +235,7 @@ static int GetIndex(Tcl_Interp *interp, Win *w, Tcl_Obj *obj, int endIsCount, in
     else if (strcmp(s, "anchor") == 0) *out = l->anchor;
     else if (strcmp(s, "end") == 0) *out = endIsCount ? l->count : l->count - 1;
     else if (*s == '@' && sscanf(s + 1, "%d,%d", &x, &y) == 2) {
-        v = l->top + y - Inset(l);
+        v = l->top + TuiCell_At(y, 1) - Inset(l);
         if (v >= l->top + Rows(w, l)) v = l->top + Rows(w, l) - 1;
         if (v < l->top) v = l->top;
         *out = v >= l->count ? l->count - 1 : v;
@@ -440,8 +440,9 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case BBOX:
         if (a >= l->top && a < l->top + Rows(w, l) && a < l->count && a >= 0) {
             const char *s = Text(l, a, &len);
-            Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d 1", Inset(l) - l->left,
-                                                   Inset(l) + a - l->top, TuiUtf_Width(s, len)));
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", TUI_PXX(Inset(l) - l->left),
+                                                   TUI_PXY(Inset(l) + a - l->top), TUI_PXX(TuiUtf_Width(s, len)),
+                                                   tuiUnitH));
         }
         return TCL_OK;
     case INSERT:

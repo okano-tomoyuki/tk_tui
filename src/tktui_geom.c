@@ -102,6 +102,9 @@ int TuiGeom_Manage(Tcl_Interp *interp, Win *w, Win *master, Manager mgr)
 
 void TuiGeom_PadObj(Tcl_Obj *list, const char *name, int a, int b)
 {
+    int unit = strchr(name, 'y') ? tuiUnitH : tuiUnitW;
+    a *= unit;
+    b *= unit;
     Tcl_ListObjAppendElement(NULL, list, Tcl_NewStringObj(name, -1));
     if (a == b) {
         Tcl_ListObjAppendElement(NULL, list, Tcl_NewIntObj(a));
@@ -464,16 +467,16 @@ static int PackConfigure(Tcl_Interp *interp, App *app, int objc, Tcl_Obj *const 
                 g.filly = v >> 1;
                 break;
             case IPADX:
-                if (TuiGet_Pixels(interp, val, &g.ipadx) != TCL_OK) return TCL_ERROR;
+                if (TuiGet_Pixels(interp, val, PX_X, &g.ipadx) != TCL_OK) return TCL_ERROR;
                 break;
             case IPADY:
-                if (TuiGet_Pixels(interp, val, &g.ipady) != TCL_OK) return TCL_ERROR;
+                if (TuiGet_Pixels(interp, val, PX_Y, &g.ipady) != TCL_OK) return TCL_ERROR;
                 break;
             case PADX:
-                if (TuiGet_Pad(interp, val, &g.padL, &g.padR) != TCL_OK) return TCL_ERROR;
+                if (TuiGet_Pad(interp, val, PX_X, &g.padL, &g.padR) != TCL_OK) return TCL_ERROR;
                 break;
             case PADY:
-                if (TuiGet_Pad(interp, val, &g.padT, &g.padB) != TCL_OK) return TCL_ERROR;
+                if (TuiGet_Pad(interp, val, PX_Y, &g.padT, &g.padB) != TCL_OK) return TCL_ERROR;
                 break;
             case SIDE:
                 if (Tcl_GetIndexFromObj(interp, val, sideNames, "side", 0, &g.side) != TCL_OK) return TCL_ERROR;
@@ -554,8 +557,8 @@ int TuiPack_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv
         Put(l, "-anchor", Tcl_NewStringObj(tuiAnchorNames[g->anchor], -1));
         Put(l, "-expand", Tcl_NewIntObj(g->expand));
         Put(l, "-fill", Tcl_NewStringObj(g->fillx ? (g->filly ? "both" : "x") : g->filly ? "y" : "none", -1));
-        Put(l, "-ipadx", Tcl_NewIntObj(g->ipadx));
-        Put(l, "-ipady", Tcl_NewIntObj(g->ipady));
+        Put(l, "-ipadx", Tcl_NewIntObj(TUI_PXX(g->ipadx)));
+        Put(l, "-ipady", Tcl_NewIntObj(TUI_PXY(g->ipady)));
         TuiGeom_PadObj(l, "-padx", g->padL, g->padR);
         TuiGeom_PadObj(l, "-pady", g->padT, g->padB);
         Put(l, "-side", Tcl_NewStringObj(sideNames[g->side], -1));
@@ -630,14 +633,14 @@ static int PlaceConfigure(Tcl_Interp *interp, App *app, int objc, Tcl_Obj *const
         switch (k) {
         case ANCHOR:     code = TuiGet_Anchor(interp, v, &g.anchor); break;
         case BORDERMODE: code = Tcl_GetIndexFromObj(interp, v, modes, "bordermode", 0, &g.outside); break;
-        case HEIGHT:     g.hasH = set; if (set) code = TuiGet_Pixels(interp, v, &g.height); break;
-        case WIDTH:      g.hasW = set; if (set) code = TuiGet_Pixels(interp, v, &g.width); break;
+        case HEIGHT:     g.hasH = set; if (set) code = TuiGet_Pixels(interp, v, PX_H, &g.height); break;
+        case WIDTH:      g.hasW = set; if (set) code = TuiGet_Pixels(interp, v, PX_W, &g.width); break;
         case RELHEIGHT:  g.hasRelH = set; if (set) code = Tcl_GetDoubleFromObj(interp, v, &g.relh); break;
         case RELWIDTH:   g.hasRelW = set; if (set) code = Tcl_GetDoubleFromObj(interp, v, &g.relw); break;
         case RELX:       code = Tcl_GetDoubleFromObj(interp, v, &g.relx); break;
         case RELY:       code = Tcl_GetDoubleFromObj(interp, v, &g.rely); break;
-        case X:          code = TuiGet_Pixels(interp, v, &g.x); break;
-        case Y:          code = TuiGet_Pixels(interp, v, &g.y); break;
+        case X:          code = TuiGet_Pixels(interp, v, PX_X, &g.x); break;
+        case Y:          code = TuiGet_Pixels(interp, v, PX_Y, &g.y); break;
         case IN:         if (!(master = TuiWin_FromObj(interp, app, v))) code = TCL_ERROR; break;
         }
     }
@@ -670,13 +673,13 @@ int TuiPlace_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
         g = w->gi;
         l = Tcl_NewListObj(0, NULL);
         Put(l, "-in", Tcl_NewStringObj(w->master->path, -1));
-        Put(l, "-x", Tcl_NewIntObj(g->x));
+        Put(l, "-x", Tcl_NewIntObj(TUI_PXX(g->x)));
         Put(l, "-relx", Tcl_NewDoubleObj(g->relx));
-        Put(l, "-y", Tcl_NewIntObj(g->y));
+        Put(l, "-y", Tcl_NewIntObj(TUI_PXY(g->y)));
         Put(l, "-rely", Tcl_NewDoubleObj(g->rely));
-        Put(l, "-width", g->hasW ? Tcl_NewIntObj(g->width) : Tcl_NewObj());
+        Put(l, "-width", g->hasW ? Tcl_NewIntObj(TUI_PXX(g->width)) : Tcl_NewObj());
         Put(l, "-relwidth", g->hasRelW ? Tcl_NewDoubleObj(g->relw) : Tcl_NewObj());
-        Put(l, "-height", g->hasH ? Tcl_NewIntObj(g->height) : Tcl_NewObj());
+        Put(l, "-height", g->hasH ? Tcl_NewIntObj(TUI_PXY(g->height)) : Tcl_NewObj());
         Put(l, "-relheight", g->hasRelH ? Tcl_NewDoubleObj(g->relh) : Tcl_NewObj());
         Put(l, "-anchor", Tcl_NewStringObj(tuiAnchorNames[g->anchor], -1));
         Put(l, "-bordermode", Tcl_NewStringObj(g->outside ? "outside" : "inside", -1));

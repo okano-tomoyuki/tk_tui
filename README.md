@@ -81,6 +81,19 @@ tktui::imagetext save "保存"      ;# 画像の代わりにこの文字を表�
 button .b -image save
 ```
 
+### ピクセルで書かれたスクリプト
+
+大きさや位置の数値は、既定では文字数です(`-width 30`の`frame`は30桁)。ウィンドウ用にピクセルで書かれたスクリプトを動かすときは、
+ウィジェットを作る前に換算の割合を指定します。
+
+```tcl
+tktui::pixelcell 8 16                          ;# 8x16ピクセルを1文字分にする(既定は 1 1)
+frame .f -width 200 -height 100                ;# 25桁x6行になる
+```
+
+`winfo width`やイベントの`%x`などもピクセルになります。`canvas`と画像の縮尺も同じ値に変わります。
+文字数で指定したい所には、`-padx 1u`のように`u`を付けます。
+
 ### canvas
 
 `canvas`の中だけは、ピクセル単位の座標をそのまま使えます。8x16ピクセルを1文字分として、斜めの線や円は点字、
@@ -106,9 +119,13 @@ tktui(Linuxではlibmも)をリンクすれば、ソースを変えずにビル�
 既存のtkinterのプログラムを、端末で動かせます。標準の`tkinter`(Linuxでは`sudo apt install python3-tk`)が必要です。
 
 ```sh
-make python                                                # build/python に作られる
-PYTHONPATH=build/python python3 -m tktuiinter app.py       # app.pyは変更不要
+make wheel                                 # dist/ にwheelができる
+pip install --find-links dist tktuiinter   # 使うPythonのpipで。環境に合うものが選ばれる
+python3 -m tktuiinter app.py               # app.pyは変更不要
 ```
+
+wheelはPythonの版によらず、環境ごとに1つです。Windowsでは、MSYS2で`make wheel`を実行すると、python.org版のPython用と
+MSYS2版のPython用の2つができます。Linux版は、glibc 2.17以降で動くようにしてあります。
 
 プログラムの側で切り替えるときは、`import`を置き換えます。
 
@@ -119,7 +136,16 @@ from tktuiinter import ttk, messagebox
 
 置き換えたファイルだけが端末版になります。ほかのファイルの`import tkinter`はウィンドウ版のままで、同時に使えます。
 `python3 -m tktuiinter`で実行すると、使っているライブラリの分も含めて、すべて端末に表示されます。画面を使っている間の`print`は、終了後に表示されます。
-大きさをピクセルで指定しているプログラム(`width=300`の`Frame`など)は、1ピクセルが1文字になるため、調整が必要です。
+
+大きさをピクセルで指定しているプログラム(`width=300`の`Frame`など)は、そのままでは1ピクセルが1文字になり、画面に収まりません。
+1文字を何ピクセルとみなすかを指定すると、元に近い配置になります。
+
+```sh
+python3 -m tktuiinter --pixels 8x16 example/customers.py
+```
+
+プログラムの中では、`Tk()`より前に`tk.pixelcell(8, 16)`を呼びます。
+
 Tcl/Tk 8.6を使うPythonが対象です。PillowのImageTkには対応していません。
 
 ## 構成

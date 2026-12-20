@@ -346,7 +346,7 @@ static void SetWidth(Column *c, int width)
 {
     char buf[32];
     if (c->o.width == width) return;
-    sprintf(buf, "%d", width);
+    sprintf(buf, "%d", TUI_PXX(width));
     TuiSet_Override(&c->set, "-width", buf);
 }
 
@@ -990,8 +990,8 @@ static int IdentifyCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv
 
     if (objc < 3 || objc > 4) return Usage(interp, 1, objv, "command x y");
     if ((objc == 4 && Tcl_GetIndexFromObj(interp, objv[1], whats, "command", 0, &what) != TCL_OK)
-        || Tcl_GetIntFromObj(interp, objv[objc - 2], &x) != TCL_OK
-        || Tcl_GetIntFromObj(interp, objv[objc - 1], &y) != TCL_OK) return TCL_ERROR;
+        || TuiGet_Coord(interp, objv[objc - 2], 0, &x) != TCL_OK
+        || TuiGet_Coord(interp, objv[objc - 1], 1, &y) != TCL_OK) return TCL_ERROR;
     if (!(w->flags & WF_MAPPED)) return TCL_OK;
     Layout(w);
     i = ColumnAt(w, x, &left);
@@ -1037,7 +1037,7 @@ static int BboxCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         width = c->o.width;
         if (c == tv->col0) { x += Depth(it) * INDENT; width -= Depth(it) * INDENT; }
     }
-    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d 1", x, Y0(tv) + row, width));
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", TUI_PXX(x), TUI_PXY(Y0(tv) + row), TUI_PXX(width), tuiUnitH));
     return TCL_OK;
 }
 
@@ -1047,7 +1047,7 @@ static int DragCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     Column *c;
     int i, x, at = X0(tv) - tv->left, delta, dl, rest;
     if (objc != 3) return Usage(interp, 1, objv, "column xposition");
-    if (!(c = FindColumn(interp, w, objv[1])) || Tcl_GetIntFromObj(interp, objv[2], &x) != TCL_OK) return TCL_ERROR;
+    if (!(c = FindColumn(interp, w, objv[1])) || TuiGet_Coord(interp, objv[2], 0, &x) != TCL_OK) return TCL_ERROR;
     Layout(w);
     for (i = First(tv); i < tv->nDisp; i++) {
         at += tv->disp[i]->o.width;

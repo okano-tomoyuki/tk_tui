@@ -110,6 +110,9 @@ const char *CanvTag(Canvas *c, const char *s);
 int  Canv_Coord(Tcl_Interp *interp, Tcl_Obj *o, double *out);
 int  Canv_PixelStr(Tcl_Interp *interp, const char *s, int *out);
 int  Canv_State(Tcl_Interp *interp, const char *s, int *out, const char **name);
+/* 標準のhypotとfmodは、新しいglibcでリンクすると古いLinuxで動かなくなるため使わない。 */
+double Canv_Hypot(double x, double y);
+double Canv_Mod(double x, double m);
 int  Canv_InsetX(const Win *w);
 int  Canv_InsetY(const Win *w);
 

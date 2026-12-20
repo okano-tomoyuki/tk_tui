@@ -1,0 +1,163 @@
+# tktui::pixelcell: 配置の寸法をピクセルとみなして、セルに換算する
+
+proc pixels {} {cleanupWindows; tktui::pixelcell 8 16}
+proc cells {} {cleanupWindows; tktui::pixelcell 1 1}
+
+test pixelcell-1.1 {既定は1x1。canvasと画像も一緒に変わり、戻せる} -body {
+    set r [list [tktui::pixelcell]]
+    pixels
+    tktui::pixelcell 10 20
+    lappend r [tktui::pixelcell] [tktui::canvascell] [tktui::imagecell]
+    cells
+    lappend r [tktui::pixelcell] [tktui::canvascell] [tktui::imagecell]
+} -cleanup cells -result {{1 1} {10 20} {10 20} {10 20} {1 1} {8 16} {8 16}}
+test pixelcell-1.2 {ウィジェットを作った後は変えられない} -body {
+    frame .f
+    list [catch {tktui::pixelcell 8 16} m] $m [catch {tktui::pixelcell 0 1} m] $m [tktui::pixelcell 1 1]
+} -cleanup cleanupWindows -result {1 {cell size must be set before creating widgets} 1 {cell size must be between 1 and 1000} {}}
+test pixelcell-1.3 {uはセル。1x1でも使える} -body {
+    frame .f -width 3u -height 2u; pack .f; update
+    set r [list [winfo width .f] [winfo height .f]]
+    pixels
+    frame .f -width 3u -height 2u; pack .f; update
+    lappend r [winfo width .f] [winfo height .f] [winfo pixels . 2u] [winfo pixels . 100] [winfo pixels . 1i]
+} -cleanup cells -result {3 2 24 32 16 100 96}
+
+test pixelcell-2.1 {余白は最も近いセル、大きさと線は1セル以上} -setup pixels -body {
+    frame .a -width 100 -height 2 -bg red
+    frame .b -width 3 -height 40
+    pack .a -padx 5 -pady 5 -anchor w
+    pack .b -padx {20 0} -pady 10 -anchor w
+    update
+    list [winfo geometry .a] [winfo geometry .b] [pack info .b]
+} -cleanup cells -result {104x16+8+0 8x48+24+32 {-in . -anchor w -expand 0 -fill none -ipadx 0 -ipady 0 -padx {24 0} -pady 16 -side top}}
+test pixelcell-2.2 {grid} -setup pixels -body {
+    label .l -text a; label .m -text b
+    grid .l -row 0 -column 0 -padx 10 -ipadx 8; grid .m -row 1 -column 1
+    grid columnconfigure . 0 -minsize 90; grid rowconfigure . 0 -minsize 30
+    update
+    list [winfo x .m] [winfo y .m] [grid columnconfigure . 0 -minsize] [dict get [grid info .l] -padx]
+} -cleanup cells -result {88 32 88 8}
+test pixelcell-2.3 {placeとplace info} -setup pixels -body {
+    button .b -text OK
+    place .b -x 100 -y 50 -width 80 -height 25
+    update
+    list [winfo geometry .b] [dict get [place info .b] -x] [dict get [place info .b] -height]
+} -cleanup cells -result {80x32+104+48 104 32}
+test pixelcell-2.4 {-paddingは縦と横で別に換算する} -setup pixels -body {
+    ttk::frame .f -padding 10; frame .f.c -width 8 -height 16; pack .f.c; pack .f
+    ttk::frame .g -padding {16 32}; frame .g.c -width 8 -height 16; pack .g.c; pack .g
+    update
+    list [winfo width .f] [winfo height .f] [winfo width .g] [winfo height .g]
+} -cleanup cells -result {24 48 40 80}
+test pixelcell-2.5 {オプションは書いたまま返り、既定値もピクセルになる} -setup pixels -body {
+    ttk::progressbar .p -length 203
+    ttk::treeview .t -columns a
+    list [.p cget -length] [ttk::progressbar .q; .q cget -length] [.t column a -minwidth] [.t column a -width]
+} -cleanup cells -result {203 80 16 160}
+test pixelcell-2.7 {画像のあるbuttonの大きさはピクセル} -setup pixels -body {
+    image create photo img -width 16 -height 16
+    button .b -image img -width 80 -height 32; button .c -text x -width 8 -height 2
+    list [expr {[winfo reqwidth .b] == [winfo reqwidth .c]}] [expr {[winfo reqheight .b] == [winfo reqheight .c]}]
+} -cleanup {cells; image delete img} -result {0 1}
+test pixelcell-2.6 {縦向きの長さ} -setup pixels -body {
+    ttk::progressbar .p -length 160 -orient vertical
+    scale .s -length 160 -orient vertical -showvalue 0 -bd 0
+    list [winfo reqwidth .p] [winfo reqheight .p] [winfo reqheight .s]
+} -cleanup cells -result {8 160 160}
+
+test pixelcell-3.1 {画面の中央に置く計算} -setup pixels -body {
+    toplevel .t; frame .t.f -width 200 -height 96; pack .t.f; update idletasks
+    set x [expr {([winfo screenwidth .t] - [winfo reqwidth .t]) / 2}]
+    set y [expr {([winfo screenheight .t] - [winfo reqheight .t]) / 2}]
+    wm geometry .t +$x+$y; update
+    list [winfo screenwidth .] [winfo screenheight .] $x $y [wm geometry .t] [winfo rootx .t]
+} -cleanup cells -result {640 384 220 144 200x96+216+144 224}
+test pixelcell-3.2 {イベントの位置は、セルの中心} -setup pixels -body {
+    frame .f -width 80 -height 80; place .f -x 80 -y 32
+    bind .f <Button-1> {set ::r [list %x %y %X %Y [winfo containing %X %Y] [winfo pointerxy .]]}
+    bind .f <<V>> {lappend ::r %x %y}
+    update; click 12 3
+    event generate .f <<V>> -x 13 -y 5
+    set ::r
+} -cleanup cells -result {20 24 100 56 .f {100 56} 13 5}
+test pixelcell-3.3 {ドラッグで動かす計算} -setup pixels -body {
+    frame .f -width 40 -height 32; place .f -x 80 -y 32
+    bind .f <Button-1> {set ::sx %x; set ::sy %y}
+    bind .f <B1-Motion> {place .f -x [expr {[winfo x .f] + %x - $::sx}] -y [expr {[winfo y .f] + %y - $::sy}]}
+    update
+    tktui::inject press 1 11 3; tktui::inject motion 20 7; update; tktui::inject release 1 20 7
+    winfo geometry .f
+} -cleanup cells -result 40x32+152+96
+test pixelcell-3.4 {font} -setup pixels -body {
+    list [font measure TkDefaultFont 日本a] [font metrics TkDefaultFont -linespace]
+} -cleanup cells -result {40 16}
+
+test pixelcell-4.1 {entryとlistbox} -setup pixels -body {
+    entry .e; .e insert 0 abcdef; listbox .l; .l insert end aa bbb cc; pack .e .l; update
+    clickOn .e
+    list [.e index @28] [.l nearest 40] [.l index @3,40] [.l bbox 1]
+} -cleanup cells -result {3 1 1 {8 32 24 16}}
+test pixelcell-4.2 {textの位置} -setup pixels -body {
+    text .t -width 20 -height 5; .t insert end "abc\ndefg"; pack .t; update
+    list [.t bbox 2.2] [.t dlineinfo 2.0] [.t index @28,40] [.t count -ypixels 1.0 2.0]
+} -cleanup cells -result {{24 32 8 16} {8 32 32 16 12} 2.2 16}
+test pixelcell-4.3 {treeview: セルの上にentryを重ねる} -setup pixels -body {
+    ttk::treeview .t -columns {a b} -height 4
+    .t column #0 -width 80; .t column a -width 100; .t column b -width 60
+    set i [.t insert {} end -text x -values {1 2}]
+    place .t -x 0 -y 0; update
+    lassign [.t bbox $i b] x y w h
+    entry .e; place .e -in .t -x $x -y $y -width $w -height $h -bordermode outside; update
+    list [.t bbox $i b] [expr {[winfo geometry .e] eq "${w}x$h+$x+$y"}] [.t identify column [expr {$x + 4}] [expr {$y + 8}]]
+} -cleanup cells -match glob -result {{* * 64 16} 1 #2}
+test pixelcell-4.4 {panedwindowの境界をドラッグ} -setup pixels -body {
+    panedwindow .p -width 240 -height 48 -bd 0
+    frame .p.a; frame .p.b; .p add .p.a -width 80 -minsize 40; .p add .p.b
+    place .p -x 0 -y 0; update
+    set r [.p sash coord 0]
+    tktui::inject press 1 10 1; tktui::inject motion 15 1; update; tktui::inject release 1 15 1
+    lappend r {*}[.p sash coord 0]
+    .p sash place 0 8 0; update
+    lappend r {*}[.p sash coord 0] [.p identify 44 8]
+} -cleanup cells -result {80 0 120 0 40 0 {0 sash}}
+test pixelcell-4.5 {scaleのつまみをドラッグ} -setup pixels -body {
+    ttk::scale .s -from 0 -to 100 -length 160; place .s -x 0 -y 0; update
+    tktui::inject press 1 1 0; tktui::inject motion 30 0; tktui::inject release 1 30 0
+    .s get
+} -cleanup cells -result 100.0
+test pixelcell-4.6 {scrollbarのつまみをドラッグ} -setup pixels -body {
+    listbox .l -height 5 -yscrollcommand {.s set}; scrollbar .s -command {.l yview}
+    for {set i 0} {$i < 50} {incr i} {.l insert end $i}
+    pack .l -side left; pack .s -side left -fill y; update
+    set x [expr {[winfo rootx .s] / 8}]
+    tktui::inject press 1 $x 0; tktui::inject motion $x 6; update; tktui::inject release 1 $x 6
+    .l nearest 0
+} -cleanup cells -result 13
+test pixelcell-4.7 {comboboxの一覧とメニュー} -setup pixels -body {
+    ttk::combobox .c -values {aa bb cc} -width 10; place .c -x 80 -y 32; update
+    ttk::combobox::Post .c; update
+    set r [list [row 2] [row 3] [row 4] [row 6]]
+    click 12 5
+    lappend r [.c get]
+    menu .m -tearoff 0; .m add command -label One -command {lappend ::r one}; .m add command -label Two -command {set ::two 1}
+    tk_popup .m 100 100; update
+    lappend r [winfo rootx .m] [winfo rooty .m] [.m index @20,40]
+    click 14 8
+    lappend r $::two
+} -cleanup {cells; unset -nocomplain ::two} -match glob -result {* bb 96 96 1 1}
+test pixelcell-4.8 {notebook} -setup pixels -body {
+    ttk::notebook .n -width 200 -height 64; frame .n.a; frame .n.b; .n add .n.a -text A; .n add .n.b -text B
+    place .n -x 0 -y 0; update
+    list [winfo width .n.a] [winfo height .n.a] [.n index @20,8] [.n identify tab 20 8]
+} -cleanup cells -result {200 64 0 0}
+test pixelcell-4.9 {tk_messageBoxの大きさは変わらない} -body {
+    proc box {} {
+        after 10 {update; set ::s [tktui::screen]; tktui::inject key Return}
+        tk_messageBox -message hello -detail more
+        return $::s
+    }
+    set a [box]
+    pixels
+    expr {[box] eq $a}
+} -cleanup {cells; rename box {}; unset -nocomplain ::s} -result 1

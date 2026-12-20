@@ -253,7 +253,7 @@ static int IsOn(const Pattern *p, double dist)
     double t;
     int i;
     if (!p->n) return 1;
-    t = fmod(dist + p->at, p->total);
+    t = Canv_Mod(dist + p->at, p->total);
     if (t < 0) t += p->total;
     for (i = 0; i < p->n; i++) { if (t < p->v[i]) break; t -= p->v[i]; }
     return i % 2 == 0;
@@ -289,7 +289,7 @@ static int Clip(const double *a, const double *b, double margin, double *t0, dou
 
 static void Segment(const double *a, const double *b, double width, const Pattern *p, double dist)
 {
-    double dx = b[0] - a[0], dy = b[1] - a[1], len = hypot(dx, dy), t0, t1;
+    double dx = b[0] - a[0], dy = b[1] - a[1], len = Canv_Hypot(dx, dy), t0, t1;
     int i, n, wide = width >= 1.5 * (dotW < dotH ? dotW : dotH) && width > 1;
     if (!Clip(a, b, width + dotW + dotH, &t0, &t1)) return;
     if (wide) {
@@ -305,7 +305,7 @@ static void Segment(const double *a, const double *b, double width, const Patter
                 double px = ox + (x + 0.5) * dotW - a[0], py = oy + (y + 0.5) * dotH - a[1];
                 double t = len > 0 ? (px * dx + py * dy) / (len * len) : 0;
                 t = t < 0 ? 0 : t > 1 ? 1 : t;
-                if (hypot(px - t * dx, py - t * dy) <= half && IsOn(p, dist + t * len)) Dot(x, y);
+                if (Canv_Hypot(px - t * dx, py - t * dy) <= half && IsOn(p, dist + t * len)) Dot(x, y);
             }
         return;
     }
@@ -324,7 +324,7 @@ static void Trace(const double *v, int n, double width, const Pattern *p)
     for (i = 0; i + 1 < n; i++) {
         const double *a = v + 2 * i, *b = a + 2;
         Segment(a, b, width, p, dist);
-        dist += hypot(b[0] - a[0], b[1] - a[1]);
+        dist += Canv_Hypot(b[0] - a[0], b[1] - a[1]);
     }
 }
 
@@ -388,7 +388,7 @@ static void ArrowHead(const Item *it, int k, int *x, int *y)
 {
     /* 先端は隣の図形の枠に接していることが多いので、少し手前のセルに置く。 */
     const double *t = it->u.line.tip[k], *e = it->xy + (k ? 2 * (it->n - 1) : 0);
-    double dx = t[0] - e[0], dy = t[1] - e[1], len = hypot(dx, dy), back = fmin(it->v.shape[0] / 2, canvCellW * 0.49);
+    double dx = t[0] - e[0], dy = t[1] - e[1], len = Canv_Hypot(dx, dy), back = fmin(it->v.shape[0] / 2, canvCellW * 0.49);
     if (len > 0) { dx /= len; dy /= len; }
     *x = CellX(t[0] - dx * back);
     *y = CellY(t[1] - dy * back);
@@ -412,7 +412,7 @@ static int Straight(const Item *it, const double *v, int n, double width, int co
         double h = width / 2;
         for (i = 0; i + 1 < n; i++) {
             const double *a = v + 2 * i, *b = a + 2;
-            double e0 = i || closed ? h : 0, e1 = i + 2 < n || closed ? h : 0, len = hypot(b[0] - a[0], b[1] - a[1]), at, next;
+            double e0 = i || closed ? h : 0, e1 = i + 2 < n || closed ? h : 0, len = Canv_Hypot(b[0] - a[0], b[1] - a[1]), at, next;
             int hor = fabs(a[1] - b[1]) <= 0.5;
             double s = hor ? (b[0] < a[0] ? -1 : 1) : (b[1] < a[1] ? -1 : 1);
             for (at = 0; at < len; at = next) {       /* 破線は、見える部分ごとに塗る */

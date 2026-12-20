@@ -129,11 +129,40 @@ bad:
  * 単位なしの数値はセル数。物理単位(c/i/m/p)は端末では正確な意味を持たないため、
  * 1セルを約2.5mm幅とみなして丸める。
  */
-int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out)
+int tuiUnitW = 1, tuiUnitH = 1;
+
+int TuiCell_Size(double v, TuiAxis axis)
+{
+    double cells = v / (axis == PX_Y || axis == PX_H ? tuiUnitH : tuiUnitW);
+    int n = (int)(cells < 0 ? cells - 0.5 : cells + 0.5);
+    return n == 0 && v > 0 && axis >= PX_W && tuiUnitW * tuiUnitH > 1 ? 1 : n;
+}
+
+int TuiCell_At(int v, int vertical)
+{
+    int u = vertical ? tuiUnitH : tuiUnitW;
+    return v >= 0 ? v / u : -((-v + u - 1) / u);
+}
+
+int TuiCell_Turn(int cells)
+{
+    return cells > 0 && tuiUnitW != tuiUnitH ? TuiCell_Size((double)cells * tuiUnitW, PX_H) : cells;
+}
+
+int TuiGet_Coord(Tcl_Interp *interp, Tcl_Obj *obj, int vertical, int *out)
+{
+    if (Tcl_GetIntFromObj(interp, obj, out) != TCL_OK) return TCL_ERROR;
+    *out = TuiCell_At(*out, vertical);
+    return TCL_OK;
+}
+
+/* 数値の後の単位は、Tkのものに加えて、換算の影響を受けないu(セル)を使える。 */
+int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
 {
     const char *s = Tcl_GetString(obj);
     char *end;
     double d = strtod(s, &end), mm = 0;
+    int cells = 0;
 
     if (end == s) goto bad;
     while (isspace((unsigned char)*end)) end++;
@@ -143,26 +172,28 @@ int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out)
     case 'i': mm = 25.4; end++; break;
     case 'm': mm = 1; end++; break;
     case 'p': mm = 25.4 / 72; end++; break;
+    case 'u': cells = 1; end++; break;
     default: goto bad;
     }
     while (isspace((unsigned char)*end)) end++;
     if (*end || !(d > -1e6 && d < 1e6)) goto bad;
-    if (mm > 0) d = d * mm / 2.5;
-    *out = (int)(d < 0 ? d - 0.5 : d + 0.5);
+    /* 1x1のときは1セルを2.5mm、換算するときは画面を96dpiとみなす。 */
+    if (mm > 0) d *= mm * (tuiUnitW * tuiUnitH > 1 ? 96 / 25.4 : 1 / 2.5);
+    *out = cells ? (int)(d < 0 ? d - 0.5 : d + 0.5) : TuiCell_Size(d, axis);
     return TCL_OK;
 bad:
     if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad screen distance \"%s\"", s));
     return TCL_ERROR;
 }
 
-int TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b)
+int TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *a, int *b)
 {
     Tcl_Size n;
     Tcl_Obj **v;
     if (Tcl_ListObjGetElements(interp, obj, &n, &v) != TCL_OK) return TCL_ERROR;
-    if (n < 1 || n > 2 || TuiGet_Pixels(NULL, v[0], a) != TCL_OK || *a < 0) goto bad;
+    if (n < 1 || n > 2 || TuiGet_Pixels(NULL, v[0], axis, a) != TCL_OK || *a < 0) goto bad;
     *b = *a;
-    if (n == 2 && (TuiGet_Pixels(NULL, v[1], b) != TCL_OK || *b < 0)) goto bad;
+    if (n == 2 && (TuiGet_Pixels(NULL, v[1], axis, b) != TCL_OK || *b < 0)) goto bad;
     return TCL_OK;
 bad:
     Tcl_SetObjResult(interp, Tcl_ObjPrintf(
@@ -181,6 +212,26 @@ void TuiAnchor_Place(int a, int aw, int ah, int w, int h, int *x, int *y)
        : a == ANCHOR_E || a == ANCHOR_NE || a == ANCHOR_SE ? aw - w : (aw - w) / 2;
     *y = a == ANCHOR_N || a == ANCHOR_NW || a == ANCHOR_NE ? 0
        : a == ANCHOR_S || a == ANCHOR_SW || a == ANCHOR_SE ? ah - h : (ah - h) / 2;
+}
+
+static TuiAxis AxisOf(const char *name)
+{
+    static const struct { const char *part; TuiAxis axis; } axes[] = {
+        {"borderwidth", PX_LINE}, {"thickness", PX_LINE}, {"insertwidth", PX_LINE}, {"sashwidth", PX_LINE},
+        {"handlesize", PX_LINE}, {"sliderlength", PX_LINE}, {"-height", PX_H}, {"-pady", PX_Y}, {"-spacing", PX_Y},
+        {"-offset", PX_Y}, {"width", PX_W}, {"length", PX_W}, {NULL, PX_X}
+    };
+    int i;
+    for (i = 0; axes[i].part && !strstr(name, axes[i].part); i++) {}
+    return axes[i].axis;
+}
+
+/* 既定値はセルで書いてあるので、換算するときはその分を掛けておく。 */
+static Tcl_Obj *Default(const OptSpec *sp)
+{
+    TuiAxis axis = sp->type == OPT_PIXELS ? AxisOf(sp->name) : PX_LINE;
+    if (axis == PX_LINE || tuiUnitW * tuiUnitH == 1 || !*sp->def) return Tcl_NewStringObj(sp->def, -1);
+    return Tcl_ObjPrintf("%d", atoi(sp->def) * (axis == PX_Y || axis == PX_H ? tuiUnitH : tuiUnitW));
 }
 
 static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_Obj *val)
@@ -225,7 +276,7 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
     switch (sp->type) {
     case OPT_PIXELS:
         if (!*s) { *ip = 0; return TCL_OK; }
-        return TuiGet_Pixels(interp, val, ip);
+        return TuiGet_Pixels(interp, val, AxisOf(sp->name), ip);
     case OPT_INT:
         if (!*s) { *ip = 0; return TCL_OK; }
         return Tcl_GetIntFromObj(interp, val, ip);
@@ -348,7 +399,7 @@ int TuiSet_Init(Tcl_Interp *interp, OptSet *set)
     TuiFont_Watch(set);
     for (i = 0; i < n; i++) {
         if (sp[i].type == OPT_SYNONYM) continue;
-        SetObj(set, i, Tcl_NewStringObj(sp[i].def, -1));
+        SetObj(set, i, Default(&sp[i]));
         if (Parse(interp, set, &sp[i], set->opts[i]) != TCL_OK) return TCL_ERROR;
     }
     return TCL_OK;
@@ -407,7 +458,7 @@ static Tcl_Obj *Describe(const OptSet *set, int i)
     v[1] = Tcl_NewStringObj(sp->dbName, -1);
     if (sp->type == OPT_SYNONYM) return Tcl_NewListObj(2, v);
     v[2] = Tcl_NewStringObj(sp->dbClass, -1);
-    v[3] = Tcl_NewStringObj(sp->def, -1);
+    v[3] = Default(sp);
     v[4] = Value(set, i);
     return Tcl_NewListObj(5, v);
 }
@@ -667,12 +718,9 @@ int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])
         Tcl_SetObjResult(interp, Tcl_NewStringObj("Wrong #elements in padding spec", -1));
         code = TCL_ERROR;
     }
-    for (i = 0; code == TCL_OK && i < (int)n; i++) code = TuiGet_Pixels(interp, v[i], &pad[i]);
+    /* 左 上 右 下。省略分は対称に補う。縦と横で換算が違うので、値からそれぞれ求める。 */
+    for (i = 0; code == TCL_OK && n > 0 && i < 4; i++)
+        code = TuiGet_Pixels(interp, v[i < (int)n ? i : i == 3 && n > 1 ? 1 : 0], i % 2 ? PX_Y : PX_X, &pad[i]);
     Tcl_DecrRefCount(o);
-    if (code != TCL_OK) return TCL_ERROR;
-    /* 省略分は対称に補う。 */
-    if (n <= 1) pad[1] = pad[0];
-    if (n <= 2) pad[2] = pad[0];
-    if (n <= 3) pad[3] = pad[1];
-    return TCL_OK;
+    return code;
 }

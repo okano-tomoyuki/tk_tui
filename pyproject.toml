@@ -1,0 +1,6 @@
+# Pythonのパッケージ tktuiinter。`pip install .` か `make wheel` で作る。Cコンパイラ、make、Tclの開発用ファイルが要る。
+# 版番号は include/tktui.h の TKTUI_VERSION。
+[build-system]
+requires = []
+build-backend = "build_backend"
+backend-path = ["python"]

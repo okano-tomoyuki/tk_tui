@@ -11,6 +11,11 @@
 
 インストール済みの標準のtkinterのソースを、別のモジュールとしてもう一度読み込んで作っている。
 元のtkinterには手を加えない。
+
+大きさをピクセルで決めているプログラムは、1文字を何ピクセルとみなすかを指定すると、配置が元に近くなる。
+
+    tktuiinter.pixelcell(8, 16)                     # Tk()より前に呼ぶ
+    python -m tktuiinter --pixels 8x16 app.py
 """
 from . import _loader
 

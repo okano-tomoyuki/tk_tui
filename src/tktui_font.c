@@ -411,23 +411,27 @@ static int MeasureCmd(Tcl_Interp *interp, App *app, int objc, Tcl_Obj *const obj
         s += TuiUtf_Next(s, end, &cp);
         w += cp < 32 ? 1 : TuiUtf_CharWidth(cp);
     }
-    Tcl_SetObjResult(interp, Tcl_NewIntObj(w));
+    Tcl_SetObjResult(interp, Tcl_NewIntObj(TUI_PXX(w)));
     return TCL_OK;
 }
 
 static int MetricsCmd(Tcl_Interp *interp, App *app, int objc, Tcl_Obj *const objv[])
 {
     static const char *const names[] = {"-ascent", "-descent", "-linespace", "-fixed", NULL};
-    int skip = DisplayOf(interp, app, objc - 3, objv + 3), k, attr;
+    int skip = DisplayOf(interp, app, objc - 3, objv + 3), k, attr, v[4];
+    v[1] = tuiUnitH / 5;                 /* textのdlineinfoと合わせる */
+    v[2] = tuiUnitH;
+    v[0] = v[2] - v[1];
+    v[3] = 1;
     if (skip < 0) return TCL_ERROR;
     if (objc < 3 || objc - skip > 4) return Usage(interp, 2, objv, "font ?-displayof window? ?option?");
     if (TuiGet_Font(interp, objv[2], &attr) != TCL_OK) return TCL_ERROR;
     if (objc - skip == 3) {
-        Tcl_SetObjResult(interp, Tcl_NewStringObj("-ascent 1 -descent 0 -linespace 1 -fixed 1", -1));
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("-ascent %d -descent %d -linespace %d -fixed 1", v[0], v[1], v[2]));
         return TCL_OK;
     }
     if (Tcl_GetIndexFromObj(interp, objv[3 + skip], names, "metric", 0, &k) != TCL_OK) return TCL_ERROR;
-    Tcl_SetObjResult(interp, Tcl_NewIntObj(k != 1));
+    Tcl_SetObjResult(interp, Tcl_NewIntObj(v[k]));
     return TCL_OK;
 }
 

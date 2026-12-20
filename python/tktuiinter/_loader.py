@@ -45,8 +45,29 @@ def _create(screenName=None, baseName="", className="Tk", interactive=False, wan
     return tk
 
 
+_cell = (1, 1)
+
+
+def pixelcell(width=None, height=None):
+    """1文字を何ピクセルとみなすかを設定する。Tk()より前に呼ぶ。引数が無ければ、今の値を返す。
+
+    ピクセルで大きさを決めているプログラムのためのもの。pixelcell(8, 16) とすると、width=200 の Frame は
+    200文字でなく25文字分の幅になり、winfo_width() や event.x などもピクセルで返る。既定は (1, 1) で、換算しない。
+    """
+    global _cell
+    if width is None and height is None:
+        return _cell
+    width, height = int(width), int(height)
+    if not (1 <= width <= 1000 and 1 <= height <= 1000):
+        raise ValueError("cell size must be between 1 and 1000")
+    if _lib.Tktui_GetNumMainWindows():
+        raise RuntimeError("pixelcell() must be called before Tk()")
+    _cell = (width, height)
+
+
 def _load_tk(tk):
     tk.call("load", LIBRARY, "Tktui")
+    tk.call("tktui::pixelcell", *_cell)
     # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tktuiの窓は数えないので、自分で終わらせる。
     tk.createcommand(_QUIT, lambda *args: _loops and tk.quit())
     tk.call("trace", "add", "command", ".", "delete", _QUIT)
@@ -155,6 +176,7 @@ def fill(namespace):
             except _tkinter.TclError:
                 pass
 
+    namespace["pixelcell"] = pixelcell
     namespace["mainloop"] = mainloop
     namespace["Misc"].mainloop = misc_mainloop
     Tk.loadtk = loadtk

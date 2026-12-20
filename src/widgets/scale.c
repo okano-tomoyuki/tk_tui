@@ -203,7 +203,8 @@ static void Measure(Win *w)
     Scale *s = SC(w);
     int in = s->bd > 0 && s->relief != RELIEF_FLAT, across, n;
     Layout(w, &across);
-    n = s->length > 0 ? s->length : 1;
+    n = s->vertical ? TuiCell_Turn(s->length) : s->length;
+    if (n < 1) n = 1;
     if (!s->vertical && *s->label && TuiUtf_Width(s->label, (int)strlen(s->label)) > n)
         n = TuiUtf_Width(s->label, (int)strlen(s->label));
     w->ownW = s->vertical ? across : n + 2 * in;
@@ -359,8 +360,8 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         if (objc > 2) { TuiGet_Usage(interp, 1, objv, "?value?"); return TCL_ERROR; }
         if (objc == 2 && Tcl_GetDoubleFromObj(interp, objv[1], &v) != TCL_OK) return TCL_ERROR;
         pos = ValueToPos(s, p, v);
-        Tcl_SetObjResult(interp, s->vertical ? Tcl_ObjPrintf("%d %d", p.trough, pos)
-                                             : Tcl_ObjPrintf("%d %d", pos, p.trough));
+        Tcl_SetObjResult(interp, s->vertical ? Tcl_ObjPrintf("%d %d", TUI_PXX(p.trough), TUI_PXY(pos))
+                                             : Tcl_ObjPrintf("%d %d", TUI_PXX(pos), TUI_PXY(p.trough)));
         return TCL_OK;
     }
     if (strcmp(name, "get") == 0 && objc == 1) {
@@ -379,7 +380,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         TuiGet_Usage(interp, 1, objv, *name == 'g' ? "?x y?" : "x y");
         return TCL_ERROR;
     }
-    if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK)
+    if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK)
         return TCL_ERROR;
     at = s->vertical ? y : x;
     if (*name == 'g') {

@@ -1,0 +1,117 @@
+"""tktuiinterのwheelを作る。pipから呼ばれる(PEP 517)ほか、make wheelからも使う。
+
+Pythonの拡張モジュールは無く、Tclの拡張だけなので、wheelはPythonの版によらず、環境ごとに1つで済む。
+"""
+import base64
+import hashlib
+import os
+import re
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PACKAGE = os.path.join(ROOT, "build", "python", "tktuiinter")
+LICENSES = ("LICENSE", "thirdparty/LICENSE-tk.txt")
+
+
+def _read(path):
+    with open(os.path.join(ROOT, path), encoding="utf-8") as f:
+        return f.read()
+
+
+def _version():
+    return re.search(r'TKTUI_VERSION "([^"]+)"', _read("include/tktui.h")).group(1)
+
+
+def _metadata():
+    return ("Metadata-Version: 2.1\n"
+            "Name: tktuiinter\n"
+            "Version: %s\n"
+            "Summary: Run Tkinter programs in the terminal\n"
+            "License: MIT\n"
+            "Requires-Python: >=3.8\n"
+            "Classifier: License :: OSI Approved :: MIT License\n"
+            "Classifier: Environment :: Console\n"
+            "Classifier: Programming Language :: Python :: 3\n"
+            "Description-Content-Type: text/markdown\n"
+            "\n%s") % (_version(), _read("python/README.md"))
+
+
+def _linux_tag(library, platform):
+    """要求するglibcの版から、manylinuxの名前を決める。分からなければ、この環境専用にする。"""
+    try:
+        out = subprocess.run(["objdump", "-T", library], check=True, capture_output=True, text=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return platform
+    versions = [(int(a), int(b)) for a, b in re.findall(r"\(?GLIBC_(\d+)\.(\d+)", out)]
+    if not versions:         # muslなど
+        return platform
+    return "manylinux_%d_%d_%s" % (*max(max(versions), (2, 17)), platform.partition("_")[2])
+
+
+def _platforms():
+    """このOSで作れるwheelの環境名。最初のものが、今のPython用。"""
+    platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    if os.name != "nt":
+        if not platform.startswith("linux_"):
+            raise RuntimeError("tktuiinter does not support %s" % platform)
+        return [_linux_tag(os.path.join(PACKAGE, "libtktui.so"), platform)]
+    # DLLは同じで、pipが見る環境名だけが違う。
+    tags = [platform, "win_amd64"]
+    return tags[:1] if platform == "win_amd64" or not platform.startswith("mingw_x86_64") else tags
+
+
+def _library(path):
+    """デバッグ情報を除いた中身。"""
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "out")
+        try:
+            subprocess.run(["strip", "--strip-unneeded", "-o", out, path], check=True)
+        except (OSError, subprocess.CalledProcessError):
+            out = path
+        with open(out, "rb") as f:
+            return f.read()
+
+
+def _write(directory, platform):
+    info = "tktuiinter-%s.dist-info" % _version()
+    files = {}
+    for name in sorted(os.listdir(PACKAGE)):
+        path = os.path.join(PACKAGE, name)
+        if name.endswith(".py"):
+            with open(path, "rb") as f:
+                files["tktuiinter/" + name] = f.read()
+        elif name in ("libtktui.so", "tktui.dll"):
+            files["tktuiinter/" + name] = _library(path)
+    files[info + "/METADATA"] = _metadata().encode()
+    files[info + "/WHEEL"] = ("Wheel-Version: 1.0\nGenerator: tktuiinter\nRoot-Is-Purelib: false\n"
+                              "Tag: py3-none-%s\n" % platform).encode()
+    for path in LICENSES:
+        files[info + "/licenses/" + os.path.basename(path)] = _read(path).encode()
+    record = "".join("%s,sha256=%s,%d\n" % (
+        name, base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode(), len(data))
+        for name, data in files.items())
+    files[info + "/RECORD"] = (record + info + "/RECORD,,\n").encode()
+
+    os.makedirs(directory, exist_ok=True)
+    name = "tktuiinter-%s-py3-none-%s.whl" % (_version(), platform)
+    with zipfile.ZipFile(os.path.join(directory, name), "w", zipfile.ZIP_DEFLATED) as z:
+        for path, data in files.items():
+            entry = zipfile.ZipInfo(path, (2020, 1, 1, 0, 0, 0))
+            entry.external_attr = (0o755 if path.endswith((".so", ".dll")) else 0o644) << 16
+            entry.compress_type = zipfile.ZIP_DEFLATED
+            z.writestr(entry, data)
+    return name
+
+
+def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+    subprocess.run([os.environ.get("MAKE", "make"), "python"], cwd=ROOT, check=True, stdout=sys.stderr)
+    return _write(wheel_directory, _platforms()[0])
+
+
+if __name__ == "__main__":
+    for tag in _platforms():
+        print(os.path.join(sys.argv[1], _write(sys.argv[1], tag)))

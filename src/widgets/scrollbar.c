@@ -139,8 +139,8 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         TuiApp_Redraw(w->app);
         return TCL_OK;
     }
-    if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK
-        || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK) return TCL_ERROR;
+    if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK
+        || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK) return TCL_ERROR;
     at = Vertical(s) ? y : x;
     if (k == DELTA) {
         Tcl_SetObjResult(interp, Tcl_NewDoubleObj(len > 0 ? (double)at / len : 0.0));

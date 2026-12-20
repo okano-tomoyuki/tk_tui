@@ -214,14 +214,14 @@ static void Margins(const Win *w, const Button *b, int *mx, int *my)
             if (n > 0) {
                 o = Tcl_NewStringObj(v[0], -1);
                 Tcl_IncrRefCount(o);
-                if (TuiGet_Pixels(NULL, o, &px) != TCL_OK) px = 0;
+                if (TuiGet_Pixels(NULL, o, PX_X, &px) != TCL_OK) px = 0;
+                if (TuiGet_Pixels(NULL, o, PX_Y, &py) != TCL_OK) py = 0;
                 Tcl_DecrRefCount(o);
-                py = px;
             }
             if (n > 1) {
                 o = Tcl_NewStringObj(v[1], -1);
                 Tcl_IncrRefCount(o);
-                if (TuiGet_Pixels(NULL, o, &py) != TCL_OK) py = 0;
+                if (TuiGet_Pixels(NULL, o, PX_Y, &py) != TCL_OK) py = 0;
                 Tcl_DecrRefCount(o);
             }
             Tcl_Free((char *)v);
@@ -254,15 +254,15 @@ static void Measure(Win *w)
     Button *b = (Button *)w->rec;
     TextLayout tl;
     Compound c;
-    int tw, th, mx, my;
+    int tw, th, mx, my, pixels = !IsTtk(w) && Image(w) != NULL;   /* 画像があると、大きさの単位が文字でなくなる */
     TuiText_Layout(&tl, b->text, b->wrap);
     c = Arrange(w, Image(w), &tl);
     tw = c.w;
     th = c.h;
     TuiText_Free(&tl);
-    if (b->width > 0) tw = b->width;
+    if (b->width > 0) tw = pixels ? TuiCell_Size(b->width, PX_W) : b->width;
     else if (b->width < 0 && tw < -b->width) tw = -b->width;   /* ttk: 負値は最小幅 */
-    if (b->height > 0) th = b->height;
+    if (b->height > 0) th = pixels ? TuiCell_Size(b->height, PX_H) : b->height;
     Margins(w, b, &mx, &my);
     w->ownW = tw + IndicatorWidth(w) + 2 * mx + (w->wc->kind == KIND_MENU ? 2 : 0);
     w->ownH = th + 2 * my;

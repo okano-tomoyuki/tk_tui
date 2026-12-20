@@ -1310,8 +1310,8 @@ static int GetIndexStr(Tcl_Interp *interp, Win *w, const char *s, int *out)
         int x, y, n = 0;
         if (sscanf(p, "@%d,%d%n", &x, &y, &n) != 2 || !n) goto names;
         p += n;
-        x -= Inset(t) + t->padx;
-        y -= Inset(t) + t->pady;
+        x = TuiCell_At(x, 0) - Inset(t) - t->padx;
+        y = TuiCell_At(y, 1) - Inset(t) - t->pady;
         if (y < 0) { y = 0; x = -1; }
         if (y >= Height(w)) y = Height(w) - 1;
         off = OffsetAt(w, x < 0 ? 0 : x, y);
@@ -1956,6 +1956,8 @@ static int CountCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             v = b - a;
             if (k == CHARS || k == DCHARS) v -= EmbedsBefore(t, b) - EmbedsBefore(t, a);
         }
+        if (k == XPIXELS) v = TUI_PXX(v);
+        else if (k == YPIXELS) v = TUI_PXY(v);
         Tcl_ListObjAppendElement(NULL, l, Tcl_NewIntObj(v));
         n++;
     }
@@ -2193,7 +2195,7 @@ static int ViewCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[], 
     /* 画面上の1行・1桁を1ピクセルとみなす。 */
     if (objc == 4 && Tcl_GetString(objv[3])[0] == 'p' && strncmp(Tcl_GetString(objv[3]), "pix", 3) == 0) {
         if (Tcl_GetIntFromObj(interp, objv[2], &v) != TCL_OK) return TCL_ERROR;
-        v += pos;
+        v = pos + TuiCell_Size(v, vertical ? PX_H : PX_W);
     } else if (TuiScroll_Parse(interp, objc, objv, pos, visible, total, &v) != TCL_OK) {
         return TCL_ERROR;
     }
@@ -2236,11 +2238,12 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             x += Inset(t) + t->padx - t->left;
             if (k == DLINEINFO) {
                 Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d %d",
-                    Inset(t) + t->padx + row.x - t->left, n, row.width, row.h, row.base));
+                    TUI_PXX(Inset(t) + t->padx + row.x - t->left), TUI_PXY(n), TUI_PXX(row.width), TUI_PXY(row.h),
+                    TUI_PXY(row.base) + tuiUnitH - 1 - tuiUnitH / 5));
             } else if (x >= Inset(t) + t->padx && x <= Inset(t) + t->padx + Cols(w)) {
                 unsigned cp = CharAt(t, a);
                 b = cp == '\n' ? 1 : CharWidth(t, a, cp, x - Inset(t) - t->padx + t->left - row.x);
-                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", x, n, b, h));
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", TUI_PXX(x), TUI_PXY(n), TUI_PXX(b), TUI_PXY(h)));
             }
         }
         return TCL_OK;

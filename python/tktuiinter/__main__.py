@@ -1,24 +1,53 @@
-"""python -m tktuiinter app.py ?引数...? / python -m tktuiinter -m モジュール ?引数...?"""
+"""python -m tktuiinter ?--pixels 幅x高さ? app.py ?引数...? / python -m tktuiinter ... -m モジュール ?引数...?"""
 import os
+import re
 import runpy
 import sys
 
 from . import _loader
 
+USAGE = """\
+usage: python -m tktuiinter [--pixels WxH] (-m module | file.py) [args ...]
+
+Run an unmodified tkinter program in the terminal.
+
+  --pixels WxH   treat one character cell as WxH pixels (for example 8x16).
+                 Use it for programs that specify sizes in pixels."""
+
+
+def fail(message):
+    print("tktuiinter: " + message, file=sys.stderr)
+    return 2
+
 
 def main():
-    _loader.replace_tkinter()
     args = sys.argv[1:]
+    while args and args[0].startswith("--pixels"):
+        option, equal, value = args.pop(0).partition("=")
+        if option != "--pixels":
+            return fail("unknown option " + option)
+        if not equal:
+            value = args.pop(0) if args else ""
+        m = re.fullmatch(r"(\d+)x(\d+)", value)
+        if not m:
+            return fail("--pixels needs a size such as 8x16")
+        try:
+            _loader.pixelcell(*m.groups())
+        except ValueError as e:
+            return fail(str(e))
     if not args or args[0] in ("-h", "--help"):
-        print("usage: python -m tktuiinter [-m module | file.py] [args ...]")
+        print(USAGE)
         return 0 if args else 2
     if args[0] == "-m":
         if len(args) < 2:
-            print("tktuiinter: -m needs a module name", file=sys.stderr)
-            return 2
+            return fail("-m needs a module name")
+        _loader.replace_tkinter()
         sys.argv = args[1:]
         runpy.run_module(args[1], run_name="__main__", alter_sys=True)
+    elif args[0].startswith("-"):
+        return fail("unknown option " + args[0])
     else:
+        _loader.replace_tkinter()
         sys.argv = args
         sys.path[0] = os.path.dirname(os.path.abspath(args[0]))
         runpy.run_path(args[0], run_name="__main__")

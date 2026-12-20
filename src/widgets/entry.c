@@ -578,7 +578,7 @@ static int GetIndex(Tcl_Interp *interp, Win *w, Tcl_Obj *obj, int *out)
         }
         *out = s[4] == 'f' ? e->selFrom : e->selTo;
     } else if (*s == '@') {
-        int x = atoi(s + 1) - Scroll(w, e), i = e->left;
+        int x = TuiCell_At(atoi(s + 1), 0) - Scroll(w, e), i = e->left;
         while (i < n && x >= Span(e, i, i + 1)) { x -= Span(e, i, i + 1); i++; }
         *out = i;
     } else if (Tcl_GetIntFromObj(NULL, obj, &v) == TCL_OK) {
@@ -774,8 +774,8 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             TuiGet_Usage(interp, 1, objv, "x y");
             return TCL_ERROR;
         }
-        if (Tcl_GetIntFromObj(interp, objv[1], &a) != TCL_OK
-            || Tcl_GetIntFromObj(interp, objv[2], &b) != TCL_OK) return TCL_ERROR;
+        if (TuiGet_Coord(interp, objv[1], 0, &a) != TCL_OK
+            || TuiGet_Coord(interp, objv[2], 1, &b) != TCL_OK) return TCL_ERROR;
         if (a >= 0 && b >= 0 && a < w->w && b < w->h && w->wc->kind == KIND_SPINBOX) {
             static const char *const names[2][3] = {{"entry", "buttondown", "buttonup"},
                                                     {"textarea", "downarrow", "uparrow"}};

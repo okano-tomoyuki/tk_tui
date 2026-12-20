@@ -209,8 +209,8 @@ static void Request(Win *w, int *rw, int *rh)
         if (th > ch) ch = th;
         if (!t->hidden) strip += LabelWidth(t) + 1;
     }
-    if (n->width > 0) cw = n->width;
-    if (n->height > 0) ch = n->height;
+    if (n->width > 0) cw = TuiCell_Size(n->width, PX_W);
+    if (n->height > 0) ch = TuiCell_Size(n->height, PX_H);
     cw += 2;
     if (strip > cw) cw = strip;
     *rw = cw + n->pad[0] + n->pad[2];
@@ -350,7 +350,7 @@ static int GetTab(Tcl_Interp *interp, Win *w, Tcl_Obj *obj, int *out)
     int x, y;
 
     *out = -1;
-    if (*s == '@' && sscanf(s, "@%d,%d", &x, &y) == 2) { *out = TabAt(w, x, y); return TCL_OK; }
+    if (*s == '@' && sscanf(s, "@%d,%d", &x, &y) == 2) { *out = TabAt(w, TuiCell_At(x, 0), TuiCell_At(y, 1)); return TCL_OK; }
     if (strcmp(s, "current") == 0) { *out = n->current; return TCL_OK; }
     if (Tcl_GetIntFromObj(NULL, obj, &x) == TCL_OK) {
         if (x < 0 || x >= n->n) {
@@ -497,8 +497,8 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case IDENTIFY:
         if (objc < 3 || objc > 4) { TuiGet_Usage(interp, 1, objv, "?what? x y"); return TCL_ERROR; }
         if (objc == 4 && Tcl_GetIndexFromObj(interp, objv[1], whats, "option", 0, &what) != TCL_OK) return TCL_ERROR;
-        if (Tcl_GetIntFromObj(interp, objv[objc - 2], &x) != TCL_OK
-            || Tcl_GetIntFromObj(interp, objv[objc - 1], &y) != TCL_OK) return TCL_ERROR;
+        if (TuiGet_Coord(interp, objv[objc - 2], 0, &x) != TCL_OK
+            || TuiGet_Coord(interp, objv[objc - 1], 1, &y) != TCL_OK) return TCL_ERROR;
         i = TabAt(w, x, y);
         if (i >= 0) Tcl_SetObjResult(interp, what ? Tcl_NewIntObj(i) : Tcl_NewStringObj("label", -1));
         return TCL_OK;

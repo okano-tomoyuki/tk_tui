@@ -19,7 +19,7 @@ def run(code, *args, module=False, **env):
         path = os.path.join(d, "app.py")
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(code))
-        cmd = [sys.executable] + (["-m", "tktuiinter"] if module else []) + [path, *args]
+        cmd = [sys.executable] + (["-m", "tktuiinter", *(module if isinstance(module, list) else [])] if module else []) + [path, *args]
         e = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="80x24", PYTHONIOENCODING="utf-8")
         e.update(env)
         p = subprocess.run(cmd, env=e, capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
@@ -94,6 +94,31 @@ class Loading(unittest.TestCase):
             print(turtle.pos(), turtle.getcanvas().tk.call("tk", "windowingsystem"), tkinter is tktuiinter)
             """, module=True)
         self.assertEqual((rc, out), (0, "(50.00,0.00) tui True\n"), err)
+
+    PIXELS = """
+            r = tk.Tk()
+            f = tk.Frame(r, width=200, height=2)
+            f.pack(padx=10, anchor="w")
+            r.update()
+            print(f.winfo_width(), f.winfo_x(), r.winfo_screenwidth())
+            """
+
+    def test_pixels(self):
+        out = "200 8 640\n"
+        self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=["--pixels", "8x16"])[:2], (0, out))
+        self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=["--pixels=8x16"])[:2], (0, out))
+        self.assertEqual(run("            import tktuiinter as tk; tk.pixelcell(8, 16); tk.Tk().destroy()" + self.PIXELS)[:2],
+                         (0, out))
+        self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=True)[:2], (0, "60 10 80\n"))
+        self.assertEqual(run("", module=["--pixels", "8"])[0], 2)
+        rc, out, err = run("""
+            import tktuiinter as tk
+            print(tk.pixelcell())
+            tk.Tk()
+            tk.pixelcell(8, 16)
+            """)
+        self.assertEqual((rc, out), (1, "(1, 1)\n"))
+        self.assertIn("RuntimeError", err)
 
     def test_exit_code(self):
         self.assertEqual(run("import tkinter, sys\ntkinter.Tk()\nsys.exit(3)", module=True)[0], 3)

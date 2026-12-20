@@ -73,7 +73,8 @@ static int Configured(Tcl_Interp *interp, Win *w)
 
 static void Measure(Win *w)
 {
-    int n = PB(w)->length > 0 ? PB(w)->length : 1;
+    int n = PB(w)->vertical ? TuiCell_Turn(PB(w)->length) : PB(w)->length;
+    if (n < 1) n = 1;
     w->ownW = PB(w)->vertical ? 1 : n;
     w->ownH = PB(w)->vertical ? n : 1;
 }
@@ -141,7 +142,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case IDENTIFY: {
         int x, y;
         if (objc != 3) { TuiGet_Usage(interp, 1, objv, "x y"); return TCL_ERROR; }
-        if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK)
+        if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK)
             return TCL_ERROR;
         if (x >= 0 && y >= 0 && x < w->w && y < w->h) Tcl_SetObjResult(interp, Tcl_NewStringObj("trough", -1));
         return TCL_OK;

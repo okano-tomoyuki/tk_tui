@@ -66,11 +66,11 @@ static int ParseGeometry(Tcl_Interp *interp, Top *t, const char *s)
         if (end == p || *end) goto bad;
         pos = 1;
     }
-    if (w >= 0) { t->userW = (int)w; t->userH = (int)h; }
+    if (w >= 0) { t->userW = TuiCell_Size((double)w, PX_W); t->userH = TuiCell_Size((double)h, PX_H); }
     if (pos) {
         t->hasPos = 1;
-        t->posX = (int)x;
-        t->posY = (int)y;
+        t->posX = TuiCell_At((int)x, 0);
+        t->posY = TuiCell_At((int)y, 1);
         t->fromRight = right;
         t->fromBottom = bottom;
     }
@@ -83,8 +83,8 @@ bad:
 static int GeometryResult(Tcl_Interp *interp, Win *w)
 {
     int m = TuiWin_HasDecoration(w) ? 1 : 0;
-    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", w->w, w->h, w->x - m,
-                                           w->y - m - (w->top->bar != NULL)));
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", TUI_PXX(w->w), TUI_PXY(w->h), TUI_PXX(w->x - m),
+                                           TUI_PXY(w->y - m - (w->top->bar != NULL))));
     return TCL_OK;
 }
 
@@ -245,7 +245,7 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         if (objc == 3) {
             if (k == MINSIZE) { a = t->minW > 0 ? t->minW : 1; b = t->minH > 0 ? t->minH : 1; }
             else ScreenSize(app, &a, &b);
-            Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", a, b));
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", TUI_PXX(a), TUI_PXY(b)));
             TuiResult_List(interp);
             return TCL_OK;
         }
@@ -255,7 +255,7 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         }
         if (Tcl_GetIntFromObj(interp, objv[3], &a) != TCL_OK
             || Tcl_GetIntFromObj(interp, objv[4], &b) != TCL_OK) return TCL_ERROR;
-        if (k == MINSIZE) { t->minW = a; t->minH = b; TuiApp_Relayout(app); }
+        if (k == MINSIZE) { t->minW = TuiCell_Size(a, PX_W); t->minH = TuiCell_Size(b, PX_H); TuiApp_Relayout(app); }
         return TCL_OK;
     case STACKORDER: {
         Tcl_Obj *l = Tcl_NewListObj(0, NULL);
@@ -357,8 +357,8 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
             Tcl_WrongNumArgs(interp, 2, objv, "?-displayof window? rootX rootY");
             return TCL_ERROR;
         }
-        if (TuiGet_Pixels(interp, objv[i], &a) != TCL_OK
-            || TuiGet_Pixels(interp, objv[i + 1], &b) != TCL_OK) return TCL_ERROR;
+        if (TuiGet_Coord(interp, objv[i], 0, &a) != TCL_OK
+            || TuiGet_Coord(interp, objv[i + 1], 1, &b) != TCL_OK) return TCL_ERROR;
         w = TuiWin_At(app, a, b, NULL, NULL);
         if (w) SetStr(interp, w->path);
         return TCL_OK;
@@ -381,11 +381,12 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case DEPTH:    SetInt(interp, 24); break;
     case VISUAL:   SetStr(interp, "truecolor"); break;
     case SCREEN:   SetStr(interp, ":0.0"); break;
-    case GEOMETRY: Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", w->w, w->h, w->x, w->y)); break;
-    case WIDTH:    TuiCanvas_Unit(w, &a, &b); SetInt(interp, w->w * a); break;
-    case HEIGHT:   TuiCanvas_Unit(w, &a, &b); SetInt(interp, w->h * b); break;
-    case X:        SetInt(interp, w->x); break;
-    case Y:        SetInt(interp, w->y); break;
+    case GEOMETRY: Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", TUI_PXX(w->w), TUI_PXY(w->h),
+                                                           TUI_PXX(w->x), TUI_PXY(w->y))); break;
+    case WIDTH:    TuiWin_Unit(w, &a, &b); SetInt(interp, w->w * a); break;
+    case HEIGHT:   TuiWin_Unit(w, &a, &b); SetInt(interp, w->h * b); break;
+    case X:        SetInt(interp, TUI_PXX(w->x)); break;
+    case Y:        SetInt(interp, TUI_PXY(w->y)); break;
     case ID:       Tcl_SetObjResult(interp, Tcl_ObjPrintf("0x%x", WinId(w))); break;
     case ISMAPPED: SetInt(interp, !!(w->flags & WF_MAPPED)); break;
     case VIEWABLE: SetInt(interp, TuiWin_Viewable(w)); break;
@@ -396,19 +397,19 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case REQWIDTH:
     case REQHEIGHT:
         TuiGeom_MeasureAll(app);
-        SetInt(interp, k == REQWIDTH ? w->reqW : w->reqH);
+        SetInt(interp, k == REQWIDTH ? TUI_PXX(w->reqW) : TUI_PXY(w->reqH));
         break;
     case ROOTX:
     case ROOTY:
         TuiWin_RootPos(w, &a, &b);
-        SetInt(interp, k == ROOTX ? a : b);
+        SetInt(interp, k == ROOTX ? TUI_PXX(a) : TUI_PXY(b));
         break;
     case SCREENWIDTH:
     case SCREENHEIGHT:
     case VROOTWIDTH:
     case VROOTHEIGHT:
         ScreenSize(app, &a, &b);
-        SetInt(interp, k == SCREENWIDTH || k == VROOTWIDTH ? a : b);
+        SetInt(interp, k == SCREENWIDTH || k == VROOTWIDTH ? TUI_PXX(a) : TUI_PXY(b));
         break;
     case CELLS:
     case SCREENCELLS:  SetInt(interp, 256); break;
@@ -420,16 +421,19 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case SCREENMMWIDTH:                    /* 1セルを、96dpiの8x16ピクセルとみなす */
     case SCREENMMHEIGHT:
         ScreenSize(app, &a, &b);
-        SetInt(interp, (int)((k == SCREENMMWIDTH ? a * 8 : b * 16) * 25.4 / 96 + 0.5));
+        SetInt(interp, (int)((k == SCREENMMWIDTH ? a * (tuiUnitW > 1 ? tuiUnitW : 8) : b * (tuiUnitH > 1 ? tuiUnitH : 16)) * 25.4 / 96 + 0.5));
         break;
     case VROOTX:
     case VROOTY:    SetInt(interp, 0); break;
-    case POINTERX:  SetInt(interp, app->ptrX); break;
-    case POINTERY:  SetInt(interp, app->ptrY); break;
-    case POINTERXY: Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", app->ptrX, app->ptrY)); break;
+    case POINTERX:  SetInt(interp, TUI_PXX(app->ptrX) + tuiUnitW / 2); break;
+    case POINTERY:  SetInt(interp, TUI_PXY(app->ptrY) + tuiUnitH / 2); break;
+    case POINTERXY: Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", TUI_PXX(app->ptrX) + tuiUnitW / 2,
+                                                           TUI_PXY(app->ptrY) + tuiUnitH / 2)); break;
     case PIXELS:
     case FPIXELS:
-        if (TuiGet_Pixels(interp, objv[3], &a) != TCL_OK) return TCL_ERROR;
+        if (TuiGet_Pixels(interp, objv[3], PX_X, &a) != TCL_OK) return TCL_ERROR;
+        a = TUI_PXX(a);
+        if (Tcl_GetIntFromObj(NULL, objv[3], &b) == TCL_OK) a = b;
         if (k == PIXELS) SetInt(interp, a); else Tcl_SetObjResult(interp, Tcl_NewDoubleObj(a));
         break;
     case RGB:
@@ -440,6 +444,39 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
         break;
     }
     return TCL_OK;
+}
+
+/* tktui::pixelcell ?幅 高さ? -- 配置の寸法もピクセルとみなし、セルに換算する。1 1で元に戻す */
+int TuiPixelCell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
+{
+    App *app = (App *)cd;
+    int w, h, on, i;
+    Tcl_Obj *v[3];
+    if (objc == 1) { Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", tuiUnitW, tuiUnitH)); return TCL_OK; }
+    if (objc != 3) { Tcl_WrongNumArgs(interp, 1, objv, "?width height?"); return TCL_ERROR; }
+    if (Tcl_GetIntFromObj(interp, objv[1], &w) != TCL_OK || Tcl_GetIntFromObj(interp, objv[2], &h) != TCL_OK) return TCL_ERROR;
+    if (w < 1 || h < 1 || w > 1000 || h > 1000) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("cell size must be between 1 and 1000", -1));
+        return TCL_ERROR;
+    }
+    if (w == tuiUnitW && h == tuiUnitH) return TCL_OK;
+    if (app->root && app->root->firstChild) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("cell size must be set before creating widgets", -1));
+        return TCL_ERROR;
+    }
+    tuiUnitW = w;
+    tuiUnitH = h;
+    /* canvasと画像も同じ縮尺にそろえる。 */
+    on = w * h > 1;
+    v[0] = objv[0];
+    v[1] = Tcl_NewIntObj(on ? w : 8);
+    v[2] = Tcl_NewIntObj(on ? h : 16);
+    for (i = 1; i < 3; i++) Tcl_IncrRefCount(v[i]);
+    i = TuiCanvasCell_Cmd(cd, interp, 3, v);
+    if (i == TCL_OK) i = TuiImageCell_Cmd(cd, interp, 3, v);
+    Tcl_DecrRefCount(v[1]);
+    Tcl_DecrRefCount(v[2]);
+    return i;
 }
 
 /* -------------------------------------------------------------------- tk */

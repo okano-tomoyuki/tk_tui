@@ -13,6 +13,14 @@ static double Min(double a, double b) { return a < b ? a : b; }
 static double Max(double a, double b) { return a > b ? a : b; }
 static double Clamp(double v, double a, double b) { return Max(Min(v, Max(a, b)), Min(a, b)); }
 
+double Canv_Hypot(double x, double y) { return sqrt(x * x + y * y); }
+
+double Canv_Mod(double x, double m)
+{
+    double r = x - m * trunc(x / m);
+    return fabs(r) >= fabs(m) ? 0 : r;     /* 丸めでmに届いたとき */
+}
+
 static int Within(const double p[2], const double r[4])
 {
     return p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3];
@@ -42,7 +50,7 @@ double CanvGeom_LineToPoint(const double a[2], const double b[2], const double p
 {
     double q[2];
     Nearest(a, b, p, q);
-    return hypot(p[0] - q[0], p[1] - q[1]);
+    return Canv_Hypot(p[0] - q[0], p[1] - q[1]);
 }
 
 int CanvGeom_LineToArea(const double a[2], const double b[2], const double r[4])
@@ -81,7 +89,7 @@ double CanvGeom_PolygonToPoint(const double *v, int n, const double p[2])
             double m = (v[3] - v[1]) / (v[2] - v[0]);
             if ((v[1] == v[3] ? v[1] : m * p[0] + (v[1] - m * v[0])) > p[1]) crossings++;
         }
-        d = hypot(p[0] - q[0], p[1] - q[1]);
+        d = Canv_Hypot(p[0] - q[0], p[1] - q[1]);
         if (d < best) best = d;
     }
     return crossings & 1 ? 0.0 : best;
@@ -99,8 +107,8 @@ int CanvGeom_PolygonToArea(const double *v, int n, const double r[4])
 
 double CanvGeom_OvalToPoint(const double o[4], double width, int filled, const double p[2])
 {
-    double dx = p[0] - (o[0] + o[2]) / 2.0, dy = p[1] - (o[1] + o[3]) / 2.0, center = hypot(dx, dy), d;
-    double scaled = hypot(dx / ((o[2] + width - o[0]) / 2.0), dy / ((o[3] + width - o[1]) / 2.0));
+    double dx = p[0] - (o[0] + o[2]) / 2.0, dy = p[1] - (o[1] + o[3]) / 2.0, center = Canv_Hypot(dx, dy), d;
+    double scaled = Canv_Hypot(dx / ((o[2] + width - o[0]) / 2.0), dy / ((o[3] + width - o[1]) / 2.0));
     if (scaled > 1.0) return center / scaled * (scaled - 1.0);
     if (filled) return 0.0;
     if (scaled > 1E-10) d = center / scaled * (1.0 - scaled) - width;
@@ -136,7 +144,7 @@ int CanvGeom_OvalToArea(const double o[4], const double r[4])
 
 void CanvGeom_ButtPoints(const double a[2], const double b[2], double width, int project, double m1[2], double m2[2])
 {
-    double len = hypot(b[0] - a[0], b[1] - a[1]), dx, dy;
+    double len = Canv_Hypot(b[0] - a[0], b[1] - a[1]), dx, dy;
     width *= 0.5;
     if (len == 0.0) {
         m1[0] = m2[0] = b[0];
@@ -236,7 +244,7 @@ typedef struct Probe { const double *at; double radius, best; int state; } Probe
 static int ProbePoint(void *cd, const double *poly, int n)
 {
     Probe *pr = (Probe *)cd;
-    double d = n == 1 ? hypot(poly[0] - pr->at[0], poly[1] - pr->at[1]) - pr->radius
+    double d = n == 1 ? Canv_Hypot(poly[0] - pr->at[0], poly[1] - pr->at[1]) - pr->radius
                       : CanvGeom_PolygonToPoint(poly, n, pr->at);
     if (d <= 0.0) { pr->best = 0.0; return 1; }
     if (d < pr->best) pr->best = d;

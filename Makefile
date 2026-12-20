@@ -4,6 +4,7 @@
 #   make test       自動テストを実行する
 #   make CURSES=1   cursesのバックエンドも組み込む(出力先はbuild/make-curses)
 #   make python     Pythonのtkinterを端末に表示するパッケージを作る(make python-testでテスト)
+#   make wheel      pipで入れられるパッケージをdist/に作る
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
 # Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
@@ -89,13 +90,17 @@ python: $(EXT)
 python-test: python
 	$(PYTHON) test/test_python.py
 
+# このOSで使えるwheelを dist/ に作る(WindowsではMSYS2版とpython.org版の2つ)
+wheel: python
+	$(PYTHON) python/build_backend.py dist
+
 $(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
 	@mkdir -p $(PY_OUT)
 	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(EXT_LIBS)
 
 clean:
-	rm -rf $(BUILD) build/python
+	rm -rf $(BUILD) build/python dist
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean python python-test
+.PHONY: all test clean python python-test wheel

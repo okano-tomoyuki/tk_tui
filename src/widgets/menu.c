@@ -394,7 +394,9 @@ static int GetIndex(Tcl_Interp *interp, Win *w, Tcl_Obj *obj, int forInsert, int
     if (strcmp(s, "last") == 0 || strcmp(s, "end") == 0) { *out = m->n - (forInsert ? 0 : 1); return TCL_OK; }
     if (strcmp(s, "none") == 0) { *out = -1; return TCL_OK; }
     if (*s == '@' && (n = sscanf(s + 1, "%d,%d", &x, &y)) >= 1) {
-        if (n == 1) { y = x; x = 1; }
+        if (n == 1) { y = x; x = tuiUnitW; }
+        x = TuiCell_At(x, 0);
+        y = TuiCell_At(y, 1);
         *out = -1;
         if (IsBar(w)) {
             for (i = 0; i < m->n && y == 0; i++)
@@ -555,8 +557,8 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case ADD:
         return Add(interp, w, m->n, objc - 1, objv + 1);
     case POST:
-        if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK
-            || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK) return TCL_ERROR;
+        if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK
+            || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK) return TCL_ERROR;
         return IsBar(w) ? TCL_OK : Post(interp, w, x, y, -1, -1);
     case UNPOST:
         if (IsBar(w)) return TCL_OK;
@@ -604,10 +606,10 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case POSTCASCADE:
         return PostCascade(interp, w, i);
     case XPOSITION:
-        Tcl_SetObjResult(interp, Tcl_NewIntObj(IsBar(w) ? BarX(m, i) : 1));
+        Tcl_SetObjResult(interp, Tcl_NewIntObj(TUI_PXX(IsBar(w) ? BarX(m, i) : 1)));
         return TCL_OK;
     case YPOSITION:
-        Tcl_SetObjResult(interp, Tcl_NewIntObj(IsBar(w) ? 0 : 1 + i - Tear(m) - u->top));
+        Tcl_SetObjResult(interp, Tcl_NewIntObj(IsBar(w) ? 0 : TUI_PXY(1 + i - Tear(m) - u->top)));
         return TCL_OK;
     }
     return TCL_CONTINUE;

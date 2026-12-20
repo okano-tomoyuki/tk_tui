@@ -121,8 +121,24 @@ void TuiOpt_Override(Win *w, const char *name, const char *value);  /* 検証な
 const char *TuiOpt_Get(Win *w, const char *name);                  /* 無ければNULL */
 void TuiOpt_Free(Win *w);
 
-int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
-int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b);
+/*
+ * 配置の単位。1セルを何ピクセルとみなすか(tktui::pixelcell)。既定は1x1で、ピクセルとセルを区別しない。
+ * 内部の寸法は常にセルで、スクリプトとの受け渡しのときだけ換算する。
+ */
+extern int tuiUnitW, tuiUnitH;
+typedef enum {
+    PX_X, PX_Y,          /* 位置や余白。最も近いセル */
+    PX_W, PX_H,          /* 大きさ。0でなければ1セル以上 */
+    PX_LINE              /* 線の太さ。0でなければ1セル以上 */
+} TuiAxis;
+int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out);
+int  TuiGet_Coord(Tcl_Interp *interp, Tcl_Obj *obj, int vertical, int *out);     /* マウスなどの位置。含まれるセル */
+int  TuiCell_At(int pixels, int vertical);
+int  TuiCell_Size(double pixels, TuiAxis axis);
+int  TuiCell_Turn(int cells);           /* 横方向として換算した長さを、縦方向に直す */
+#define TUI_PXX(cells) ((cells) * tuiUnitW)
+#define TUI_PXY(cells) ((cells) * tuiUnitH)
+int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *a, int *b);
 int  TuiGet_Color(Tcl_Interp *interp, const char *s, int *out);
 int  TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
 /* Tcl_WrongNumArgsと同じ。WidgetClass.commandのobjvを渡すと、パス名から始まる使い方を示す。 */
@@ -157,7 +173,7 @@ void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg
 /* 画像と文字の並べ方(-compound)。x,yは全体の左上から。 */
 typedef struct Compound { int w, h, image, ix, iy, text, tx, ty; } Compound;
 Compound TuiImage_Compound(TuiImage *img, int row, const char *compound, int tw, int th);
-Tcl_ObjCmdProc TuiFont_Cmd;
+Tcl_ObjCmdProc TuiFont_Cmd, TuiPixelCell_Cmd;
 int  TuiGet_Font(Tcl_Interp *interp, Tcl_Obj *o, int *attr);           /* 端末で表せる属性だけを取り出す */
 void TuiFont_Watch(const OptSet *set);                                 /* 名前付きフォントの変更を反映する対象にする */
 void TuiFont_Unwatch(const OptSet *set);
@@ -386,9 +402,9 @@ typedef struct Ev {
 } Ev;
 
 /* canvasの中だけは、座標の単位が違う。canvasでなければ、Unitは1、Pointは0を返す。 */
-void TuiCanvas_Unit(const Win *w, int *cw, int *ch);
-int  TuiCanvas_Point(const Win *w, const Ev *ev, int *x, int *y);      /* イベントの位置 */
-void TuiCanvas_At(Win *w, Ev *ev, int x, int y);                       /* ウィンドウ内の位置を設定する */
+void TuiWin_Unit(const Win *w, int *cw, int *ch);                      /* 中の座標で、1セルが何ピクセルか */
+void TuiWin_Point(const Win *w, const Ev *ev, int *x, int *y);         /* イベントの位置 */
+void TuiWin_SetPoint(Win *w, Ev *ev, int x, int y);                    /* ウィンドウ内の位置を設定する */
 Tcl_ObjCmdProc TuiCanvasCell_Cmd;
 
 void TuiBind_Dispatch(Win *w, Ev *ev);               /* bindtagsに沿って実行 */

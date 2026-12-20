@@ -135,32 +135,32 @@ static int Bordered(const Canvas *c) { return c->bd > 0 && c->relief != RELIEF_F
 int Canv_InsetX(const Win *w) { return Bordered(CV(w)) ? canvCellW : 0; }
 int Canv_InsetY(const Win *w) { return Bordered(CV(w)) ? canvCellH : 0; }
 
-void TuiCanvas_Unit(const Win *w, int *cw, int *ch)
+/* ウィンドウの中の座標の単位。canvasの中は独自で、ほかは配置の単位と同じ。 */
+void TuiWin_Unit(const Win *w, int *cw, int *ch)
 {
     int is = w->wc == tuiCanvasClasses;
-    *cw = is ? canvCellW : 1;
-    *ch = is ? canvCellH : 1;
+    *cw = is ? canvCellW : tuiUnitW;
+    *ch = is ? canvCellH : tuiUnitH;
 }
 
-int TuiCanvas_Point(const Win *w, const Ev *ev, int *x, int *y)
+/* イベントの、ウィンドウの中での位置。マウスの位置はセルの中心とする。 */
+void TuiWin_Point(const Win *w, const Ev *ev, int *x, int *y)
 {
-    int wx, wy;
-    if (w->wc != tuiCanvasClasses) return 0;
-    if (ev->exact == w) { *x = ev->exactX; *y = ev->exactY; return 1; }
+    int wx, wy, cw, ch;
+    if (ev->exact == w) { *x = ev->exactX; *y = ev->exactY; return; }
     TuiWin_RootPos((Win *)w, &wx, &wy);
-    *x = (ev->rootX - wx) * canvCellW + canvCellW / 2;
-    *y = (ev->rootY - wy) * canvCellH + canvCellH / 2;
-    return 1;
+    TuiWin_Unit(w, &cw, &ch);
+    *x = (ev->rootX - wx) * cw + cw / 2;
+    *y = (ev->rootY - wy) * ch + ch / 2;
 }
 
-void TuiCanvas_At(Win *w, Ev *ev, int x, int y)
+void TuiWin_SetPoint(Win *w, Ev *ev, int x, int y)
 {
     int wx, wy, cw, ch;
     TuiWin_RootPos(w, &wx, &wy);
-    TuiCanvas_Unit(w, &cw, &ch);
+    TuiWin_Unit(w, &cw, &ch);
     ev->rootX = wx + (int)floor((double)x / cw);
     ev->rootY = wy + (int)floor((double)y / ch);
-    if (w->wc != tuiCanvasClasses) return;
     ev->exact = w;
     ev->exactX = x;
     ev->exactY = y;
@@ -821,7 +821,7 @@ static void PickCurrent(Win *w, const Ev *ev, unsigned state)
     if (c->picking) return;
     c->newCurrent = NULL;
     if (c->pick.type != EV_LEAVE && c->pick.type != EV_NONE) {
-        TuiCanvas_Point(w, &c->pick, &x, &y);
+        TuiWin_Point(w, &c->pick, &x, &y);
         p[0] = x + c->ox;
         p[1] = y + c->oy;
         c->newCurrent = Under(c, p, c->pick.exact != w);

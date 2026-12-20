@@ -469,7 +469,7 @@ static void SetArrows(Item *it)
         }
         dx = p[0] - other[0];
         dy = p[1] - other[1];
-        len = hypot(dx, dy);
+        len = Canv_Hypot(dx, dy);
         if (len != 0) { s = dy / len; co = dx / len; }
         vx = p[0] - a * co;
         vy = p[1] - a * s;
@@ -670,8 +670,8 @@ static double ArcToPoint(const Item *it, const double p[2])
 
     if (it->v.style == STYLE_ARC) {
         if (in) return CanvGeom_OvalToPoint(v, width, 0, p);
-        d = hypot(p[0] - end[0][0], p[1] - end[0][1]);
-        e = hypot(p[0] - end[1][0], p[1] - end[1][1]);
+        d = Canv_Hypot(p[0] - end[0][0], p[1] - end[0][1]);
+        e = Canv_Hypot(p[0] - end[1][0], p[1] - end[1][1]);
         return e < d ? e : d;
     }
     filled = CanvItem_Fill(it) != CANV_NONE || !line;
@@ -750,7 +750,7 @@ static double TextToPoint(const Item *it, const double p[2])
         dx = x < x1 ? x1 - x : x >= x2 ? x - x2 + 1 : 0;
         dy = y < y1 ? y1 - y : y >= y2 ? y - y2 + 1 : 0;
         if (!dx && !dy) return 0;
-        d = (int)hypot(dx, dy);
+        d = (int)Canv_Hypot(dx, dy);
         if (d < best || !best) best = d;
     }
     return best;
@@ -788,7 +788,7 @@ static double BoxDistance(const Item *it, const double p[2], int window)
     double dy = p[1] < it->y1 ? it->y1 - p[1] : p[1] > it->y2 ? p[1] - it->y2 : 0;
     if (window && p[0] >= it->x2) dx = p[0] + 1 - it->x2;
     if (window && p[1] >= it->y2) dy = p[1] + 1 - it->y2;
-    return hypot(dx, dy);
+    return Canv_Hypot(dx, dy);
 }
 
 static double RectToPoint(const Item *it, const double p[2])
@@ -804,7 +804,7 @@ static double RectToPoint(const Item *it, const double p[2])
     }
     dx = p[0] < x1 ? x1 - p[0] : p[0] > x2 ? p[0] - x2 : 0;
     dy = p[1] < y1 ? y1 - p[1] : p[1] > y2 ? p[1] - y2 : 0;
-    return hypot(dx, dy);
+    return Canv_Hypot(dx, dy);
 }
 
 static double LineToPoint(const Item *it, const double p[2])
@@ -812,7 +812,7 @@ static double LineToPoint(const Item *it, const double p[2])
     double width = fmax(CanvItem_Width(it), 1.0), best = 1.0e36, *v;
     int n, owned, k;
     if (!it->n || it->v.state == STATE_HIDDEN) return best;
-    if (it->n == 1) return fmax(hypot(it->xy[0] - p[0], it->xy[1] - p[1]) - width / 2.0, 0);
+    if (it->n == 1) return fmax(Canv_Hypot(it->xy[0] - p[0], it->xy[1] - p[1]) - width / 2.0, 0);
     v = CanvItem_Path(it, &n, &owned);
     best = CanvGeom_ThickToPoint(v, n, width, it->v.cap, it->v.join, best, p);
     if (owned) ckfree((char *)v);
@@ -1127,7 +1127,7 @@ static int ParseVals(Tcl_Interp *interp, Item *it, ItemVals *v)
     v->start = Mod360(o->start);
     if (v->start < 0) v->start += 360.0;
     v->extent = Mod360(o->extent);
-    v->angle = fmod(o->angle, 360.0);
+    v->angle = Canv_Mod(o->angle, 360.0);
     if (v->angle < 0.0) v->angle += 360.0;
     if (it->kind == K_WINDOW) {
         if (Canv_PixelStr(interp, o->wrap, &v->winW) != TCL_OK) return TCL_ERROR;
@@ -1426,7 +1426,7 @@ int CanvItem_Index(Tcl_Interp *interp, Item *it, Tcl_Obj *o, int *out)
     if (*s == '@' && PointStr(s + 1, &x, &y)) {
         *out = 0;
         for (i = 0; i < it->n - (it->kind == K_POLYGON); i++) {
-            double d = hypot(it->xy[2 * i] - x, it->xy[2 * i + 1] - y);
+            double d = Canv_Hypot(it->xy[2 * i] - x, it->xy[2 * i + 1] - y);
             if (d < best) { best = d; *out = 2 * i; }
         }
         return TCL_OK;

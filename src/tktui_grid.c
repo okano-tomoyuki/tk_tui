@@ -423,10 +423,10 @@ static int Configure(Tcl_Interp *interp, App *app, int objc, Tcl_Obj *const objv
                 g.colspan += extra;
                 break;
             case ROWSPAN:    code = GetRange(interp, v, "rowspan", 1, &g.rowspan); break;
-            case IPADX:      code = TuiGet_Pixels(interp, v, &g.ipadx); break;
-            case IPADY:      code = TuiGet_Pixels(interp, v, &g.ipady); break;
-            case PADX:       code = TuiGet_Pad(interp, v, &g.padL, &g.padR); break;
-            case PADY:       code = TuiGet_Pad(interp, v, &g.padT, &g.padB); break;
+            case IPADX:      code = TuiGet_Pixels(interp, v, PX_X, &g.ipadx); break;
+            case IPADY:      code = TuiGet_Pixels(interp, v, PX_Y, &g.ipady); break;
+            case PADX:       code = TuiGet_Pad(interp, v, PX_X, &g.padL, &g.padR); break;
+            case PADY:       code = TuiGet_Pad(interp, v, PX_Y, &g.padT, &g.padB); break;
             case STICKY:     code = GetSticky(interp, v, &g.sticky); break;
             }
             if (code != TCL_OK) return TCL_ERROR;
@@ -482,7 +482,7 @@ static int SetTrack(Tcl_Interp *interp, Win *m, int cols, int idx, int objc, Tcl
             continue;
         }
         if (k == 3 ? Tcl_GetIntFromObj(interp, objv[i + 1], &v) != TCL_OK
-                   : TuiGet_Pixels(interp, objv[i + 1], &v) != TCL_OK) return TCL_ERROR;
+                   : TuiGet_Pixels(interp, objv[i + 1], cols ? PX_X : PX_Y, &v) != TCL_OK) return TCL_ERROR;
         if (v < 0) {
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("invalid arg \"%s\": should be non-negative", opts[k]));
             return TCL_ERROR;
@@ -514,8 +514,8 @@ static int TrackConfigure(Tcl_Interp *interp, App *app, int cols, int objc, Tcl_
         if (n != 1 || GetRange(interp, v[0], cols ? "column" : "row", 0, &idx) != TCL_OK) return TCL_ERROR;
         if (idx < (cols ? m->nCols : m->nRows)) t = (cols ? m->cols : m->rows) + idx;
         if (objc == 5 && Tcl_GetIndexFromObj(interp, objv[4], opts, "option", 0, &j) != TCL_OK) return TCL_ERROR;
-        vals[0] = Tcl_NewIntObj(t->minsize);
-        vals[1] = Tcl_NewIntObj(t->pad);
+        vals[0] = Tcl_NewIntObj(t->minsize * (cols ? tuiUnitW : tuiUnitH));
+        vals[1] = Tcl_NewIntObj(t->pad * (cols ? tuiUnitW : tuiUnitH));
         vals[2] = Tcl_NewStringObj(t->uniform ? t->uniform : "", -1);
         vals[3] = Tcl_NewIntObj(t->weight);
         for (i = 0; i < 4; i++) Tcl_IncrRefCount(vals[i]);
@@ -616,8 +616,8 @@ int TuiGrid_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv
         Put(l, "-row", Tcl_NewIntObj(w->gi->row));
         Put(l, "-columnspan", Tcl_NewIntObj(w->gi->colspan));
         Put(l, "-rowspan", Tcl_NewIntObj(w->gi->rowspan));
-        Put(l, "-ipadx", Tcl_NewIntObj(w->gi->ipadx));
-        Put(l, "-ipady", Tcl_NewIntObj(w->gi->ipady));
+        Put(l, "-ipadx", Tcl_NewIntObj(TUI_PXX(w->gi->ipadx)));
+        Put(l, "-ipady", Tcl_NewIntObj(TUI_PXY(w->gi->ipady)));
         TuiGeom_PadObj(l, "-padx", w->gi->padL, w->gi->padR);
         TuiGeom_PadObj(l, "-pady", w->gi->padT, w->gi->padB);
         Put(l, "-sticky", Tcl_ObjPrintf("%s%s%s%s", w->gi->sticky & STICK_N ? "n" : "",

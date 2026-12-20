@@ -784,7 +784,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
         {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
-        {"tktui::canvascell", TuiCanvasCell_Cmd}, {NULL, NULL}
+        {"tktui::canvascell", TuiCanvasCell_Cmd}, {"tktui::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
     };
     App *app;
     Tcl_DString ds;

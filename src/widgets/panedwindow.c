@@ -95,7 +95,7 @@ static const OptSpec ttkPaneSpecs[] = {
 
 static int IsTtk(const Win *w) { return w->wc->kind; }
 
-static int Size(Tcl_Interp *interp, const char *s, int *out)
+static int Size(Tcl_Interp *interp, const char *s, TuiAxis axis, int *out)
 {
     Tcl_Obj *o;
     int code;
@@ -103,7 +103,7 @@ static int Size(Tcl_Interp *interp, const char *s, int *out)
     if (!*s) return TCL_OK;
     o = Tcl_NewStringObj(s, -1);
     Tcl_IncrRefCount(o);
-    code = TuiGet_Pixels(interp, o, out);
+    code = TuiGet_Pixels(interp, o, axis, out);
     Tcl_DecrRefCount(o);
     return code;
 }
@@ -143,7 +143,7 @@ static int PaneApplied(Tcl_Interp *interp, void *cd)
     if (sticky & STICK_S) order[i++] = 's';
     if (sticky & STICK_W) order[i++] = 'w';
     order[i] = '\0';
-    if (Size(interp, p->o.width, &w) != TCL_OK || Size(interp, p->o.height, &h) != TCL_OK) return TCL_ERROR;
+    if (Size(interp, p->o.width, PX_W, &w) != TCL_OK || Size(interp, p->o.height, PX_H, &h) != TCL_OK) return TCL_ERROR;
     p->sticky = sticky;
     TuiSet_Override(&p->set, "-sticky", order);
     return TCL_OK;
@@ -155,8 +155,8 @@ static void TakeSize(Pane *p, int objc, Tcl_Obj *const objv[])
     int i;
     for (i = 0; i < objc; i += 2) {
         const char *s = Tcl_GetString(objv[i]);
-        if (strncmp(s, "-w", 2) == 0) Size(NULL, p->o.width, &p->w);
-        if (strncmp(s, "-he", 3) == 0) Size(NULL, p->o.height, &p->h);
+        if (strncmp(s, "-w", 2) == 0) Size(NULL, p->o.width, PX_W, &p->w);
+        if (strncmp(s, "-he", 3) == 0) Size(NULL, p->o.height, PX_H, &p->h);
     }
 }
 
@@ -202,7 +202,11 @@ static void Reorder(Paned *pw, int from, int to)
 static int Inset(const Paned *pw) { return pw->bd > 0 && pw->relief != RELIEF_FLAT; }
 static int SashW(const Paned *pw) { return (pw->sashwidth > 0 ? pw->sashwidth : 0) + 2 * pw->sashpad; }
 static int Pad(const Paned *pw, const Pane *p) { return 2 * (pw->vertical ? p->o.pady : p->o.padx); }
-static int Least(const Pane *p) { return p->o.minsize > 0 ? p->o.minsize : 0; }
+static int Least(const Paned *pw, const Pane *p)
+{
+    int n = pw->vertical ? TuiCell_Turn(p->o.minsize) : p->o.minsize;
+    return n > 0 ? n : 0;
+}
 
 static int NextPane(const Paned *pw, int i, int step)
 {
@@ -223,7 +227,7 @@ static void Refresh(Win *w)
         const Win *shown = IsTtk(w) ? p->win : w;
         if (p->base < 0) p->base = Fixed(pw, p) > 0 ? Fixed(pw, p) : want;
         else if (want != p->want && !(shown->flags & WF_MAPPED) && Fixed(pw, p) <= 0) p->base = want;
-        if (p->base < Least(p)) p->base = Least(p);
+        if (p->base < Least(pw, p)) p->base = Least(pw, p);
         p->want = want;
     }
 }
@@ -235,7 +239,7 @@ static int Stack(Paned *pw)
     for (i = 0; i < pw->n; i++) {
         Pane *p = pw->v[i];
         if (p->o.hide) continue;
-        if (p->base < Least(p)) p->base = Least(p);
+        if (p->base < Least(pw, p)) p->base = Least(pw, p);
         p->start = at;
         p->end = end = at + p->base + Pad(pw, p);
         at = end + SashW(pw);
@@ -288,12 +292,12 @@ static void Distribute(Paned *pw, int avail)
         last = i;
         sashes++;
         spare -= size + Pad(pw, p);
-        if (Stretches(pw, i)) { flex += size; flexMin += Least(p); }
+        if (Stretches(pw, i)) { flex += size; flexMin += Least(pw, p); }
     }
     spare -= sashes > 0 ? sashes * SashW(pw) : 0;
     for (i = 0; i < pw->n; i++) {
         Pane *p = pw->v[i];
-        int size = Fixed(pw, p) > 0 ? Fixed(pw, p) : p->base, least = Least(p), room;
+        int size = Fixed(pw, p) > 0 ? Fixed(pw, p) : p->base, least = Least(pw, p), room;
         if (p->o.hide) continue;
         if (Stretches(pw, i)) {
             int total = flex > 0 ? flex : avail;
@@ -419,13 +423,13 @@ static void MoveSash(Win *w, int i, int delta)
     while (next < pw->n - 1 && pw->v[next]->o.hide) next++;
     grow = delta > 0 ? i : next;
     from = delta > 0 ? next : i;
-    for (k = from; k >= 0 && k < pw->n; k += step) if (!pw->v[k]->o.hide) room += pw->v[k]->base - Least(pw->v[k]);
+    for (k = from; k >= 0 && k < pw->n; k += step) if (!pw->v[k]->o.hide) room += pw->v[k]->base - Least(pw, pw->v[k]);
     if (need > room) need = room;
     if (need > 0) {
         pw->v[grow]->base += need;
         for (k = from; need > 0 && k >= 0 && k < pw->n; k += step) {
             Pane *p = pw->v[k];
-            int cut = p->base - Least(p) < need ? p->base - Least(p) : need;
+            int cut = p->base - Least(pw, p) < need ? p->base - Least(pw, p) : need;
             if (p->o.hide) continue;
             p->base -= cut;
             need -= cut;
@@ -537,7 +541,7 @@ static int GetSash(Tcl_Interp *interp, const Paned *pw, Tcl_Obj *o, int *i)
     return TCL_ERROR;
 }
 
-static Tcl_Obj *Pair(int a, int b) { return Tcl_ObjPrintf("%d %d", a, b); }
+static Tcl_Obj *Pair(int a, int b) { return Tcl_ObjPrintf("%d %d", TUI_PXX(a), TUI_PXY(b)); }
 
 /* ---- panedwindow ---- */
 
@@ -625,7 +629,7 @@ static int SashCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_OK;
     }
     if (objc == 3) { Tcl_SetObjResult(interp, Pair(pw->v[i]->markX, pw->v[i]->markY)); return TCL_OK; }
-    if (Tcl_GetIntFromObj(interp, objv[3], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[4], &y) != TCL_OK)
+    if (TuiGet_Coord(interp, objv[3], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[4], 1, &y) != TCL_OK)
         return TCL_ERROR;
     if (k == PLACE) MoveSash(w, i, (pw->vertical ? y : x) - pos);
     else if (k == DRAGTO) MoveSash(w, i, pw->vertical ? y - pw->v[i]->markY : x - pw->v[i]->markX);
@@ -654,7 +658,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_OK;
     case IDENTIFY:
         if (objc != 3) return Usage(interp, 1, objv, "x y");
-        if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK)
+        if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK)
             return TCL_ERROR;
         i = SashAt(w, x, y);
         if (i >= 0) Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d sash", i));
@@ -673,7 +677,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         if (Tcl_GetIndexFromObj(interp, objv[1], proxies, "option", 0, &i) != TCL_OK) return TCL_ERROR;
         if (i == 2) {
             if (objc != 4) return Usage(interp, 2, objv, "x y");
-            if (Tcl_GetIntFromObj(interp, objv[2], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[3], &y) != TCL_OK)
+            if (TuiGet_Coord(interp, objv[2], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[3], 1, &y) != TCL_OK)
                 return TCL_ERROR;
             pw->proxyX = pw->vertical ? Inset(pw) : x;
             pw->proxyY = pw->vertical ? y : Inset(pw);
@@ -759,16 +763,16 @@ static int TtkCommand(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[
             return TCL_ERROR;
         }
         if (objc == 3) {
-            if (Tcl_GetIntFromObj(interp, objv[2], &x) != TCL_OK) return TCL_ERROR;
+            if (TuiGet_Coord(interp, objv[2], pw->vertical, &x) != TCL_OK) return TCL_ERROR;
             PushSash(w, i, x);
         }
-        Tcl_SetObjResult(interp, Tcl_NewIntObj(SashPos(pw, i)));
+        Tcl_SetObjResult(interp, Tcl_NewIntObj(SashPos(pw, i) * (pw->vertical ? tuiUnitH : tuiUnitW)));
         return TCL_OK;
     case IDENTIFY:
         if (objc < 3 || objc > 4) return Usage(interp, 1, objv, "?what? x y");
         if ((objc == 4 && Tcl_GetIndexFromObj(interp, objv[1], whats, "option", 0, &what) != TCL_OK)
-            || Tcl_GetIntFromObj(interp, objv[objc - 2], &x) != TCL_OK
-            || Tcl_GetIntFromObj(interp, objv[objc - 1], &y) != TCL_OK) return TCL_ERROR;
+            || TuiGet_Coord(interp, objv[objc - 2], 0, &x) != TCL_OK
+            || TuiGet_Coord(interp, objv[objc - 1], 1, &y) != TCL_OK) return TCL_ERROR;
         i = SashAt(w, x, y);
         if (i >= 0) Tcl_SetObjResult(interp, what ? Tcl_NewIntObj(i) : Tcl_NewStringObj("sash", -1));
         return TCL_OK;
@@ -793,8 +797,8 @@ static int Configured(Tcl_Interp *interp, Win *w)
 {
     Paned *pw = PW(w);
     int vertical, ww, hh, i;
-    if (TuiGet_Orient(interp, pw->orient, &vertical) != TCL_OK || Size(interp, pw->width, &ww) != TCL_OK
-        || Size(interp, pw->height, &hh) != TCL_OK) return TCL_ERROR;
+    if (TuiGet_Orient(interp, pw->orient, &vertical) != TCL_OK || Size(interp, pw->width, PX_W, &ww) != TCL_OK
+        || Size(interp, pw->height, PX_H, &hh) != TCL_OK) return TCL_ERROR;
     if (IsTtk(w) && w->cmd && vertical != pw->vertical) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj("attempt to change read-only option", -1));
         return TCL_ERROR;
