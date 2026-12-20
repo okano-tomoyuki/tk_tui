@@ -105,7 +105,11 @@ static void UpdateIdle(ClientData cd)
         return;
     }
     Tcl_Preserve(app);
-    if (app->layoutDirty) TuiGeom_Update(app);
+    if (app->layoutDirty) {
+        TuiGeom_Update(app);
+        /* 前回、下の通知の中で配置が変わっていると、描画だけ済んでいることがある。 */
+        app->drawDirty = 1;
+    }
     if (app->root) TuiScroll_Flush(app);
     if (app->root && app->drawDirty) {
         app->drawDirty = 0;

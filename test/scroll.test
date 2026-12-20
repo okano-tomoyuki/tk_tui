@@ -206,3 +206,11 @@ test combobox-1.9 {Ctrl+Cは一覧だけを閉じ、次で窓を閉じる} -setu
     key Down Return {c Control}
     list $a $::closed
 } -cleanup {wm protocol . WM_DELETE_WINDOW {}; cleanupWindows} -result {{0 .c 0} 1}
+
+test scroll-redraw-1.1 {スクロールの通知の中で大きさが変わっても、描き直す} -body {
+    set ::v abc
+    label .l -textvariable ::v; listbox .b -height 2 -yscrollcommand {apply {args {set ::v abcdefgh}}}
+    pack .l .b -anchor w
+    update
+    row 0
+} -cleanup {cleanupWindows; unset ::v} -result abcdefgh
