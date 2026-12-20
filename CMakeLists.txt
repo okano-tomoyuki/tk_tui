@@ -36,6 +36,8 @@ add_library(tktui
     src/tktui_event.c
     src/tktui_geom.c
     src/tktui_grid.c
+    src/tktui_image.c
+    src/tktui_imgfile.c
     src/tktui_library.c
     src/tktui_option.c
     src/tktui_scroll.c

@@ -63,6 +63,10 @@ typedef enum OptType {
     OPT_STRING, OPT_DOUBLE, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
     OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
     OPT_BOOLUNSET, OPT_JUSTIFYUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
+    OPT_IMAGE,                         /* 画像の名前(文字列として書き込む)。存在を確かめ、使用数を数える */
+    OPT_IMAGES,                        /* ttkの形式。「画像 ?状態 画像 ...?」 */
+    OPT_IMAGESLAZY,                    /* 同じ形式だが、存在は確かめない(ttk::treeviewの見出しやタグ) */
+    OPT_COMPOUND, OPT_TTKCOMPOUND,
     OPT_SYNONYM   /* dbNameが別名の指す先 */
 } OptType;
 
@@ -130,6 +134,23 @@ int  TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *con
 int  TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
 extern const char *const tuiAnchorNames[];
 void TuiAnchor_Place(int anchor, int availW, int availH, int w, int h, int *x, int *y);
+
+/* ------------------------------------------------------------------ 画像 */
+
+typedef struct TuiImage TuiImage;
+
+int  TuiImage_Check(Tcl_Interp *interp, const char *spec, int list);   /* listはttkの形式 */
+void TuiImage_Use(const char *spec, int list, int delta);              /* 使用数の増減 */
+/* 描ける画像が無ければNULL。戻り値は、次にスクリプトが動くまで有効。 */
+TuiImage *TuiImage_Find(const char *name);
+TuiImage *TuiImage_Pick(const char *spec, unsigned state);             /* ttkの形式から、状態に合うもの */
+/* rowが真なら、1行の場所(メニュー、タブ、ツリー)に合わせて縮める。 */
+void TuiImage_Cells(TuiImage *img, int row, int *w, int *h);
+void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg, int attr);
+/* 画像と文字の並べ方(-compound)。x,yは全体の左上から。 */
+typedef struct Compound { int w, h, image, ix, iy, text, tx, ty; } Compound;
+Compound TuiImage_Compound(TuiImage *img, int row, const char *compound, int tw, int th);
+Tcl_ObjCmdProc TuiImage_Cmd, TuiImageCell_Cmd, TuiImageText_Cmd;
 
 /* ---------------------------------------------------------- ウィジェット */
 

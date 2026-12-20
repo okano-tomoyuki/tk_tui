@@ -13,7 +13,7 @@
 #include "../tktui_int.h"
 
 typedef struct TabOpts {
-    const char *padding, *sticky, *state, *text, *compound;
+    const char *padding, *sticky, *state, *text, *compound, *image;
     int underline;
 } TabOpts;
 
@@ -54,7 +54,7 @@ static const OptSpec tabSpecs[] = {
     {"-sticky", "", "", "nsew", OPT_STRING, TOFF(sticky)},
     {"-state", "", "", "normal", OPT_STRING, TOFF(state)},
     {"-text", "", "", "", OPT_STRING, TOFF(text)},
-    {"-image", "", "", "", OPT_STRING, -1},
+    {"-image", "", "", "", OPT_IMAGESLAZY, TOFF(image)},
     {"-compound", "", "", "", OPT_STRING, TOFF(compound)},
     {"-underline", "", "", "-1", OPT_INT, TOFF(underline)},
     END
@@ -191,7 +191,12 @@ static void RemoveTab(Win *w, int i)
 
 /* ------------------------------------------------------------------ 配置 */
 
-static int LabelWidth(const Tab *t) { return TuiUtf_Width(t->o.text, (int)strlen(t->o.text)) + 2; }
+static TuiImage *Image(const Tab *t) { return TuiImage_Pick(t->o.image, t->disabled ? ST_DISABLED : 0); }
+static Compound Label(const Tab *t)
+{
+    return TuiImage_Compound(Image(t), 1, t->o.compound, TuiUtf_Width(t->o.text, (int)strlen(t->o.text)), 1);
+}
+static int LabelWidth(const Tab *t) { return Label(t).w + 2; }
 
 static void Request(Win *w, int *rw, int *rh)
 {
@@ -291,16 +296,21 @@ static void Display(Win *w, Draw *d)
         if (cd.x1 > d->ox + x0 + bw - 1) cd.x1 = d->ox + x0 + bw - 1;
         for (i = 0; i < n->n; i++) {
             const Tab *t = n->tabs[i];
-            int lw = LabelWidth(t), len = (int)strlen(t->o.text), on = i == n->current, attr = 0;
+            int lw = LabelWidth(t), len = (int)strlen(t->o.text), on = i == n->current, attr = 0, tx;
+            Compound c;
             if (xs[i] < 0) continue;
             if (on) attr = TUI_BOLD | (w->state & ST_FOCUS ? TUI_REVERSE : 0);
             else if (t->disabled || (w->state & ST_DISABLED)) attr = TUI_DIM;
             TuiDraw_Char(&cd, xs[i], y0, on ? '[' : ' ', dfl, dfl, attr);
-            TuiDraw_Text(&cd, xs[i] + 1, y0, t->o.text, len, dfl, dfl, attr);
+            c = Label(t);
+            tx = xs[i] + 1 + c.tx;
+            TuiDraw_Fill(&cd, xs[i] + 1, y0, c.w, 1, dfl, dfl, attr);
+            if (c.image) TuiImage_Draw(Image(t), 1, &cd, xs[i] + 1 + c.ix, y0, dfl, dfl, attr);
+            if (c.text) TuiDraw_Text(&cd, tx, y0, t->o.text, len, dfl, dfl, attr);
             TuiDraw_Char(&cd, xs[i] + lw - 1, y0, on ? ']' : ' ', dfl, dfl, attr);
-            if (t->o.underline >= 0 && t->o.underline < TuiUtf_Count(t->o.text)) {
+            if (c.text && t->o.underline >= 0 && t->o.underline < TuiUtf_Count(t->o.text)) {
                 const char *p = TuiUtf_At(t->o.text, t->o.underline), *q = TuiUtf_At(t->o.text, t->o.underline + 1);
-                TuiDraw_Text(&cd, xs[i] + 1 + TuiUtf_Width(t->o.text, (int)(p - t->o.text)), y0,
+                TuiDraw_Text(&cd, tx + TuiUtf_Width(t->o.text, (int)(p - t->o.text)), y0,
                              p, (int)(q - p), dfl, dfl, attr | TUI_UNDERLINE);
             }
         }

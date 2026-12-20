@@ -212,7 +212,16 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
             "bad state \"%s\": must be active, disabled, normal, or readonly", s));
         return TCL_ERROR;
     }
-    if (sp->type == OPT_STRING) {
+    if (sp->type == OPT_IMAGE || sp->type == OPT_IMAGES) {
+        if (interp && TuiImage_Check(interp, s, sp->type == OPT_IMAGES) != TCL_OK) return TCL_ERROR;
+    } else if (sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
+        static const char *const classic[] = {"bottom", "center", "left", "none", "right", "top", NULL};
+        static const char *const ttk[] = {"none", "text", "image", "center", "top", "bottom", "left", "right", NULL};
+        if (*s && Tcl_GetIndexFromObj(interp, val, sp->type == OPT_COMPOUND ? classic : ttk, "compound",
+                                      TCL_EXACT, &i) != TCL_OK) return TCL_ERROR;
+    }
+    if (sp->type == OPT_STRING || sp->type == OPT_IMAGE || sp->type == OPT_IMAGES || sp->type == OPT_IMAGESLAZY
+        || sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
         if (sp->offset >= 0) *(const char **)(void *)((char *)set->rec + sp->offset) = s;
         return TCL_OK;
     }
@@ -276,11 +285,20 @@ static int Lookup(Tcl_Interp *interp, const OptSpec *sp, const char *name, int f
     return hit;
 }
 
+static void CountImage(const OptSet *set, int i, int delta)
+{
+    OptType t = set->specs[i].type;
+    if (set->opts[i] && (t == OPT_IMAGE || t == OPT_IMAGES || t == OPT_IMAGESLAZY))
+        TuiImage_Use(Tcl_GetString(set->opts[i]), t != OPT_IMAGE, delta);
+}
+
 static void SetObj(OptSet *set, int i, Tcl_Obj *val)
 {
     Tcl_IncrRefCount(val);
+    CountImage(set, i, -1);
     if (set->opts[i]) Tcl_DecrRefCount(set->opts[i]);
     set->opts[i] = val;
+    CountImage(set, i, 1);
 }
 
 /* 途中で失敗したら全オプションを元に戻す。 */
@@ -349,7 +367,7 @@ void TuiSet_Free(OptSet *set)
     if (!set->opts) return;
     n = Count(set->specs);
     for (i = 0; i < n; i++)
-        if (set->opts[i]) Tcl_DecrRefCount(set->opts[i]);
+        if (set->opts[i]) { CountImage(set, i, -1); Tcl_DecrRefCount(set->opts[i]); }
     ckfree((char *)set->opts);
     set->opts = NULL;
 }

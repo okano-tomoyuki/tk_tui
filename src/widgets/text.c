@@ -4,6 +4,8 @@
  * 位置は「先頭からの文字数」(offset)で持ち、"行.桁"との変換は必要なときに行う。
  * 本文は論理行の配列、タグは範囲の配列、マークは位置1つで表す。編集のたびに、後ろにある
  * 範囲とマークをずらす。Tkと同じく、本文の末尾には常に消せない改行がある。
+ * 画像は、本文に1文字(U+FFFC)を置き、位置と設定を別に持つ。画像のある表示行は2セル以上の
+ * 高さになり得るので、縦の位置は表示行の番号ではなく「先頭からのセル数」で数える。
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -13,7 +15,7 @@
 typedef struct Line {
     char *s;                  /* 改行を含まない */
     int bytes, chars, start;  /* startは行頭のoffset */
-    int rows, epoch;          /* 折り返し後の行数。epochがTextと違えば計算し直す */
+    int rows, height, epoch;  /* 折り返し後の行数と高さ。epochがTextと違えば計算し直す */
 } Line;
 
 typedef struct Tag {
@@ -28,8 +30,19 @@ typedef struct Tag {
 
 typedef struct Mark { char *name; int off, left; } Mark;
 
-/* 折り返した1行。文字はfrom以上to未満、xは左の字下げ。 */
-typedef struct Row { int from, to, x, width; } Row;
+/* 本文に埋め込んだ画像。 */
+typedef struct Embed {
+    const char *align, *image;
+    int padx, pady;
+    /* オプション以外 */
+    int off;
+    char *name;
+    OptSet set;
+    unsigned state;
+} Embed;
+
+/* 折り返した1行。文字はfrom以上to未満、xは左の字下げ。baseは文字を置く段(0からh-1)。 */
+typedef struct Row { int from, to, x, width, h, base; } Row;
 
 typedef struct Undo { int kind, off, chars; char *text; } Undo;
 enum { U_SEP, U_INSERT, U_DELETE, U_REPLACE };   /* U_REPLACEはlastEditだけで使う */
@@ -49,10 +62,12 @@ typedef struct Text {
     int nTags;
     Mark *marks;              /* [0]はinsert、[1]はcurrent */
     int nMarks;
+    Embed **embeds;           /* offの昇順 */
+    int nEmbeds, imageCount;
     Row *rows;                /* Layoutの結果 */
     int nRows, capRows;
     int epoch, layoutW, special;   /* specialは、配置に影響するタグがあるとき真 */
-    int top, left;            /* topは画面最上段の先頭文字のoffset */
+    int top, skip, left;      /* topは画面最上段の先頭文字のoffset、skipはその行の隠れている高さ */
     int pending, pendingTop;  /* 表示前にseeやyviewで指定された位置(-1で無し) */
     UndoStack undos, redos;
     int lastEdit, dirty, dirtyFixed, reverting;
@@ -131,6 +146,17 @@ static const OptSpec tagSpecs[] = {
     {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 };
 #undef T
+
+static const char *const alignNames[] = {"baseline", "bottom", "center", "top", NULL};
+static const OptSpec embedSpecs[] = {
+    {"-align", "", "", "center", OPT_STRING, (int)offsetof(Embed, align)},
+    {"-padx", "", "", "0", OPT_PIXELS, (int)offsetof(Embed, padx)},
+    {"-pady", "", "", "0", OPT_PIXELS, (int)offsetof(Embed, pady)},
+    {"-image", "", "", "", OPT_IMAGE, (int)offsetof(Embed, image)},
+    {"-name", "", "", "", OPT_STRING, -1},
+    {NULL, NULL, NULL, NULL, OPT_STRING, -1}
+};
+enum { E_ALIGN = 0, E_NAME = 4 };      /* embedSpecsの並び */
 
 static char *DupN(const char *s, size_t n)
 {
@@ -257,13 +283,27 @@ static void DeleteChars(Text *t, int a, int b)
     Renumber(t, la);
 }
 
-static Tcl_Obj *GetChars(const Text *t, int a, int b)
+/* offより前にある画像の数。 */
+static int EmbedsBefore(const Text *t, int off)
 {
-    Tcl_Obj *o = Tcl_NewObj();
-    int i, total = Total(t);
-    if (a < 0) a = 0;
-    if (b > total) b = total;
-    if (a >= b) return o;
+    int lo = 0, hi = t->nEmbeds;
+    while (lo < hi) {
+        int mid = (lo + hi) / 2;
+        if (t->embeds[mid]->off < off) lo = mid + 1; else hi = mid;
+    }
+    return lo;
+}
+
+static Embed *EmbedAt(const Text *t, int off)
+{
+    int i = EmbedsBefore(t, off);
+    return i < t->nEmbeds && t->embeds[i]->off == off ? t->embeds[i] : NULL;
+}
+
+static void AppendChars(const Text *t, Tcl_Obj *o, int a, int b)
+{
+    int i;
+    if (a >= b) return;
     for (i = LineAt(t, a); i < t->nLines && t->lines[i].start < b; i++) {
         const Line *l = &t->lines[i];
         int from = a > l->start ? a - l->start : 0, to = b - l->start;
@@ -271,6 +311,20 @@ static Tcl_Obj *GetChars(const Text *t, int a, int b)
         Tcl_AppendToObj(o, p, (int)(q - p));
         if (to > l->chars) Tcl_AppendToObj(o, "\n", 1);
     }
+}
+
+/* 画像を除いた本文。 */
+static Tcl_Obj *GetChars(const Text *t, int a, int b)
+{
+    Tcl_Obj *o = Tcl_NewObj();
+    int i;
+    if (a < 0) a = 0;
+    if (b > Total(t)) b = Total(t);
+    for (i = EmbedsBefore(t, a); i < t->nEmbeds && t->embeds[i]->off < b; i++) {
+        AppendChars(t, o, a, t->embeds[i]->off);
+        a = t->embeds[i]->off + 1;
+    }
+    AppendChars(t, o, a, b);
     return o;
 }
 
@@ -437,22 +491,52 @@ static int Height(const Win *w)
     return n > 0 ? n : 1;
 }
 
-static int CharWidth(unsigned cp, int x)
+static void EmbedSize(const Embed *e, int *w, int *h)
 {
+    TuiImage *img = TuiImage_Find(e->image);
+    *w = *h = 0;
+    if (img) TuiImage_Cells(img, 0, w, h);
+    *w += 2 * e->padx;
+    *h += 2 * e->pady;
+}
+
+/* offにある文字cpの幅。xは行頭からの桁。 */
+static int CharWidth(const Text *t, int off, unsigned cp, int x)
+{
+    const Embed *e;
     if (cp == '\t') return 8 - x % 8;
+    if (cp == 0xFFFC && (e = EmbedAt(t, off)) != NULL) {
+        int cw, ch;
+        EmbedSize(e, &cw, &ch);
+        return cw;
+    }
     return cp < 32 ? 1 : TuiUtf_CharWidth(cp);
 }
 
-static void AddRow(Text *t, int from, int to, int x, int width)
+/* startは論理行の先頭のoffset。 */
+static void AddRow(Text *t, int start, int from, int to, int x, int width)
 {
+    Row *r;
+    int i, up = 1, h = 1;
     if (t->nRows == t->capRows) {
         t->capRows = t->capRows ? t->capRows * 2 : 8;
         t->rows = (Row *)ckrealloc((char *)t->rows, sizeof(Row) * (size_t)t->capRows);
     }
-    t->rows[t->nRows].from = from;
-    t->rows[t->nRows].to = to;
-    t->rows[t->nRows].x = x;
-    t->rows[t->nRows++].width = width;
+    r = &t->rows[t->nRows++];
+    r->from = from;
+    r->to = to;
+    r->x = x;
+    r->width = width;
+    for (i = EmbedsBefore(t, start + from); i < t->nEmbeds && t->embeds[i]->off < start + to; i++) {
+        const Embed *e = t->embeds[i];
+        int ew, eh;
+        if (t->special && StyleAt(t, e->off).elide) continue;
+        EmbedSize(e, &ew, &eh);
+        if (strcmp(e->align, "baseline") == 0) { if (eh > up) up = eh; }
+        else if (eh > h) h = eh;
+    }
+    r->h = h > up ? h : up;
+    r->base = up - 1 + (r->h - up) / 2;
 }
 
 /* 論理行liをt->rowsに割り付ける。丸ごと隠れている行は0行になる。 */
@@ -488,33 +572,33 @@ static void Layout(Win *w, int li)
         p += n;
         if (st.elide) continue;
         shown = 1;
-        cw = CharWidth(cp, x);
+        cw = CharWidth(t, l->start + i, cp, x);
         if (t->wrap != WRAP_NONE && x + cw > limit && x > 0) {
             if (t->wrap == WRAP_WORD && cp == ' ') {   /* 行末の空白は、はみ出してもこの行に含める */
                 spaces = 1;
                 continue;
             }
             if (t->wrap == WRAP_WORD && !spaces && brk > from) {
-                AddRow(t, from, brk, t->nRows ? m2 : m1, brkX);
+                AddRow(t, l->start, from, brk, t->nRows ? m2 : m1, brkX);
                 x -= brkX;
                 from = brk;
             } else {
-                AddRow(t, from, i, t->nRows ? m2 : m1, x);
+                AddRow(t, l->start, from, i, t->nRows ? m2 : m1, x);
                 x = 0;
                 from = i;
             }
             limit = cols - m2 - mr;
             if (limit < 1) limit = 1;
             brk = -1;
-            cw = CharWidth(cp, x);
+            cw = CharWidth(t, l->start + i, cp, x);
         } else if (spaces) {
-            AddRow(t, from, i, t->nRows ? m2 : m1, x);
+            AddRow(t, l->start, from, i, t->nRows ? m2 : m1, x);
             x = 0;
             from = i;
             limit = cols - m2 - mr;
             if (limit < 1) limit = 1;
             brk = -1;
-            cw = CharWidth(cp, x);
+            cw = CharWidth(t, l->start + i, cp, x);
         }
         spaces = 0;
         /* 全角文字の前後では、単語の途中とみなさずに折り返せる。 */
@@ -523,8 +607,8 @@ static void Layout(Win *w, int li)
         if (cp == ' ' || cp == '\t' || cw == 2) { brk = i + 1; brkX = x; }
     }
     if (t->special && l->start + l->chars >= st.next) st = StyleAt(t, l->start + l->chars);
-    if (!shown && st.elide && li < t->nLines - 1) { l->rows = 0; l->epoch = t->epoch; return; }
-    AddRow(t, from, l->chars, t->nRows ? m2 : m1, x);
+    if (!shown && st.elide && li < t->nLines - 1) { l->rows = l->height = 0; l->epoch = t->epoch; return; }
+    AddRow(t, l->start, from, l->chars, t->nRows ? m2 : m1, x);
     if (justify != JUSTIFY_LEFT && t->wrap != WRAP_NONE)
         for (i = 0; i < t->nRows; i++) {
             Row *r = &t->rows[i];
@@ -532,6 +616,7 @@ static void Layout(Win *w, int li)
             if (room > 0) r->x += justify == JUSTIFY_RIGHT ? room : room / 2;
         }
     l->rows = t->nRows;
+    for (i = l->height = 0; i < t->nRows; i++) l->height += t->rows[i].h;
     l->epoch = t->epoch;
 }
 
@@ -540,7 +625,10 @@ static int RowsOf(Win *w, int li)
     Text *t = TEXT(w);
     if (t->layoutW != Cols(w)) { t->layoutW = Cols(w); t->epoch++; }
     if (t->lines[li].epoch != t->epoch) {
-        if (t->wrap == WRAP_NONE && !t->special) { t->lines[li].rows = 1; t->lines[li].epoch = t->epoch; }
+        if (t->wrap == WRAP_NONE && !t->special && !t->nEmbeds) {
+            t->lines[li].rows = t->lines[li].height = 1;
+            t->lines[li].epoch = t->epoch;
+        }
         else Layout(w, li);
     }
     return t->lines[li].rows;
@@ -567,7 +655,7 @@ static int XOf(Win *w, int li, const Row *r, int ch)
         unsigned cp;
         if (l->start + i >= st.next) st = StyleAt(t, l->start + i);
         p += TuiUtf_Next(p, l->s + l->bytes, &cp);
-        if (!st.elide) x += CharWidth(cp, x);
+        if (!st.elide) x += CharWidth(t, l->start + i, cp, x);
     }
     return r->x + x;
 }
@@ -597,6 +685,59 @@ static int RowNumber(Win *w, int off)
 
 static int TotalRows(Win *w) { return RowsBefore(w, TEXT(w)->nLines); }
 
+/* 以下の5つは、縦の位置をセル数で数える。 */
+static int HeightBefore(Win *w, int li)
+{
+    int i, n = 0;
+    for (i = 0; i < li; i++) { RowsOf(w, i); n += TEXT(w)->lines[i].height; }
+    return n;
+}
+
+static int TotalHeight(Win *w) { return HeightBefore(w, TEXT(w)->nLines); }
+
+/* offがある表示行の上端。rowには、その行の情報を入れる。 */
+static int RowTop(Win *w, int off, Row *row)
+{
+    Text *t = TEXT(w);
+    int li, r, i, y;
+    Locate(w, off, &li, &r, NULL);
+    for (i = y = 0; i < r; i++) y += t->rows[i].h;
+    if (row) {
+        memset(row, 0, sizeof *row);
+        if (t->nRows) *row = t->rows[r];
+    }
+    return y + HeightBefore(w, li);
+}
+
+static int ViewTop(Win *w)
+{
+    Text *t = TEXT(w);
+    Row row;
+    int y = RowTop(w, t->top, &row);
+    if (t->skip >= row.h) t->skip = row.h ? row.h - 1 : 0;
+    return y + t->skip;
+}
+
+/* 上からyセル目にある表示行の先頭のoffset。skipには、その行の中で何段目かを入れる。 */
+static int RowAt(Win *w, int y, int *skip)
+{
+    Text *t = TEXT(w);
+    int i, r;
+    *skip = 0;
+    if (y < 0) y = 0;
+    for (i = 0; i < t->nLines; i++) {
+        RowsOf(w, i);
+        if (y < t->lines[i].height) {
+            Layout(w, i);
+            for (r = 0; y >= t->rows[r].h; r++) y -= t->rows[r].h;
+            *skip = y;
+            return t->lines[i].start + t->rows[r].from;
+        }
+        y -= t->lines[i].height;
+    }
+    return Total(t) - 1;
+}
+
 /* 表示行の番号から、その行の先頭のoffset。 */
 static int RowStart(Win *w, int n)
 {
@@ -614,18 +755,16 @@ static int RowStart(Win *w, int n)
     return Total(t) - 1;
 }
 
-/* 表示行nの、桁xにある文字のoffset。 */
-static int OffsetAt(Win *w, int n, int x)
+/* offがある表示行の、桁xにある文字のoffset。 */
+static int OffsetIn(Win *w, int off, int x)
 {
     Text *t = TEXT(w);
-    int total = TotalRows(w), off, li, r, i, last;
+    int li, r, i, last;
     const Row *row;
     const Line *l;
     const char *p;
     Style st;
 
-    if (n >= total) n = total - 1;
-    off = RowStart(w, n);
     Locate(w, off, &li, &r, NULL);
     if (!t->nRows) return off;
     row = &t->rows[r];
@@ -642,7 +781,7 @@ static int OffsetAt(Win *w, int n, int x)
             int cw = 0;
             if (l->start + i >= st.next) st = StyleAt(t, l->start + i);
             p += TuiUtf_Next(p, l->s + l->bytes, &cp);
-            if (!st.elide) cw = CharWidth(cp, cx);
+            if (!st.elide) cw = CharWidth(t, l->start + i, cp, cx);
             if (cw && x < cx + cw) break;
             cx += cw;
         }
@@ -650,12 +789,19 @@ static int OffsetAt(Win *w, int n, int x)
     return l->start + i;
 }
 
-static void ScrollTo(Win *w, int row)
+/* 画面上の位置にある文字のoffset。yは本文の上端から。 */
+static int OffsetAt(Win *w, int x, int y)
+{
+    int total = TotalHeight(w), skip;
+    y += ViewTop(w);
+    return OffsetIn(w, RowAt(w, y < total ? y : total - 1, &skip), x + TEXT(w)->left);
+}
+
+static void ScrollTo(Win *w, int y)
 {
     Text *t = TEXT(w);
-    int max = TotalRows(w) - Height(w);
-    if (row > max) row = max;
-    t->top = RowStart(w, row < 0 ? 0 : row);
+    int max = TotalHeight(w) - Height(w);
+    t->top = RowAt(w, y > max ? max : y, &t->skip);
     TuiScroll_Changed(w);
 }
 
@@ -665,11 +811,11 @@ static int VisibleWidth(Win *w)
     int li, r, n = Height(w), max = 0;
     if (t->wrap != WRAP_NONE) return Cols(w);
     Locate(w, t->top, &li, &r, NULL);
-    for (; li < t->nLines && n > 0; li++) {
+    for (n += t->skip; li < t->nLines && n > 0; li++) {
         if (!RowsOf(w, li)) continue;
         Layout(w, li);
         if (t->rows[0].x + t->rows[0].width > max) max = t->rows[0].x + t->rows[0].width;
-        n--;
+        n -= t->rows[0].h;
     }
     return max;
 }
@@ -686,14 +832,17 @@ static void ClampLeft(Win *w)
 static void See(Win *w, int off)
 {
     Text *t = TEXT(w);
-    int li, r, x, n, top, h = Height(w), near_ = h / 3 > 3 ? h / 3 : 3, cols = Cols(w);
+    Row row;
+    int li, r, x, n, top, mid, h = Height(w), near_ = h / 3 > 3 ? h / 3 : 3, cols = Cols(w);
     if (!(w->flags & WF_MAPPED)) { t->pending = off; t->pendingTop = 0; return; }
     Locate(w, off, &li, &r, &x);
-    n = RowsBefore(w, li) + r;
-    top = RowNumber(w, t->top);
-    /* 少し外れただけなら端に寄せ、遠ければ中央に置く。 */
-    if (n < top) ScrollTo(w, top - n <= near_ ? n : n - h / 2);
-    else if (n >= top + h) ScrollTo(w, n - (top + h - 1) <= near_ ? n - h + 1 : n - h / 2);
+    n = RowTop(w, off, &row);
+    top = ViewTop(w);
+    /* 少し外れただけなら端に寄せ、遠ければ中央に置く。画面より高い行は、上端を合わせる。 */
+    mid = row.h < h ? n - h / 2 + (row.h - 1) / 2 : n;
+    if (n < top) { if (n + row.h < top + h) ScrollTo(w, top - n <= near_ ? n : mid); }
+    else if (n > top && n + row.h > top + h)
+        ScrollTo(w, row.h < h && n + row.h - (top + h) <= near_ ? n + row.h - h : mid);
     if (t->wrap == WRAP_NONE) {
         if (x < t->left) t->left = x;
         else if (x >= t->left + cols) t->left = x - cols + 1;
@@ -709,21 +858,35 @@ static void Scrolled(Win *w)
     if (t->pending >= 0) {
         int off = t->pending;
         t->pending = -1;
-        if (t->pendingTop) ScrollTo(w, RowNumber(w, off)); else See(w, off);
+        if (t->pendingTop) ScrollTo(w, RowTop(w, off, NULL)); else See(w, off);
         w->flags &= ~(unsigned)WF_SCROLL;
     }
-    total = TotalRows(w);
-    top = RowNumber(w, t->top);
+    total = TotalHeight(w);
+    top = ViewTop(w);
     if (top > total - Height(w)) top = total - Height(w);
     if (top < 0) top = 0;
-    t->top = RowStart(w, top);
+    t->top = RowAt(w, top, &t->skip);
     ClampLeft(w);
     TuiScroll_Report(w, t->yscroll, top, Height(w), total, t->lastY);
     if (!(w->flags & WF_DEAD)) TuiScroll_Report(w, t->xscroll, t->left, Cols(w), VisibleWidth(w), t->lastX);
 }
 
+/* 行の上端から見た、画像の(余白を含む)上端。 */
+static int EmbedTop(const Embed *e, const Row *row)
+{
+    int ew, eh;
+    EmbedSize(e, &ew, &eh);
+    switch (e->align[0] == 'b' ? e->align[1] : e->align[0]) {
+    case 't': return 0;
+    case 'a': return row->base + 1 - eh;       /* baseline */
+    case 'o': return row->h - eh;              /* bottom */
+    default:  return (row->h - eh) / 2;
+    }
+}
+
 static void DrawRow(Win *w, Draw *d, int li, int r, int y)
 {
+    const Embed *e;
     Text *t = TEXT(w);
     const Line *l = &t->lines[li];
     const Row *row = &t->rows[r];
@@ -737,16 +900,20 @@ static void DrawRow(Win *w, Draw *d, int li, int r, int y)
         if (l->start + i >= st.next) st = StyleAt(t, l->start + i);
         p += TuiUtf_Next(p, l->s + l->bytes, &cp);
         if (st.elide) continue;
-        cw = CharWidth(cp, x);
-        if (cp == '\t') TuiDraw_Fill(d, x0 + x, y, cw, 1, st.fg, st.bg, st.attr);
-        else TuiDraw_Char(d, x0 + x, y, cp, st.fg, st.bg, st.attr);
+        cw = CharWidth(t, l->start + i, cp, x);
+        if (row->h > 1) TuiDraw_Fill(d, x0 + x, y, cw, row->h, st.fg, st.bg, st.attr & TUI_REVERSE);
+        if (cp == '\t') TuiDraw_Fill(d, x0 + x, y + row->base, cw, 1, st.fg, st.bg, st.attr);
+        else if (cp == 0xFFFC && (e = EmbedAt(t, l->start + i)) != NULL) {
+            TuiImage *img = TuiImage_Find(e->image);
+            if (img) TuiImage_Draw(img, 0, d, x0 + x + e->padx, y + EmbedTop(e, row) + e->pady, st.fg, st.bg, st.attr);
+        } else TuiDraw_Char(d, x0 + x, y + row->base, cp, st.fg, st.bg, st.attr);
         x += cw;
     }
     if (r + 1 == t->nRows) {   /* 改行に付いた背景色や選択は、右端まで伸ばす */
         st = StyleAt(t, l->start + l->chars);
         if (st.bg != t->bg || (st.attr & TUI_REVERSE)) {
             x0 += x;
-            TuiDraw_Fill(d, x0, y, w->w - x0, 1, st.fg, st.bg, st.attr & TUI_REVERSE);
+            TuiDraw_Fill(d, x0, y, w->w - x0, row->h, st.fg, st.bg, st.attr & TUI_REVERSE);
         }
     }
 }
@@ -761,17 +928,20 @@ static void Display(Win *w, Draw *d)
     if (in) TuiDraw_Box(d, 0, 0, w->w, w->h, t->relief, t->fg, t->bg, w->state & ST_FOCUS ? TUI_BOLD : 0);
     if (cd.x0 < d->ox + x0) cd.x0 = d->ox + x0;
     if (cd.x1 > d->ox + x0 + Cols(w)) cd.x1 = d->ox + x0 + Cols(w);
+    if (cd.y0 < d->oy + y) cd.y0 = d->oy + y;
     if (cd.y1 > d->oy + y + h) cd.y1 = d->oy + y + h;
+    ViewTop(w);
     Locate(w, t->top, &li, &r, NULL);
-    for (n = 0; li < t->nLines && n < h; li++, r = 0) {
+    for (n = -t->skip; li < t->nLines && n < h; li++, r = 0) {
         if (!RowsOf(w, li)) continue;
         Layout(w, li);
-        for (; r < t->nRows && n < h; r++, n++) DrawRow(w, &cd, li, r, y + n);
+        for (; r < t->nRows && n < h; n += t->rows[r++].h) DrawRow(w, &cd, li, r, y + n);
     }
     if (w->app->focus == w && !(w->state & ST_DISABLED)) {
+        Row row;
         int x;
         Locate(w, t->marks[INSERT_MARK].off, &li, &r, &x);
-        n = RowsBefore(w, li) + r - RowNumber(w, t->top);
+        n = RowTop(w, t->marks[INSERT_MARK].off, &row) + row.base - ViewTop(w);
         x -= t->left;
         if (x == Cols(w)) x--;
         x += d->ox + x0;
@@ -785,6 +955,7 @@ static void Measure(Win *w)
     Text *t = TEXT(w);
     w->ownW = (t->width > 0 ? t->width : 1) + 2 * (Inset(t) + t->padx);
     w->ownH = (t->height > 0 ? t->height : 1) + 2 * (Inset(t) + t->pady);
+    if (t->nEmbeds) { t->epoch++; TuiScroll_Changed(w); }   /* 画像の大きさが変わったときにも呼ばれる */
 }
 
 /* ------------------------------------------------------------------ 編集 */
@@ -848,8 +1019,28 @@ static void Edited(Win *w)
     SetDirty(w, t->dirty + (t->reverting == 1 ? -1 : 1));
 }
 
-/* tagsがNULLなら、前後の文字に共通するタグを引き継ぐ。 */
-static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags)
+static void EmbedFree(Embed *e)
+{
+    TuiSet_Free(&e->set);
+    if (e->name) ckfree(e->name);
+    ckfree((char *)e);
+}
+
+static void EmbedInsert(Text *t, Embed *e, int off)
+{
+    int i = EmbedsBefore(t, off);
+    t->embeds = (Embed **)ckrealloc((char *)t->embeds, sizeof(Embed *) * (size_t)(t->nEmbeds + 1));
+    memmove(t->embeds + i + 1, t->embeds + i, sizeof(Embed *) * (size_t)(t->nEmbeds - i));
+    t->embeds[i] = e;
+    t->nEmbeds++;
+    e->off = off;
+    t->epoch++;
+    UndoClear(&t->undos);   /* 画像の挿入は取り消せない */
+    UndoClear(&t->redos);
+}
+
+/* tagsがNULLなら、前後の文字に共通するタグを引き継ぐ。eは、sが画像の位置を示す1文字のとき、その画像。 */
+static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags, Embed *e)
 {
     Text *t = TEXT(w);
     int n = TuiUtf_Count(s), i, k;
@@ -861,6 +1052,7 @@ static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags)
         if (m->off > off || (m->off == off && !m->left)) m->off += n;
     }
     if (t->top > off) t->top += n;
+    for (i = EmbedsBefore(t, off); i < t->nEmbeds; i++) t->embeds[i]->off += n;
     for (i = 0; i < t->nTags; i++) {
         Tag *g = t->tags[i];
         for (k = RangeAfter(g, off); k < g->n; k++) {
@@ -877,6 +1069,7 @@ static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags)
     }
     TagsChanged(t);
     UndoRecord(t, U_INSERT, off, s);
+    if (e) EmbedInsert(t, e, off);
     TuiScroll_Changed(w);
     Edited(w);
 }
@@ -884,7 +1077,7 @@ static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags)
 static void Delete(Win *w, int a, int b)
 {
     Text *t = TEXT(w);
-    int i, total = Total(t), hadSel = t->tags[TagFind(t, "sel")]->n;
+    int i, first, last, total = Total(t), hadSel = t->tags[TagFind(t, "sel")]->n;
     Tcl_Obj *old;
 
     if (b >= total) {
@@ -900,6 +1093,15 @@ static void Delete(Win *w, int a, int b)
 #define MOVE(p) ((p) = (p) <= a ? (p) : (p) >= b ? (p) - (b - a) : a)
     for (i = 0; i < t->nMarks; i++) MOVE(t->marks[i].off);
     MOVE(t->top);
+    first = EmbedsBefore(t, a);
+    last = EmbedsBefore(t, b);
+    for (i = last; i < t->nEmbeds; i++) t->embeds[i]->off -= b - a;
+    for (i = first; i < last; i++) EmbedFree(t->embeds[i]);
+    if (last > first) {
+        memmove(t->embeds + first, t->embeds + last, sizeof(Embed *) * (size_t)(t->nEmbeds - last));
+        t->nEmbeds -= last - first;
+        if (!t->nEmbeds) t->epoch++;
+    }
     for (i = 0; i < t->nTags; i++) {
         Tag *g = t->tags[i];
         int k, n = RangeAfter(g, a - 1);
@@ -918,6 +1120,7 @@ static void Delete(Win *w, int a, int b)
 #undef MOVE
     TagsChanged(t);
     UndoRecord(t, U_DELETE, a, Tcl_GetString(old));
+    if (last > first) { UndoClear(&t->undos); UndoClear(&t->redos); }   /* 画像は元に戻せない */
     Tcl_DecrRefCount(old);
     TuiScroll_Changed(w);
     Edited(w);
@@ -937,7 +1140,7 @@ static int Revert(Win *w, UndoStack *from, UndoStack *to, int mode)
         int end = u.off;
         UndoPush(to, u.kind == U_INSERT ? U_DELETE : U_INSERT, u.off, u.text);
         if (u.kind == U_INSERT) Delete(w, u.off, u.off + u.chars);
-        else { Insert(w, u.off, u.text, NULL); end += u.chars; }
+        else { Insert(w, u.off, u.text, NULL, NULL); end += u.chars; }
         ckfree(u.text);
         t->marks[INSERT_MARK].off = end;
     }
@@ -961,6 +1164,14 @@ static int MarkFind(const Text *t, const char *name, size_t n)
     int i;
     for (i = 0; i < t->nMarks; i++)
         if (strlen(t->marks[i].name) == n && strncmp(t->marks[i].name, name, n) == 0) return i;
+    return -1;
+}
+
+static int EmbedFind(const Text *t, const char *name, size_t n)
+{
+    int i;
+    for (i = 0; i < t->nEmbeds; i++)
+        if (strlen(t->embeds[i]->name) == n && strncmp(t->embeds[i]->name, name, n) == 0) return i;
     return -1;
 }
 
@@ -1013,7 +1224,7 @@ static int Modifiers(Win *w, const char *s, int *off)
                 if (display && (w->flags & WF_MAPPED)) {
                     Locate(w, *off, &li, &r, &x);
                     r += RowsBefore(w, li) + (int)v;
-                    *off = r < 0 ? 0 : r >= TotalRows(w) ? total : OffsetAt(w, r, x);
+                    *off = r < 0 ? 0 : r >= TotalRows(w) ? total : OffsetIn(w, RowStart(w, r), x);
                 } else {
                     *off = MoveLines(t, *off, (int)v);
                 }
@@ -1044,12 +1255,21 @@ static int Modifiers(Win *w, const char *s, int *off)
                 }
             }
         } else if (IsAbbrev(s, n, "wordstart", 5)) {
-            if (*off < total && WordChar(CharAt(t, *off)))
-                while (*off > 0 && WordChar(CharAt(t, *off - 1))) --*off;
+            /* 画像は、単語の途中にあっても区切りとみなさない(wordendも同じ)。 */
+            if (*off < total) {
+                int word = 0;
+                li = t->lines[LineAt(t, *off)].start;
+                for (; EmbedAt(t, *off) || WordChar(CharAt(t, *off)); --*off) {
+                    if (!EmbedAt(t, *off)) word = 1;
+                    if (*off == li) { word = 0; break; }
+                }
+                if (word) ++*off;
+            }
         } else if (IsAbbrev(s, n, "wordend", 5)) {
             if (*off < total) {
-                if (!WordChar(CharAt(t, *off))) ++*off;
-                else while (WordChar(CharAt(t, *off))) ++*off;
+                int word = 0;
+                for (; EmbedAt(t, *off) || WordChar(CharAt(t, *off)); ++*off) if (!EmbedAt(t, *off)) word = 1;
+                if (!word) ++*off;
             }
         } else {
             return 0;
@@ -1067,6 +1287,7 @@ static int GetIndexStr(Tcl_Interp *interp, Win *w, const char *s, int *out)
     size_t bestLen = 0;
 
     if ((i = MarkFind(t, s, strlen(s))) >= 0) { *out = t->marks[i].off; return TCL_OK; }
+    if ((i = EmbedFind(t, s, strlen(s))) >= 0) { *out = t->embeds[i]->off; return TCL_OK; }
     if (*p >= '0' && *p <= '9') {
         long line = strtol(p, &end, 10), ch;
         if (*end != '.') goto names;
@@ -1093,7 +1314,7 @@ static int GetIndexStr(Tcl_Interp *interp, Win *w, const char *s, int *out)
         y -= Inset(t) + t->pady;
         if (y < 0) { y = 0; x = -1; }
         if (y >= Height(w)) y = Height(w) - 1;
-        off = OffsetAt(w, RowNumber(w, t->top) + y, (x < 0 ? 0 : x) + t->left);
+        off = OffsetAt(w, x < 0 ? 0 : x, y);
         goto mods;
     }
 names:
@@ -1104,6 +1325,14 @@ names:
         if (n > bestLen && strncmp(p, t->marks[i].name, n) == 0 && strchr(" \t+-", p[n])) {
             bestLen = n;
             off = t->marks[i].off;
+            best = 0;
+        }
+    }
+    for (i = 0; i < t->nEmbeds; i++) {
+        size_t n = strlen(t->embeds[i]->name);
+        if (n > bestLen && strncmp(p, t->embeds[i]->name, n) == 0 && strchr(" \t+-", p[n])) {
+            bestLen = n;
+            off = t->embeds[i]->off;
             best = 0;
         }
     }
@@ -1215,8 +1444,7 @@ static void Event(Win *w, Ev *ev)
             inside = ev->type != EV_LEAVE && x >= Inset(t) && y >= Inset(t)
                   && x < w->w - Inset(t) && y < w->h - Inset(t);
             if (inside) {
-                off = OffsetAt(w, RowNumber(w, t->top) + y - Inset(t) - t->pady,
-                               x - Inset(t) - t->padx + t->left);
+                off = OffsetAt(w, x - Inset(t) - t->padx, y - Inset(t) - t->pady);
                 t->marks[CURRENT_MARK].off = off;
                 now = TagsAt(t, off);
             } else {
@@ -1267,6 +1495,8 @@ static void Release(Win *w)
     ckfree((char *)t->lines);
     ckfree((char *)t->tags);
     ckfree((char *)t->marks);
+    for (i = 0; i < t->nEmbeds; i++) EmbedFree(t->embeds[i]);
+    if (t->embeds) ckfree((char *)t->embeds);
     if (t->rows) ckfree((char *)t->rows);
     UndoClear(&t->undos);
     UndoClear(&t->redos);
@@ -1298,7 +1528,7 @@ static void InsertList(Win *w, int off, int objc, Tcl_Obj *const objv[])
     for (i = 0; i < objc && !(w->flags & WF_DEAD); i += 2) {
         int before = Total(TEXT(w)), end = before - 1;
         if (off > end) off = end;
-        Insert(w, off, Tcl_GetString(objv[i]), i + 1 < objc ? objv[i + 1] : NULL);
+        Insert(w, off, Tcl_GetString(objv[i]), i + 1 < objc ? objv[i + 1] : NULL, NULL);
         off += Total(TEXT(w)) - before;
     }
 }
@@ -1568,6 +1798,94 @@ static int TagCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     return TCL_OK;
 }
 
+static int EmbedApplied(Tcl_Interp *interp, void *cd)
+{
+    Embed *e = (Embed *)cd;
+    int i;
+    return Tcl_GetIndexFromObj(interp, e->set.opts[E_ALIGN], alignNames, "align", 0, &i);
+}
+
+/* 指定された名前を、重ならないように"#番号"を付けて使う。 */
+static char *EmbedName(Text *t, const char *base)
+{
+    char *s = ckalloc((unsigned)strlen(base) + 16);
+    strcpy(s, base);
+    while (EmbedFind(t, s, strlen(s)) >= 0) sprintf(s, "%s#%d", base, ++t->imageCount);
+    return s;
+}
+
+static int ImageCreate(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    Text *t = TEXT(w);
+    Embed *e;
+    const char *name;
+    Tcl_Obj *res;
+    int off, changed;
+
+    if (GetIndex(interp, w, objv[2], &off) != TCL_OK) return TCL_ERROR;
+    if (off >= Total(t)) off = Total(t) - 1;
+    e = (Embed *)ckalloc(sizeof *e);
+    memset(e, 0, sizeof *e);
+    e->set.specs = embedSpecs;
+    e->set.rec = e;
+    e->set.recSize = offsetof(Embed, off);
+    e->set.state = &e->state;
+    TuiSet_Init(NULL, &e->set);
+    if (objc == 4) {
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("value for \"%s\" missing", Tcl_GetString(objv[3])));
+        goto fail;
+    }
+    if (objc > 3 && TuiSet_Configure(interp, &e->set, objc - 3, objv + 3, EmbedApplied, e, &changed) != TCL_OK) goto fail;
+    name = Tcl_GetString(e->set.opts[E_NAME]);
+    if (!*name) name = e->image;
+    if (!*name) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("Either a \"-name\" or a \"-image\" argument must be provided "
+                                                  "to the \"image create\" subcommand", -1));
+        goto fail;
+    }
+    e->name = EmbedName(t, name);
+    res = Tcl_NewStringObj(e->name, -1);
+    Insert(w, off, "\xEF\xBF\xBC", NULL, e);
+    Tcl_SetObjResult(interp, res);
+    return TCL_OK;
+fail:
+    EmbedFree(e);
+    return TCL_ERROR;
+}
+
+static int ImageCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    static const char *const subs[] = {"cget", "configure", "create", "names", NULL};
+    enum { CGET, CONFIGURE, CREATE, NAMES };
+    Text *t = TEXT(w);
+    Tcl_Obj *l;
+    Embed *e;
+    int k, i, off, changed;
+
+    if (objc < 2) return WrongArgs(interp, 1, objv, "option ?arg ...?");
+    if (Tcl_GetIndexFromObj(interp, objv[1], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
+    if (k == NAMES) {
+        if (objc != 2) return WrongArgs(interp, 2, objv, NULL);
+        l = Tcl_NewListObj(0, NULL);
+        for (i = 0; i < t->nEmbeds; i++)
+            Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(t->embeds[i]->name, -1));
+        Tcl_SetObjResult(interp, l);
+        return TCL_OK;
+    }
+    if (k == CGET ? objc != 4 : objc < 3)
+        return WrongArgs(interp, 2, objv, k == CGET ? "index option" : "index ?-option value ...?");
+    if (k == CREATE) return ImageCreate(interp, w, objc, objv);
+    if (GetIndex(interp, w, objv[2], &off) != TCL_OK) return TCL_ERROR;
+    if (!(e = EmbedAt(t, off))) {
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("no embedded image at index \"%s\"", Tcl_GetString(objv[2])));
+        return TCL_ERROR;
+    }
+    if (k == CGET) return TuiSet_Cget(interp, &e->set, objv[3]);
+    if (TuiSet_Configure(interp, &e->set, objc - 3, objv + 3, EmbedApplied, e, &changed) != TCL_OK) return TCL_ERROR;
+    if (changed) { t->epoch++; TuiScroll_Changed(w); TuiApp_Redraw(w->app); }
+    return TCL_OK;
+}
+
 static int EditCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"canundo", "canredo", "modified", "redo", "reset", "separator", "undo", NULL};
@@ -1626,7 +1944,9 @@ static int CountCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         }
         if (k == UPDATE) continue;
         if (k == LINES) v = (b >= Total(t) ? t->nLines : LineAt(t, b)) - (a >= Total(t) ? t->nLines : LineAt(t, a));
-        else if (k == DLINES || k == YPIXELS)
+        else if (k == YPIXELS)
+            v = (b >= Total(t) ? TotalHeight(w) : RowTop(w, b, NULL)) - (a >= Total(t) ? TotalHeight(w) : RowTop(w, a, NULL));
+        else if (k == DLINES)
             v = (b >= Total(t) ? TotalRows(w) : RowNumber(w, b)) - (a >= Total(t) ? TotalRows(w) : RowNumber(w, a));
         else if (k == XPIXELS) {
             Locate(w, a, &li, &r, &x1);
@@ -1634,6 +1954,7 @@ static int CountCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             v = x2 - x1;
         } else {
             v = b - a;
+            if (k == CHARS || k == DCHARS) v -= EmbedsBefore(t, b) - EmbedsBefore(t, a);
         }
         Tcl_ListObjAppendElement(NULL, l, Tcl_NewIntObj(v));
         n++;
@@ -1711,22 +2032,38 @@ static int DumpCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         for (i = t->nMarks - 1; i >= 0; i--) {
             if (t->marks[i].off == p && (what & 1 << MARK))
                 DumpItem(&d, "mark", Tcl_NewStringObj(t->marks[i].name, -1), p);
-            if (i < t->nMarks && t->marks[i].off > p && t->marks[i].off < next && (what & 1 << MARK))
+            if (i < t->nMarks && t->marks[i].off > p && t->marks[i].off < next)
                 next = t->marks[i].off;
         }
-        for (i = 0; i < t->nTags && (what & 1 << TAG); i++) {
+        for (i = 0; i < t->nTags; i++) {   /* 出力しない種類でも、本文はその位置で区切る */
             const Tag *g = t->tags[i];
             int r = RangeAfter(g, p);
             if (r >= g->n) continue;
             if (g->r[2 * r] > p && g->r[2 * r] < next) next = g->r[2 * r];
             if (g->r[2 * r + 1] < next) next = g->r[2 * r + 1];
         }
+        i = EmbedsBefore(t, p);
+        if (i < t->nEmbeds && t->embeds[i]->off == p) {
+            next = p + 1;
+            if (what & 1 << IMAGE) DumpItem(&d, "image", Tcl_NewStringObj(t->embeds[i]->name, -1), p);
+            continue;
+        }
+        if (i < t->nEmbeds && t->embeds[i]->off < next) next = t->embeds[i]->off;
         if (what & 1 << TEXT_) DumpItem(&d, "text", GetChars(t, p, next), p);
     }
     if (d.code == TCL_OK) { if (d.cmd) Tcl_ResetResult(interp); else Tcl_SetObjResult(interp, d.out); }
     Tcl_DecrRefCount(d.out);
     return d.code == TCL_ERROR ? TCL_ERROR : TCL_OK;
 }
+
+/* 画像を除いた本文での位置と、offsetとの変換。 */
+static int WithEmbeds(const Text *t, int at)
+{
+    int i;
+    for (i = 0; i < t->nEmbeds && t->embeds[i]->off <= at; i++) at++;
+    return at;
+}
+static int WithoutEmbeds(const Text *t, int off) { return off - EmbedsBefore(t, off); }
 
 static int SearchCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
@@ -1756,6 +2093,9 @@ static int SearchCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
         return WrongArgs(interp, 1, objv, "?switches? pattern index ?stopIndex?");
     if (GetIndex(interp, w, objv[i + 1], &start) != TCL_OK
         || (i + 3 == objc && GetIndex(interp, w, objv[i + 2], &stop) != TCL_OK)) return TCL_ERROR;
+    start = WithoutEmbeds(t, start);
+    if (stop >= 0) stop = WithoutEmbeds(t, stop);
+    total = WithoutEmbeds(t, total);
     cflags = flag[REGEXP] ? TCL_REG_ADVANCED | TCL_REG_NLANCH | (flag[NOLINESTOP] ? 0 : TCL_REG_NLSTOP)
                           : TCL_REG_QUOTE;
     if (flag[NOCASE]) cflags |= TCL_REG_NOCASE;
@@ -1763,7 +2103,7 @@ static int SearchCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
     if (!re) return TCL_ERROR;
     if (!*Tcl_GetString(objv[i])) return TCL_OK;
 
-    body = GetChars(t, 0, total);
+    body = GetChars(t, 0, Total(t));
     found = Tcl_NewListObj(0, NULL);
     counts = Tcl_NewListObj(0, NULL);
     Tcl_IncrRefCount(body);
@@ -1778,7 +2118,7 @@ static int SearchCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
             Tcl_RegExpInfo info;
             int ms, me;
             int r = Tcl_RegExpExecObj(interp, re, body, at, 1,
-                                      at > 0 && CharAt(t, at - 1) != '\n' ? TCL_REG_NOTBOL : 0);
+                                      at > 0 && CharAt(t, WithEmbeds(t, at - 1)) != '\n' ? TCL_REG_NOTBOL : 0);
             if (r < 0) { code = TCL_ERROR; goto done; }
             if (!r) break;
             Tcl_RegExpGetInfo(re, &info);
@@ -1787,6 +2127,9 @@ static int SearchCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
             if (ms >= to) break;
             at = me > ms && !flag[OVERLAP] && !(flag[BACKWARDS] && !flag[ALL]) ? me : ms + 1;
             if (flag[STRICT] && stop >= 0 && (flag[BACKWARDS] ? me > start : me > stop)) continue;
+            if (me > ms) me = WithEmbeds(t, me - 1) + 1;
+            ms = WithEmbeds(t, ms);
+            if (me < ms) me = ms;
             if (!flag[ALL]) {
                 bestAt = ms;
                 bestLen = me - ms;
@@ -1831,13 +2174,13 @@ static int ViewCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[], 
     if (vertical && objc == 2) {
         if (GetIndex(interp, w, objv[1], &off) != TCL_OK) return TCL_ERROR;
         if (!(w->flags & WF_MAPPED)) { t->pending = off; t->pendingTop = 1; }
-        else ScrollTo(w, RowNumber(w, off));
+        else ScrollTo(w, RowTop(w, off, NULL));
         return TCL_OK;
     }
     visible = vertical ? Height(w) : Cols(w);
-    total = vertical ? TotalRows(w) : VisibleWidth(w);
+    total = vertical ? TotalHeight(w) : VisibleWidth(w);
     if (vertical) {
-        pos = RowNumber(w, t->top);
+        pos = ViewTop(w);
         if (pos > total - visible) pos = total > visible ? total - visible : 0;
     } else {
         ClampLeft(w);
@@ -1862,9 +2205,9 @@ static int ViewCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[], 
 static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"bbox", "compare", "count", "debug", "delete", "dlineinfo", "dump",
-        "edit", "get", "index", "insert", "mark", "pendingsync", "replace", "scan", "search", "see", "sync",
+        "edit", "get", "image", "index", "insert", "mark", "pendingsync", "replace", "scan", "search", "see", "sync",
         "tag", "xview", "yview", NULL};
-    enum { BBOX, COMPARE, COUNT, DEBUG, DELETE, DLINEINFO, DUMP, EDIT, GET, INDEX, INSERT, MARK,
+    enum { BBOX, COMPARE, COUNT, DEBUG, DELETE, DLINEINFO, DUMP, EDIT, GET, IMAGE, INDEX, INSERT, MARK,
            PENDINGSYNC, REPLACE, SCAN, SEARCH, SEE, SYNC, TAG, XVIEW, YVIEW };
     static const char *const ops[] = {"<", "<=", "==", ">=", ">", "!=", NULL};
     Text *t = TEXT(w);
@@ -1881,18 +2224,23 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         Locate(w, a, &li, &r, &x);
         if (!t->nRows) return TCL_OK;
         {
-            Row row = t->rows[r];
-            n = RowsBefore(w, li) + r - RowNumber(w, t->top);
-            if (n < 0 || n >= Height(w)) return TCL_OK;
+            Row row;
+            const Embed *e = EmbedAt(t, a);
+            int h = 1;
+            n = RowTop(w, a, &row) - ViewTop(w);
+            if (k == DLINEINFO) h = row.h;
+            else if (e) { EmbedSize(e, &b, &h); n += EmbedTop(e, &row); }
+            else n += row.base;
+            if (n + h <= 0 || n >= Height(w)) return TCL_OK;
             n += Inset(t) + t->pady;
             x += Inset(t) + t->padx - t->left;
             if (k == DLINEINFO) {
-                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d 1 0",
-                    Inset(t) + t->padx + row.x - t->left, n, row.width));
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d %d",
+                    Inset(t) + t->padx + row.x - t->left, n, row.width, row.h, row.base));
             } else if (x >= Inset(t) + t->padx && x <= Inset(t) + t->padx + Cols(w)) {
                 unsigned cp = CharAt(t, a);
-                b = cp == '\n' ? 1 : CharWidth(cp, x - Inset(t) - t->padx + t->left - row.x);
-                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d 1", x, n, b));
+                b = cp == '\n' ? 1 : CharWidth(t, a, cp, x - Inset(t) - t->padx + t->left - row.x);
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", x, n, b, h));
             }
         }
         return TCL_OK;
@@ -1913,6 +2261,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case DELETE: return DeleteCmd(interp, w, objc, objv);
     case DUMP:   return DumpCmd(interp, w, objc, objv);
     case EDIT:   return EditCmd(interp, w, objc, objv);
+    case IMAGE:  return ImageCmd(interp, w, objc, objv);
     case MARK:   return MarkCmd(interp, w, objc, objv);
     case SEARCH: return SearchCmd(interp, w, objc, objv);
     case TAG:    return TagCmd(interp, w, objc, objv);

@@ -7,6 +7,7 @@ enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU };
 
 typedef struct Button {
     const char *text, *textvar, *command, *variable, *value, *onvalue, *offvalue, *padding;
+    const char *image, *selectimage, *compound;
     int width, height, padx, pady, bd, relief, anchor, justify, wrap, underline, attr;
     int fg, bg, activeFg, activeBg, disabledFg;
     VarLink textLink, varLink;
@@ -24,7 +25,7 @@ typedef struct Button {
     {"-bg", "-background", "", "", OPT_SYNONYM, -1}, \
     {"-bitmap", "bitmap", "Bitmap", "", OPT_STRING, -1}, \
     {"-borderwidth", "borderWidth", "BorderWidth", bdDef, OPT_PIXELS, OFF(bd)}, \
-    {"-compound", "compound", "Compound", "none", OPT_STRING, -1}, \
+    {"-compound", "compound", "Compound", "none", OPT_COMPOUND, OFF(compound)}, \
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
     {"-disabledforeground", "disabledForeground", "DisabledForeground", "default", OPT_COLOR, OFF(disabledFg)}, \
     {"-fg", "-foreground", "", "", OPT_SYNONYM, -1}, \
@@ -34,7 +35,7 @@ typedef struct Button {
     {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1}, \
     {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1}, \
     {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1}, \
-    {"-image", "image", "Image", "", OPT_STRING, -1}, \
+    {"-image", "image", "Image", "", OPT_IMAGE, OFF(image)}, \
     {"-justify", "justify", "Justify", "center", OPT_JUSTIFY, OFF(justify)}, \
     {"-padx", "padX", "Pad", "0", OPT_PIXELS, OFF(padx)}, \
     {"-pady", "padY", "Pad", "0", OPT_PIXELS, OFF(pady)}, \
@@ -58,15 +59,15 @@ typedef struct Button {
     {"-indicatoron", "indicatorOn", "IndicatorOn", "1", OPT_BOOL, -1}, \
     {"-offrelief", "offRelief", "OffRelief", "raised", OPT_STRING, -1}, \
     {"-selectcolor", "selectColor", "Background", "default", OPT_COLOR, -1}, \
-    {"-selectimage", "selectImage", "SelectImage", "", OPT_STRING, -1}, \
-    {"-tristateimage", "tristateImage", "TristateImage", "", OPT_STRING, -1}, \
+    {"-selectimage", "selectImage", "SelectImage", "", OPT_IMAGE, OFF(selectimage)}, \
+    {"-tristateimage", "tristateImage", "TristateImage", "", OPT_IMAGE, -1}, \
     {"-tristatevalue", "tristateValue", "TristateValue", "", OPT_STRING, -1}
 
 #define TTK_OPTS(focusDef) \
     {"-class", "", "", "", OPT_STRING, -1}, \
-    {"-compound", "compound", "Compound", "none", OPT_STRING, -1}, \
+    {"-compound", "compound", "Compound", "none", OPT_TTKCOMPOUND, OFF(compound)}, \
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
-    {"-image", "image", "Image", "", OPT_STRING, -1}, \
+    {"-image", "image", "Image", "", OPT_IMAGES, OFF(image)}, \
     {"-padding", "padding", "Pad", "", OPT_STRING, OFF(padding)}, \
     {"-state", "state", "State", "normal", OPT_STATE, -1}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
@@ -141,7 +142,7 @@ static void Init(Win *w)
 {
     Button *b = (Button *)w->rec;
     b->text = b->textvar = b->command = b->variable = b->value = "";
-    b->onvalue = b->offvalue = b->padding = "";
+    b->onvalue = b->offvalue = b->padding = b->image = b->selectimage = b->compound = "";
     b->underline = -1;
     b->fg = b->bg = b->activeFg = b->activeBg = b->disabledFg = TUI_DEFAULT_COLOR;
     /* ttkに無いオプションは、ここで決めた値がそのまま使われる。 */
@@ -235,14 +236,29 @@ static int IndicatorWidth(const Win *w)
     return w->wc->kind == KIND_CHECK || w->wc->kind == KIND_RADIO ? 4 : 0;
 }
 
+static TuiImage *Image(const Win *w)
+{
+    const Button *b = (const Button *)w->rec;
+    if (IsTtk(w)) return TuiImage_Pick(b->image, w->state);
+    return TuiImage_Find(*b->selectimage && *b->image && (w->state & ST_SELECTED) ? b->selectimage : b->image);
+}
+
+static Compound Arrange(const Win *w, TuiImage *img, const TextLayout *tl)
+{
+    const Button *b = (const Button *)w->rec;
+    return TuiImage_Compound(img, 0, b->compound, tl->width, tl->count > 0 ? tl->count : 1);
+}
+
 static void Measure(Win *w)
 {
     Button *b = (Button *)w->rec;
     TextLayout tl;
+    Compound c;
     int tw, th, mx, my;
     TuiText_Layout(&tl, b->text, b->wrap);
-    tw = tl.width;
-    th = tl.count > 0 ? tl.count : 1;
+    c = Arrange(w, Image(w), &tl);
+    tw = c.w;
+    th = c.h;
     TuiText_Free(&tl);
     if (b->width > 0) tw = b->width;
     else if (b->width < 0 && tw < -b->width) tw = -b->width;   /* ttk: 負値は最小幅 */
@@ -256,8 +272,10 @@ static void Display(Win *w, Draw *d)
 {
     Button *b = (Button *)w->rec;
     int kind = w->wc->kind, ind = IndicatorWidth(w), fg = b->fg, bg = b->bg, attr = b->attr;
-    int fill = 0, mx, my, x, y, i, count, reverse = 0;
+    int fill = 0, mx, my, x, y, i, reverse = 0;
     TextLayout tl;
+    TuiImage *img = Image(w);
+    Compound c;
 
     if (w->state & ST_DISABLED) {
         if (b->disabledFg >= 0) fg = b->disabledFg; else attr |= TUI_DIM;
@@ -278,18 +296,18 @@ static void Display(Win *w, Draw *d)
         if (!IS_BUTTON(kind) || (w->h >= 3 && w->w >= 4)) {
             TuiDraw_Box(d, 0, 0, w->w, w->h, b->relief, fg, bg, fill);
         } else if (w->w >= 2) {
-            TuiDraw_Char(d, 0, w->h / 2, '[', fg, bg, attr);
-            TuiDraw_Char(d, w->w - 1, w->h / 2, ']', fg, bg, attr);
+            TuiDraw_Char(d, 0, (w->h - 1) / 2, '[', fg, bg, attr);
+            TuiDraw_Char(d, w->w - 1, (w->h - 1) / 2, ']', fg, bg, attr);
         }
     }
     TuiText_Layout(&tl, b->text, b->wrap);
-    count = tl.count > 0 ? tl.count : 1;
-    if (kind == KIND_MENU) TuiDraw_Char(d, w->w - mx - 1, w->h / 2, 'v', fg, bg, attr & ~TUI_UNDERLINE);
-    TuiAnchor_Place(b->anchor, w->w - 2 * mx - (kind == KIND_MENU ? 2 : 0), w->h - 2 * my, tl.width + ind, count, &x, &y);
+    c = Arrange(w, img, &tl);
+    if (kind == KIND_MENU) TuiDraw_Char(d, w->w - mx - 1, (w->h - 1) / 2, 'v', fg, bg, attr & ~TUI_UNDERLINE);
+    TuiAnchor_Place(b->anchor, w->w - 2 * mx - (kind == KIND_MENU ? 2 : 0), w->h - 2 * my, c.w + ind, c.h, &x, &y);
     x += mx;
     y += my;
     /* 入り切らないときは先頭を見せる。 */
-    if (x < mx && w->w - 2 * mx < tl.width + ind) x = mx;
+    if (x < mx && w->w - 2 * mx < c.w + ind) x = mx;
     if (y < my) y = my;
     if (ind) {
         const char *mark;
@@ -297,11 +315,14 @@ static void Display(Win *w, Draw *d)
             mark = w->state & ST_ALTERNATE ? "[-]" : w->state & ST_SELECTED ? "[x]" : "[ ]";
         else
             mark = w->state & ST_ALTERNATE ? "(-)" : w->state & ST_SELECTED ? "(*)" : "( )";
-        TuiDraw_Text(d, x, y, mark, 3, fg, bg, attr & ~TUI_UNDERLINE);
+        TuiDraw_Text(d, x, y + (c.h - 1) / 2, mark, 3, fg, bg, attr & ~TUI_UNDERLINE);
         x += ind;
         if (reverse) attr |= TUI_REVERSE;
     }
-    for (i = 0; i < tl.count; i++) {
+    if (c.image) TuiImage_Draw(img, 0, d, x + c.ix, y + c.iy, fg, bg, attr);
+    x += c.tx;
+    y += c.ty;
+    for (i = 0; i < tl.count && c.text; i++) {
         const TextLine *ln = &tl.lines[i];
         int lx = b->justify == JUSTIFY_LEFT ? 0
                : b->justify == JUSTIFY_RIGHT ? tl.width - ln->width : (tl.width - ln->width) / 2;

@@ -1,0 +1,290 @@
+# image(photo、bitmap)と、各ウィジェットでの表示
+
+# 画面のセルを「文字 文字色 背景色」で返す。色は既定色なら-。
+proc px {x y} {
+    set c [tktui::cell $x $y]
+    list [dict get $c char] {*}[lmap k {fg bg} {expr {[dict get $c $k] in {default -1 {}} ? "-" : [dict get $c $k]}}]
+}
+proc img {name w h args} {
+    image create photo $name -width $w -height $h
+    foreach {color box} $args {$name put $color -to {*}$box}
+    return $name
+}
+proc imageCleanup {} {
+    cleanupWindows
+    image delete {*}[image names]
+    tktui::imagecell 8 16
+}
+proc err script {catch {uplevel 1 $script} r; return $r}
+set xbm "#define x_width 16\n#define x_height 16\nstatic unsigned char x_bits\[\] = {[string repeat {0xff, 0x00, } 16]};"
+
+test image-1.1 {作成、一覧、種類、大きさ、削除} -body {
+    set n [image create photo]
+    image create photo p -width 3 -height 2
+    set r [list [string match image* $n] [image type p] [image width p] [image height p] [expr {"p" in [image names]}]]
+    image delete p $n
+    lappend r [image names] [llength [info commands p]]
+} -result {1 photo 3 2 1 {} 0}
+test image-1.2 {使い方と名前の誤り} -body {
+    list [err {image}] [err {image foo}] [err {image create foo}] [err {image width nope}] [err {image create photo .}] \
+         [err {image create photo p -foo 1}] [err {image create photo p -width}] [image names]
+} -cleanup imageCleanup -result {{wrong # args: should be "image option ?args?"}\
+ {bad option "foo": must be create, delete, height, inuse, names, type, types, or width} {image type "foo" doesn't exist}\
+ {image "nope" doesn't exist} {images may not be named the same as the main window} {unknown option "-foo"}\
+ {value for "-width" missing} {}}
+test image-1.3 {画像を消しても、使っているウィジェットは残り、作り直すと再び表示される} -body {
+    img p 16 16 red {0 0 16 16}
+    place [label .l -image p -bd 0] -x 0 -y 0
+    update
+    set r [list [image inuse p] [px 0 0]]
+    image delete p
+    update
+    lappend r [.l cget -image] [px 0 0]
+    img p 8 32 blue {0 0 8 32}
+    update
+    lappend r [px 0 1] [winfo reqheight .l]
+    .l configure -image {}
+    lappend r [image inuse p]
+} -cleanup imageCleanup -result {1 {█ #ff0000 -} p {{ } - -} {█ #0000ff -} 2 0}
+test image-1.4 {存在しない画像は指定できない。設定は元のまま} -body {
+    img p 8 16
+    label .l -image p
+    list [err {.l configure -image nope}] [.l cget -image] [err {button .b -image nope}] [winfo exists .b]
+} -cleanup imageCleanup -result {{image "nope" doesn't exist} p {image "nope" doesn't exist} 0}
+
+test image-2.1 {putとget。画像は必要に応じて広がる} -body {
+    image create photo p
+    p put {{red green} {#123 white}} -to 1 1
+    list [image width p] [image height p] [p get 1 1] [p get 1 2] [p get 0 0] [p transparency get 0 0] [err {p get 3 0}]
+} -cleanup imageCleanup -result {3 3 {255 0 0} {17 34 51} {0 0 0} 1 {p get: coordinates out of range}}
+test image-2.2 {copyの拡大、間引き、重ね方} -body {
+    image create photo q
+    q put {{red green blue} {white black yellow}}
+    image create photo p
+    p copy q -zoom 2 -from 1 0 3 1
+    set r [list [p data]]
+    p copy q -shrink -subsample -1 1
+    lappend r [p data] [err {p copy q -zoom 0}] [err {p copy nope}] [err {p copy q -compositingrule x}]
+} -cleanup imageCleanup -result {{{#008000 #008000 #0000ff #0000ff} {#008000 #008000 #0000ff #0000ff}}\
+ {{#0000ff #008000 #ff0000} {#ffff00 #000000 #ffffff}} {value(s) for the -zoom option must be positive}\
+ {image "nope" doesn't exist or is not a photo image} {bad compositing rule "x": must be overlay or set}}
+test image-2.3 {大きすぎる指定は、確保せずにエラーにする} -body {
+    image create photo p
+    list [err {p put red -to 0 0 60000 60000}] [err {image create photo q -width 65535 -height 65535}] \
+         [err {p copy p -zoom 100000}] [image width p] [image names]
+} -cleanup imageCleanup -result {{not enough free memory for image buffer} {not enough free memory for image buffer} {} 0 p}
+test image-2.4 {blankとconfigure} -body {
+    img p 2 1 red {0 0 2 1}
+    set r [list [p transparency get 0 0]]
+    p blank
+    lappend r [p transparency get 0 0] [p cget -width]
+    p configure -width 4
+    lappend r [image width p] [p configure -height] [llength [p configure]]
+} -cleanup imageCleanup -result {0 1 2 4 {-height {} {} 0 1} 7}
+
+test image-3.1 {PNGとPPMに書いて読み直す} -setup {set f [makeFile {} out.png]} -body {
+    image create photo p
+    p put {{red #010203} {blue white}}
+    p transparency set 1 1 1
+    set r {}
+    foreach fmt {png ppm} {
+        p write $f -format $fmt
+        image create photo q -file $f
+        lappend r [q data] [q transparency get 1 1]
+    }
+    image create photo q -data [binary encode base64 [p data -format png]]
+    lappend r [q get 1 0] [q transparency get 1 1]
+} -cleanup {imageCleanup; removeFile out.png} -result {{{#ff0000 #010203} {#0000ff #ffffff}} 1 {{#ff0000 #010203} {#0000ff #ffffff}} 0 {1 2 3} 1}
+test image-3.2 {GIFの読み込み} -body {
+    image create photo p -data R0lGODlhAgACAPAAAP8AAAAA/yH5BAEAAAAALAAAAAACAAIAAAICDA4AOw==
+    list [image width p] [image height p]
+} -cleanup imageCleanup -result {2 2}
+test image-3.3 {壊れたデータはエラーになり、画像は作られない} -body {
+    image create photo p -width 20 -height 20
+    set png [p data -format png]
+    set bad 0
+    for {set i 0} {$i < [string length $png]} {incr i} {
+        # 途中で切れたものと、1バイト変わったもの。どちらでも落ちないこと。
+        catch {image create photo q -data [string range $png 0 $i]}
+        incr bad [catch {image create photo q -data [string replace $png $i $i "\x7f"]}]
+    }
+    list [expr {$bad > 50}] [err {image create photo r -data junk}] [err {image create photo r -file /nope}] \
+        [err {image create photo r -data "P6 1000 1000 255 x"}] [err {image create photo r -data abc -format zz}] \
+        [expr {"r" in [image names]}]
+} -cleanup imageCleanup -result {1 {couldn't recognize image data} {couldn't open "/nope": no such file or directory}\
+ {error reading PPM image: not enough data} {image file format "zz" is not supported} 0}
+
+test image-4.1 {1セルは上下2色。透明な側は背景のまま} -body {
+    img p 24 16 red {0 0 16 8} blue {8 8 24 16}
+    place [label .l -image p -bd 0 -bg yellow] -x 0 -y 0
+    update
+    list [px 0 0] [px 1 0] [px 2 0] [winfo reqwidth .l] [winfo reqheight .l]
+} -cleanup imageCleanup -result {{▀ #ff0000 #ffff00} {▀ #ff0000 #0000ff} {▄ #0000ff #ffff00} 3 1}
+test image-4.2 {色は範囲の平均になる} -body {
+    img p 8 16 red {0 0 4 16} blue {4 0 8 16}
+    place [label .l -image p -bd 0] -x 0 -y 0
+    update
+    px 0 0
+} -cleanup imageCleanup -result {█ #800080 -}
+test image-4.3 {tktui::imagecellで比率を変える} -body {
+    img p 2 4 red {0 0 2 4}
+    pack [label .l -image p -bd 0]
+    update
+    set r [list [tktui::imagecell] [winfo reqwidth .l] [winfo reqheight .l]]
+    tktui::imagecell 1 2
+    update
+    lappend r [tktui::imagecell] [winfo reqwidth .l] [winfo reqheight .l] [image width p] [err {tktui::imagecell 0 1}]
+} -cleanup imageCleanup -result {{8 16} 1 1 {1 2} 2 2 2 {cell size must be between 1 and 10000}}
+test image-4.4 {tktui::imagetextで文字に置き換える} -body {
+    img p 64 64
+    place [button .b -image p] -x 0 -y 0
+    tktui::imagetext p 保存
+    update
+    set r [list [row 0] [tktui::imagetext p]]
+    tktui::imagetext p {}
+    update
+    lappend r [winfo reqheight .b] [err {tktui::imagetext nope x}]
+} -cleanup imageCleanup -result {{[ 保存 ]} 保存 4 {image "nope" doesn't exist}}
+test image-4.5 {bitmapは前景色と背景色で描く} -body {
+    image create bitmap b -data $xbm
+    place [label .l -image b -bd 0 -fg green] -x 0 -y 0
+    update
+    set r [list [image type b] [image width b] [px 0 0] [px 1 0]]
+    b configure -foreground red -background blue
+    update
+    lappend r [px 0 0] [px 1 0] [err {b configure -data zzz}] [err {image create bitmap c -maskdata $xbm}]
+} -cleanup imageCleanup -result {bitmap 16 {█ #008000 -} {{ } #008000 -} {█ #ff0000 -} {█ #0000ff -} {format error in bitmap data}\
+ {can't have mask without bitmap}}
+
+test image-5.1 {-compoundで画像と文字を並べる} -body {
+    img p 16 32 red {0 0 16 32}
+    place [label .l -image p -text ab -bd 0] -x 0 -y 0
+    set r {}
+    foreach c {none left right top bottom center} {
+        .l configure -compound $c
+        update
+        lappend r [list [row 0] [row 1] [row 2]]
+    }
+    set r
+} -cleanup imageCleanup -result {{██ ██ {}} {{██ ab} ██ {}} {{ab ██} {   ██} {}} {██ ██ ab} {ab ██ ██} {ab ██ {}}}
+test image-5.1.1 {ボタンの括弧は、文字と同じ行に置く} -body {
+    img p 16 32 red {0 0 16 32}
+    place [button .b -image p -text ab -compound left] -x 0 -y 0
+    update
+    list [row 0] [row 1]
+} -cleanup imageCleanup -result {{[ ██ ab ]} {  ██}}
+test image-5.2 {-selectimageは選ばれているときの画像} -body {
+    img p 8 16 red {0 0 8 16}
+    img q 8 16 blue {0 0 8 16}
+    place [checkbutton .c -variable v -image p -selectimage q -bd 0 -padx 0] -x 0 -y 0
+    set ::v 0
+    update
+    set r [lindex [px 4 0] 1]
+    set ::v 1
+    update
+    lappend r [lindex [px 4 0] 1]
+} -cleanup {imageCleanup; unset -nocomplain ::v} -result {{#ff0000} #0000ff}
+test image-5.3 {ttkは状態ごとに画像を選べる} -body {
+    img p 8 16 red {0 0 8 16}
+    img q 8 16 blue {0 0 8 16}
+    place [ttk::label .l -image {p disabled q}] -x 0 -y 0
+    update
+    set r [lindex [px 0 0] 1]
+    .l state disabled
+    update
+    lappend r [lindex [px 0 0] 1] [image inuse q] [err {.l configure -image {p disabled}}] [err {.l configure -image {p zz q}}]
+} -cleanup imageCleanup -result {{#ff0000} #0000ff 1 {image specification must contain an odd number of elements} {Invalid state name zz}}
+test image-5.4 {menu、notebook、treeviewでは1行に収める} -body {
+    img p 64 64 red {0 0 64 64}
+    place [ttk::notebook .n -width 20 -height 1] -x 0 -y 0
+    .n add [frame .n.a] -text Tab -image p -compound left
+    place [ttk::treeview .t -height 2 -show tree] -x 0 -y 4
+    .t insert {} end -text item -image p
+    update
+    set r [list [string range [row 0] 0 9] [row 5]]
+    menu .m
+    .m add command -label Open -image p -compound left
+    tk_popup .m 0 10
+    update
+    lappend r [row 11]
+    .m unpost
+    set r
+} -cleanup imageCleanup -result {{┌[██ Tab]─} {│  ██ item           │} {│ ██ Open │}}
+
+proc textSetup {} {
+    img p 16 48 red {0 0 16 48}
+    place [text .t -width 10 -height 5 -bd 0] -x 0 -y 0
+    .t insert end "ab\nc\nd\ne\nf\ng"
+}
+test image-6.1 {textの画像は行を高くする。文字は中央に置く} -setup textSetup -body {
+    .t image create 1.1 -image p
+    update
+    set r [lrange [tktui::screen] 0 4]
+    list [lmap l $r {string trimright [string range $l 0 9]}] [.t get 1.0 1.end] [.t index 1.end] [.t bbox 1.1] [.t bbox 1.0] \
+        [.t dlineinfo 1.0] [.t index @0,3] [.t index @1,2]
+} -cleanup imageCleanup -result {{{ ██} a██b { ██} c d} ab 1.3 {1 0 2 3} {0 1 1 1} {0 0 4 3 1} 2.0 1.1}
+test image-6.2 {-alignと-padx} -setup textSetup -body {
+    img s 8 16 blue {0 0 8 16}
+    .t image create 1.0 -image p -align baseline
+    .t image create 1.1 -image s -align top -padx 1
+    .t image create 1.2 -image s -align bottom
+    update
+    lmap l [lrange [tktui::screen] 0 2] {string trimright [string range $l 0 9]}
+} -cleanup imageCleanup -result {{██ █} ██ {██   █ab}}
+test image-6.3 {画面より高い画像も、セル単位でスクロールできる} -setup textSetup -body {
+    img q 8 160 red {0 0 8 80} blue {0 80 8 160}
+    .t image create 1.0 -image q
+    update
+    set r [list [.t yview] [px 0 0]]
+    .t yview scroll 5 units
+    update
+    lappend r [px 0 0] [.t index @0,0]
+    .t yview scroll 5 units
+    update
+    lappend r [string index [row 0] 0] [.t index @0,0]
+} -cleanup imageCleanup -result {{0.0 0.3333333333333333} {█ #ff0000 -} {█ #0000ff -} 1.0 c 2.0}
+test image-6.4 {名前、問い合わせ、削除} -setup textSetup -body {
+    set r [list [.t image create 1.0 -image p] [.t image create 1.1 -image p] [.t image create end -image p -name foo]]
+    lappend r [.t index foo] [.t image names] [.t image cget foo -align] [image inuse p] [.t dump -image 1.0 end]
+    .t delete 1.0 end
+    lappend r [.t image names] [image inuse p] [err {.t index foo}]
+} -cleanup imageCleanup -result {p p#1 foo 6.1 {p p#1 foo} center 1 {image p 1.0 image p#1 1.1 image foo 6.1} {} 0 {bad text index "foo"}}
+test image-6.5 {エラー} -setup textSetup -body {
+    list [err {.t image}] [err {.t image zz}] [err {.t image create 1.0}] [err {.t image create 1.0 -image nope}] \
+        [err {.t image create 1.0 -image p -align zz}] [err {.t image cget 1.0 -image}] [.t index 1.end]
+} -cleanup imageCleanup -result {{wrong # args: should be ".t image option ?arg ...?"}\
+ {bad option "zz": must be cget, configure, create, or names}\
+ {Either a "-name" or a "-image" argument must be provided to the "image create" subcommand} {image "nope" doesn't exist}\
+ {bad align "zz": must be baseline, bottom, center, or top} {no embedded image at index "1.0"} 1.2}
+test image-6.6 {検索は画像をまたぐ。位置と長さには画像も数える} -setup textSetup -body {
+    .t image create 1.1 -image p
+    .t image create 1.0 -image p
+    list [.t search -count n ab 1.0] $n [.t search b 1.0] [.t count -chars 1.0 1.end] [.t count -indices 1.0 1.end]
+} -cleanup imageCleanup -result {1.1 3 1.3 2 4}
+test image-6.7 {画像の大きさが変わると配置し直す} -setup textSetup -body {
+    .t image create 1.0 -image p
+    update
+    set r [.t dlineinfo 1.0]
+    p configure -height 16
+    update
+    lappend r [.t dlineinfo 1.0]
+    image delete p
+    update
+    lappend r [.t dlineinfo 1.0] [.t index 1.end]
+} -cleanup imageCleanup -result {0 0 4 3 1 {0 0 4 1 0} {0 0 2 1 0} 1.3}
+test image-6.8 {画像の挿入と削除は取り消せないが、その後の編集は取り消せる} -setup {textSetup; .t configure -undo 1} -body {
+    .t insert 1.0 x
+    .t image create 1.0 -image p
+    set r [.t edit canundo]
+    .t insert 1.2 yz
+    .t edit undo
+    lappend r [.t get 1.0 1.end] [.t image names]
+    .t delete 1.0
+    lappend r [.t edit canundo] [.t image names]
+} -cleanup imageCleanup -result {0 xab p 0 {}}
+test image-6.9 {挿入の通知の中でウィジェットを消しても落ちない} -setup textSetup -body {
+    .t edit modified 0
+    bind .t <<Modified>> {destroy .t}
+    catch {.t image create 1.0 -image p}
+    list [winfo exists .t] [image inuse p]
+} -cleanup imageCleanup -result {0 0}

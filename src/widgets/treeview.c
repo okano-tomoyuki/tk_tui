@@ -9,7 +9,7 @@
 
 #define INDENT 2              /* 階層1つ分の字下げ。開閉の印の幅も同じ */
 
-typedef struct ItemOpts { const char *text; int open; } ItemOpts;
+typedef struct ItemOpts { const char *text, *image; int open; } ItemOpts;
 
 typedef struct Item {
     struct Item *parent, *children, *lastChild, *next, *prev;   /* 切り離した項目のparentはNULL */
@@ -21,7 +21,7 @@ typedef struct Item {
 } Item;
 
 typedef struct ColOpts { int width, minwidth, stretch, anchor; } ColOpts;
-typedef struct HeadOpts { const char *text, *command; int anchor; } HeadOpts;
+typedef struct HeadOpts { const char *text, *command, *image; int anchor; } HeadOpts;
 
 typedef struct Column {
     Tcl_Obj *id;
@@ -32,7 +32,7 @@ typedef struct Column {
     int wanted;               /* 利用者が決めた幅。要求サイズはこちらで計算する */
 } Column;
 
-typedef struct TagOpts { int bg, fg, attr; } TagOpts;
+typedef struct TagOpts { const char *image; int bg, fg, attr; } TagOpts;
 typedef struct Tag { char *name; TagOpts o; OptSet set; unsigned unused; } Tag;
 
 typedef struct Tree {
@@ -76,7 +76,7 @@ static const OptSpec specs[] = {
 enum { IT_TEXT, IT_IMAGE, IT_VALUES, IT_OPEN, IT_TAGS };   /* itemSpecsの並び */
 static const OptSpec itemSpecs[] = {
     {"-text", "", "", "", OPT_STRING, (int)offsetof(ItemOpts, text)},
-    {"-image", "", "", "", OPT_STRING, -1},
+    {"-image", "", "", "", OPT_IMAGES, (int)offsetof(ItemOpts, image)},
     {"-values", "", "", "", OPT_STRING, -1},
     {"-open", "", "", "0", OPT_BOOL, (int)offsetof(ItemOpts, open)},
     {"-tags", "", "", "", OPT_STRING, -1},
@@ -93,14 +93,14 @@ static const OptSpec colSpecs[] = {
 };
 static const OptSpec headSpecs[] = {
     {"-text", "", "", "", OPT_STRING, (int)offsetof(HeadOpts, text)},
-    {"-image", "", "", "", OPT_STRING, -1},
+    {"-image", "", "", "", OPT_IMAGESLAZY, (int)offsetof(HeadOpts, image)},
     {"-anchor", "", "", "center", OPT_ANCHOR, (int)offsetof(HeadOpts, anchor)},
     {"-command", "", "", "", OPT_STRING, (int)offsetof(HeadOpts, command)},
     END
 };
 static const OptSpec tagSpecs[] = {
     {"-text", "", "", "", OPT_STRING, -1},
-    {"-image", "", "", "", OPT_STRING, -1},
+    {"-image", "", "", "", OPT_IMAGESLAZY, (int)offsetof(TagOpts, image)},
     {"-anchor", "", "", "", OPT_STRING, -1},
     {"-background", "", "", "", OPT_COLOR, (int)offsetof(TagOpts, bg)},
     {"-foreground", "", "", "", OPT_COLOR, (int)offsetof(TagOpts, fg)},
@@ -469,16 +469,34 @@ static void DrawCell(Draw *d, int x, int y, int width, int anchor, const char *s
     TuiDraw_Text(&cd, x, y, s, len, fg, bg, attr);
 }
 
+/* 画像を左に置き、残りの幅を文字に使う。 */
+static void DrawLabel(Draw *d, int x, int y, int width, int anchor, TuiImage *img, const char *s, int fg, int bg, int attr)
+{
+    if (img) {
+        Draw cd = *d;
+        int iw, ih;
+        TuiImage_Cells(img, 1, &iw, &ih);
+        if (cd.x0 < d->ox + x) cd.x0 = d->ox + x;
+        if (cd.x1 > d->ox + x + width - 1) cd.x1 = d->ox + x + width - 1;
+        TuiImage_Draw(img, 1, &cd, x, y, fg, bg, attr);
+        x += iw + 1;
+        width -= iw + 1;
+    }
+    DrawCell(d, x, y, width, anchor, s, fg, bg, attr);
+}
+
 static void DrawItem(Win *w, Draw *d, const Item *it, int y)
 {
     Tree *tv = TV(w);
     int i, k, x = X0(tv) - tv->left, fg = TUI_DEFAULT_COLOR, bg = TUI_DEFAULT_COLOR, font = 0, attr = 0;
+    const char *image = it->o.image;
     Tcl_Obj **v;
     Tcl_Size n;
 
     for (i = 0; i < tv->nTags; i++) {
         const Tag *t = tv->tags[i];
         if (!HasTag(it, t->name)) continue;
+        if (!*image) image = t->o.image;
         if (fg < 0) fg = t->o.fg;
         if (bg < 0) bg = t->o.bg;
         if (!font && *Tcl_GetString(t->set.opts[5])) { font = 1; attr = t->o.attr; }
@@ -494,7 +512,9 @@ static void DrawItem(Win *w, Draw *d, const Item *it, int y)
             int in = Depth(it) * INDENT;
             if (it->children) DrawCell(d, x + in, y, c->o.width - in, ANCHOR_W, it->o.open ? "v" : ">", fg, bg, attr);
             in += INDENT;
-            DrawCell(d, x + in, y, c->o.width - in, c->o.anchor, it->o.text, fg, bg, attr);
+            DrawLabel(d, x + in, y, c->o.width - in, c->o.anchor,
+                      TuiImage_Pick(image, (it->selected ? ST_SELECTED : 0) | (it == tv->focus ? ST_FOCUS : 0)),
+                      it->o.text, fg, bg, attr);
         } else {
             for (k = 0; k < tv->nCols && tv->cols[k] != c; k++) {}
             if (k < n) DrawCell(d, x, y, c->o.width, c->o.anchor, Tcl_GetString(v[k]), fg, bg, attr);
@@ -526,7 +546,8 @@ static void Display(Win *w, Draw *d)
                 attr |= TUI_REVERSE;
                 TuiDraw_Fill(&cd, x, Y0(tv) - 1, c->o.width, 1, dfl, dfl, attr);
             }
-            DrawCell(&cd, x, Y0(tv) - 1, c->o.width, c->h.anchor, c->h.text, dfl, dfl, attr);
+            DrawLabel(&cd, x, Y0(tv) - 1, c->o.width, c->h.anchor, TuiImage_Pick(c->h.image, c->state), c->h.text,
+                      dfl, dfl, attr);
             if (c->o.width > 0 && IsSeparator(w, i, x, right))
                 TuiDraw_Char(&cd, right, Y0(tv) - 1, 0x2502, dfl, dfl, TUI_UNDERLINE);
         }

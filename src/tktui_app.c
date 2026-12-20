@@ -757,11 +757,13 @@ int Tktui_Init(Tcl_Interp *interp)
     static const struct { const char *name; Tcl_ObjCmdProc *proc; } cmds[] = {
         {"bell", TuiBell_Cmd}, {"bind", TuiBind_Cmd}, {"bindtags", TuiBindtags_Cmd},
         {"destroy", TuiDestroy_Cmd}, {"event", TuiEvent_Cmd}, {"focus", TuiFocus_Cmd},
-        {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"lower", TuiLower_Cmd},
+        {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"image", TuiImage_Cmd},
+        {"lower", TuiLower_Cmd},
         {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},
         {"tk", TuiTk_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
-        {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd}, {NULL, NULL}
+        {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
+        {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd}, {NULL, NULL}
     };
     App *app;
     Tcl_DString ds;

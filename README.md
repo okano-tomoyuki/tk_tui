@@ -24,7 +24,8 @@ Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。�
 
 - 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `menu` `menubutton`
 - 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `treeview`
-- 未対応: `canvas` `image` `font` `message`など
+- 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
+- 未対応: `canvas` `font` `message`など
 
 ## ビルド
 
@@ -48,6 +49,7 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 ```sh
 build/make/tuish example/widgets.tcl     # ウィジェット一覧
 build/make/tuish example/explorer.tcl .  # ファイルの閲覧(タブとツリー)
+build/make/tuish example/image.tcl a.png # 画像の表示
 ```
 
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
@@ -57,6 +59,21 @@ Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の�
 `ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
 Ctrl+Tabで移動します。`scale`は矢印キーとHome・End、`spinbox`は上下キーで値を変えます。
 マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
+
+### 画像
+
+画像は8x16ピクセルを1文字分に縮め、1文字につき上下2色で表示します。`image width`や`get`などの値は
+ピクセルのままです。比率は変えられます。また、小さなアイコンは色の印にしか見えないため、
+代わりに表示する文字を指定できます。
+
+```tcl
+tktui::imagecell 1 2              ;# 1ピクセルを半文字分にする(既定は 8 16)
+image create photo save -file save.png
+tktui::imagetext save "保存"      ;# 画像の代わりにこの文字を表示する
+button .b -image save
+```
+
+### Cからの利用
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに

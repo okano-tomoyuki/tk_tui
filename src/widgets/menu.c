@@ -16,7 +16,7 @@ static const char *const typeNames[] = {"cascade", "checkbutton", "command", "ra
 
 typedef struct Entry {
     /* オプション(OptSetのrecとして扱うため、先頭に置く) */
-    const char *label, *accel, *command, *menu, *variable, *value, *onvalue, *offvalue;
+    const char *label, *accel, *command, *menu, *variable, *value, *onvalue, *offvalue, *image, *selectimage, *compound;
     int underline, fg, bg, activeFg, activeBg, attr;
     /* オプション以外 */
     int type, selected;
@@ -78,18 +78,18 @@ static const OptSpec menuSpecs[] = {
     {"-bitmap", "", "", "", OPT_STRING, -1}, \
     {"-columnbreak", "", "", "0", OPT_BOOL, -1}, \
     {"-command", "", "", "", OPT_STRING, EOFF(command)}, \
-    {"-compound", "compound", "Compound", "none", OPT_STRING, -1}, \
+    {"-compound", "compound", "Compound", "none", OPT_COMPOUND, EOFF(compound)}, \
     {"-font", "", "", "", OPT_FONT, EOFF(attr)}, \
     {"-foreground", "", "", "", OPT_COLOR, EOFF(fg)}, \
     {"-hidemargin", "", "", "0", OPT_BOOL, -1}, \
-    {"-image", "", "", "", OPT_STRING, -1}, \
+    {"-image", "", "", "", OPT_IMAGE, EOFF(image)}, \
     {"-label", "", "", "", OPT_STRING, EOFF(label)}, \
     {"-state", "", "", "normal", OPT_STATE, -1}, \
     {"-underline", "", "", "-1", OPT_INT, EOFF(underline)}
 #define SELECTOR \
     {"-indicatoron", "", "", "1", OPT_BOOL, -1}, \
     {"-selectcolor", "", "", "", OPT_COLOR, -1}, \
-    {"-selectimage", "", "", "", OPT_STRING, -1}
+    {"-selectimage", "", "", "", OPT_IMAGE, EOFF(selectimage)}
 
 static const OptSpec cascadeSpecs[] = { {"-menu", "", "", "", OPT_STRING, EOFF(menu)}, COMMON, END };
 static const OptSpec commandSpecs[] = { COMMON, END };
@@ -184,6 +184,7 @@ static Entry *InsertEntry(Tcl_Interp *interp, Model *m, int at, int type)
     Menu *u;
     memset(e, 0, sizeof *e);
     e->label = e->accel = e->command = e->menu = e->variable = e->value = e->onvalue = e->offvalue = "";
+    e->image = e->selectimage = e->compound = "";
     e->underline = -1;
     e->fg = e->bg = e->activeFg = e->activeBg = TUI_DEFAULT_COLOR;
     e->type = type;
@@ -264,6 +265,13 @@ static int Configured(Tcl_Interp *interp, Win *w)
     return TCL_OK;
 }
 
+static TuiImage *Image(const Entry *e)
+{
+    return TuiImage_Find(*e->selectimage && *e->image && e->selected ? e->selectimage : e->image);
+}
+
+static Compound Arrange(const Entry *e) { return TuiImage_Compound(Image(e), 1, e->compound, TextW(e->label), 1); }
+
 typedef struct Columns { int ind, label, accel, arrow; } Columns;
 
 static Columns GetColumns(const Model *m)
@@ -274,13 +282,13 @@ static Columns GetColumns(const Model *m)
         const Entry *e = m->v[i];
         if (e->type == CHECK || e->type == RADIO) c.ind = 4;
         if (e->type == CASCADE) c.arrow = 2;
-        if ((n = TextW(e->label)) > c.label) c.label = n;
+        if ((n = Arrange(e).w) > c.label) c.label = n;
         if ((n = TextW(e->accel)) > 0 && n + 2 > c.accel) c.accel = n + 2;
     }
     return c;
 }
 
-static int BarWidth(const Entry *e) { return e->type >= SEPARATOR ? 0 : TextW(e->label) + 2; }
+static int BarWidth(const Entry *e) { return e->type >= SEPARATOR ? 0 : Arrange(e).w + 2; }
 
 static void MeasureMenu(Win *w)
 {
@@ -308,6 +316,10 @@ static void DrawLabel(Draw *d, int x, int y, const Entry *e, int fg, int bg, int
 {
     const char *s = e->label, *p;
     unsigned int cp;
+    Compound c = Arrange(e);
+    if (c.image) TuiImage_Draw(Image(e), 1, d, x + c.ix, y, fg, bg, attr);
+    if (!c.text) return;
+    x += c.tx;
     TuiDraw_Text(d, x, y, s, (int)strlen(s), fg, bg, attr);
     if (e->underline < 0) return;
     p = TuiUtf_At(s, e->underline);

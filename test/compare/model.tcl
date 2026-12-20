@@ -340,8 +340,63 @@ proc panedCase {} {
     destroy .p
 }
 
+proc region {} {pick {} {-from [rnd 4] [rnd 4]} {-from [rnd 4] [rnd 4] [rnd 6] [rnd 6]} {-from [rnd 3]}}
+# 複写する範囲が空のとき、Tk 8.6.14の-shrinkは後で画像の内容を失うので、空にしない。
+proc target {} {pick {} {-to [rnd 5] [rnd 5]} {-to [rnd 5] [rnd 5] [rnd 9] [rnd 9]} {-to [rnd 4]}}
+proc photoCase {} {
+    foreach n {p q} {image create photo $n}
+    q put {{red green blue} {#102030 white black} {yellow #808080 #ff8000}}
+    for {set i 0} {$i < 30} {incr i} {
+        set x [expr {[rnd 7] - 1}]; set y [expr {[rnd 7] - 1}]
+        set c [pick red #123456 blue #abc]
+        set op [pick {put $c [target]} {put {{$c blue} {red $c}} [target]} {put {$c green red} [target]} {put {{$c} {red blue}}} \
+            {copy q [region] [target]} {copy q -zoom [rnd 4] [rnd 4] [region]} {copy q -subsample [pick 1 2 3 -1 -2] [pick 1 2 -1] [target]} \
+            {copy q -shrink -from [rnd 3] [rnd 3] -to [rnd 4] [rnd 4]} {copy q -compositingrule set [target]} {copy p [region] [target]} \
+            {copy q [region] [target] -zoom [pick 1 2 3] [pick 1 2] -subsample [pick 1 2 -1] [pick 1 2 -2]} \
+            {transparency get $x $y} {transparency set $x $y [rnd 2]} {get $x $y} {blank} \
+            {data [region]} {data -background yellow} \
+            {configure -width [rnd 9]} {configure -height [rnd 9]} {cget -width}]
+        set cmd [subst [subst $op]]
+        # 範囲外からの自分自身の複写で、Tk 8.6.14は無限ループになることがある。
+        if {[lrange $cmd 0 2] eq "copy p -from" && ([lindex $cmd 3] >= [image width p]
+                || [lindex $cmd [expr {[string is digit -strict [lindex $cmd 4]] ? 4 : 3}]] >= [image height p])} continue
+        set r [run p {*}$cmd]
+        set t {}
+        for {set b 0} {$b < [image height p]} {incr b} {
+            for {set a 0} {$a < [image width p]} {incr a} {append t [p transparency get $a $b]}
+        }
+        # 透明な画素の、見えない色は比べない。Tkは大きさを変えたときに捨てることがある。
+        set colors {}
+        foreach bit [split $t {}] color [concat {*}[p data]] {lappend colors [expr {$bit ? "-" : $color}]}
+        if {[lindex $cmd 0] in {data get} && [string first 1 $t] >= 0 && [string index $r 0] ne "E"} {set r ?}
+        puts "  $i $cmd -> $r | [image width p]x[image height p] $colors"
+        if {[rnd 12] == 0} {q transparency set [rnd 3] [rnd 3] 1}
+    }
+    image delete p q
+}
+
+proc timageCase {} {
+    foreach n {p q} {image create photo $n -width 1 -height 1}
+    # -imageの無い埋め込みは、Tk 8.6.14では消した後も名前が残り、使うと異常終了するので作らない。
+    text .t -width 30 -height 6
+    set ix {[list [pick [expr {[rnd 4] + 1}].[rnd 9] end 1.0 p q p#1 {p + 1c} {q lineend} {1.3 wordstart} {2.1 wordend}]]}
+    for {set i 0} {$i < 30} {incr i} {
+        set op [pick "image create $ix -image \[pick p q\]" "image create $ix -image q -name \[pick a p\]" "insert $ix \[textWord\]" \
+            "insert $ix \[textWord\] foo" "delete $ix" "delete $ix $ix" "get $ix $ix" "index $ix" "tag add foo $ix $ix" \
+            "count -chars -indices -lines $ix $ix" "search \[pick a ab bc {de }\] $ix" "search -all -count ::cv \[pick a ab bc\] 1.0" \
+            "search -backwards \[pick a ab bc\] $ix" "image cget $ix -image" "image cget $ix -name" "mark set insert $ix" \
+            "image configure $ix -align \[pick top bottom\]" "dump -image 1.0 end" "dump -text $ix $ix"]
+        set cmd [subst $op]
+        set ::cv {}
+        set r [run .t {*}$cmd]
+        puts [string map {\n ~} "  $i $cmd -> $r $::cv | [.t get 1.0 end] [.t index insert] [.t tag ranges foo] [.t dump -image -text 1.0 end] [image inuse p]"]
+    }
+    destroy .t
+    image delete p q
+}
+
 for {set case $first} {$case < $first + $count} {incr case} {
-    foreach kind {listbox entry text menu notebook tree scale spin progress paned} {
+    foreach kind {listbox entry text menu notebook tree scale spin progress paned photo timage} {
         set seed [expr {$case * 7919 + 17}]
         puts "$kind $case"
         ${kind}Case
