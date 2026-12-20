@@ -553,7 +553,7 @@ static void Scrolled(Win *w)
 
 static int Usage(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *msg)
 {
-    Tcl_WrongNumArgs(interp, n, objv, msg);
+    TuiGet_Usage(interp, n, objv, msg);
     return TCL_ERROR;
 }
 

@@ -1,0 +1,120 @@
+# spinbox、ttk::spinbox
+
+proc spSetup {args} {
+    set ::log {}
+    place [spinbox .s -width 6 {*}$args] -x 0 -y 0
+    update
+}
+proc spCleanup {} {cleanupWindows; unset -nocomplain ::log ::v}
+
+test spinbox-1.1 {右端にボタンを表示する} -setup {spSetup -from 1 -to 9} -body {
+    list [row 0] [winfo reqwidth .s]
+} -cleanup spCleanup -result {{1     [-+]} 10}
+test spinbox-1.2 {ボタンのクリックで増減し、文字の選択は始まらない} -setup {spSetup -from 1 -to 9} -body {
+    click 8 0
+    click 8 0
+    set r [.s get]
+    click 7 0
+    lappend r [.s get] [focus]
+    tktui::inject press 1 8 0
+    tktui::inject motion 2 0
+    tktui::inject release 1 2 0
+    update
+    lappend r [.s selection present]
+} -cleanup spCleanup -result {3 2 .s 0}
+test spinbox-1.3 {上下キーとホイール} -setup {spSetup -from 1 -to 3 -wrap 1} -body {
+    focus .s
+    set r {}
+    foreach k {Up Up Up Down} {key $k; lappend r [.s get]}
+    tktui::inject wheel -120 1 0
+    update
+    lappend r [.s get]
+} -cleanup spCleanup -result {2 3 1 3 2}
+test spinbox-1.4 {文字の編集はentryと同じ} -setup {spSetup -from 0 -to 99} -body {
+    click 1 0
+    key BackSpace 4 2
+    set r [.s get]
+    key Up
+    lappend r [.s get] [row 0]
+} -cleanup spCleanup -result {42 43 {43    [-+]}}
+test spinbox-1.5 {表示幅を超える内容はボタンに重ならない} -setup spSetup -body {
+    .s insert 0 abcdefghijkl
+    focus .s
+    .s icursor end
+    update
+    row 0
+} -cleanup spCleanup -match regexp -result {^[a-l ]{6}\[-\+\]$}
+test spinbox-1.6 {コピー} -setup {spSetup -from 5 -to 9} -body {
+    focus .s
+    .s selection range 0 end
+    key {c Control}
+    clipboard get
+} -cleanup spCleanup -result 5
+
+test spinbox-2.1 {-commandの置き換え} -setup {spSetup -from 1 -to 2 -command {lappend ::log %W %s %d %%}} -body {
+    .s invoke buttonup
+    .s invoke buttonup
+    set log
+} -cleanup spCleanup -result {.s 2 up % .s 2 up %}
+test spinbox-2.2 {-values} -setup {spSetup -values {a {b c} d}} -body {
+    set r [list [.s get]]
+    .s invoke buttonup
+    lappend r [.s get]
+    .s invoke buttonup; .s invoke buttonup
+    lappend r [.s get] [.s set zz]
+} -cleanup spCleanup -result {a {b c} d zz}
+test spinbox-2.3 {readonlyでもボタンは使えるが、disabledは使えない} -setup {spSetup -from 1 -to 9 -state readonly} -body {
+    focus .s
+    key Up 5
+    set r [.s get]
+    .s configure -state disabled
+    click 8 0
+    lappend r [.s get]
+} -cleanup spCleanup -result {2 2}
+test spinbox-2.4 {誤り} -setup {spSetup -from 1 -to 9} -body {
+    set r {}
+    foreach c {{.s configure -to 0} {.s configure -format %d} {.s invoke foo}} {catch $c e; lappend r $e}
+    lappend r [.s cget -to]
+} -cleanup spCleanup -result {{-to value must be greater than -from value} {bad spinbox format specifier "%d"} {bad element "foo": must be none, buttondown, or buttonup} 9.0}
+test spinbox-2.5 {-commandの中での破棄} -setup {spSetup -from 1 -to 9 -command {destroy .s}} -body {
+    click 8 0
+    winfo exists .s
+} -cleanup spCleanup -result 0
+test spinbox-2.6 {変数のトレースの中での破棄} -setup {spSetup -from 1 -to 9 -textvariable v} -body {
+    trace add variable ::v write {destroy .s; list}
+    catch {.s invoke buttonup}
+    winfo exists .s
+} -cleanup spCleanup -result 0
+
+test ttkspinbox-1.1 {範囲と-format} -body {
+    set ::log {}
+    place [ttk::spinbox .s -from 0 -to 1 -increment 0.5 -format %.2f -width 6 -command {lappend ::log x}] -x 0 -y 0
+    update
+    set r [list [.s get]]
+    click 8 0
+    lappend r [.s get]
+    click 8 0
+    lappend r [.s get]
+    click 7 0
+    lappend r [.s get] $log [row 0]
+} -cleanup spCleanup -result {{} 0.00 0.50 0.00 {x x x} {0.00  [-+]}}
+test ttkspinbox-1.2 {-valuesに同じ値があっても先へ進む} -body {
+    pack [ttk::spinbox .s -values {a b b c} -wrap 1]
+    focus .s
+    update
+    set r {}
+    foreach k {Up Up Up Up Up Down} {key $k; lappend r [.s get]}
+    set r
+} -cleanup spCleanup -result {a b b c a c}
+test ttkspinbox-1.3 {identifyとinvoke} -body {
+    place [ttk::spinbox .s -width 6] -x 0 -y 0
+    update
+    list [.s identify 0 0] [.s identify 7 0] [.s identify 8 0] [catch {.s invoke buttonup}]
+} -cleanup spCleanup -result {textarea downarrow uparrow 1}
+test ttkspinbox-1.4 {<<Increment>>の中での破棄} -body {
+    pack [ttk::spinbox .s -to 5 -command {destroy .s}]
+    focus .s
+    update
+    key Up
+    winfo exists .s
+} -cleanup spCleanup -result 0

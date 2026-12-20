@@ -350,7 +350,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TuiState_Command(interp, w, objc, objv);
     if (kind == KIND_LABEL || kind == KIND_MENU) return TCL_CONTINUE;
     if (objc != 1) {
-        Tcl_WrongNumArgs(interp, 1, objv, NULL);
+        TuiGet_Usage(interp, 1, objv, NULL);
         return TCL_ERROR;
     }
     if (strcmp(s, "invoke") == 0) return Invoke(interp, w);

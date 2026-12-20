@@ -298,7 +298,7 @@ static int Selection(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
     Listbox *l = (Listbox *)w->rec;
     int k, a, b;
     if (objc < 3 || objc > 4) {
-        Tcl_WrongNumArgs(interp, 1, objv, "option index ?index?");
+        TuiGet_Usage(interp, 1, objv, "option index ?index?");
         return TCL_ERROR;
     }
     if (Tcl_GetIndexFromObj(interp, objv[1], subs, "option", 0, &k) != TCL_OK
@@ -327,7 +327,7 @@ static int ItemConfigure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const ob
     Listbox *l = (Listbox *)w->rec;
     int i, k, n, color;
     if (objc < 3 || (cget && objc != 3)) {
-        Tcl_WrongNumArgs(interp, 1, objv, cget ? "index option" : "index ?-option value ...?");
+        TuiGet_Usage(interp, 1, objv, cget ? "index option" : "index ?-option value ...?");
         return TCL_ERROR;
     }
     if (GetIndex(interp, w, objv[1], 0, &i) != TCL_OK) return TCL_ERROR;
@@ -394,7 +394,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 
     if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
     if (objc < args[k].min || objc > args[k].max) {
-        Tcl_WrongNumArgs(interp, 1, objv, args[k].usage);
+        TuiGet_Usage(interp, 1, objv, args[k].usage);
         return TCL_ERROR;
     }
     switch (k) {

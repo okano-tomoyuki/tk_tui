@@ -47,6 +47,9 @@ add_library(tktui
     src/widgets/listbox.c
     src/widgets/menu.c
     src/widgets/notebook.c
+    src/widgets/panedwindow.c
+    src/widgets/progressbar.c
+    src/widgets/scale.c
     src/widgets/scrollbar.c
     src/widgets/text.c
     src/widgets/treeview.c

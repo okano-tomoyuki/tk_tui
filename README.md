@@ -22,9 +22,9 @@ pack .l .e .b
 
 Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
 
-- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `listbox` `scrollbar` `text` `menu` `menubutton`
-- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `menubutton` `notebook` `scrollbar` `separator` `treeview`
-- 未対応: `canvas` `image` `font` `scale` `spinbox` `panedwindow` `ttk::progressbar`など
+- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `menu` `menubutton`
+- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `treeview`
+- 未対応: `canvas` `image` `font` `message`など
 
 ## ビルド
 
@@ -55,7 +55,8 @@ MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからな�
 
 Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。
 `ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
-Ctrl+Tabで移動します。マウスも使えます。
+Ctrl+Tabで移動します。`scale`は矢印キーとHome・End、`spinbox`は上下キーで値を変えます。
+マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに
@@ -74,4 +75,4 @@ tktui(Linuxではcursesも)をリンクすれば、ソースを変えずにビ�
 
 ## ライセンス
 
-[MIT](LICENSE)。`src/tktui_grid.c`の一部はTkの実装に基づきます([Tkのライセンス](thirdparty/LICENSE-tk.txt))。
+[MIT](LICENSE)。`src/tktui_grid.c`と`src/widgets/panedwindow.c`の一部はTkの実装に基づきます([Tkのライセンス](thirdparty/LICENSE-tk.txt))。

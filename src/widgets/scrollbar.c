@@ -128,7 +128,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_OK;
     }
     if (objc != 3) {
-        Tcl_WrongNumArgs(interp, 1, objv, k == SET ? "firstFraction lastFraction" : "x y");
+        TuiGet_Usage(interp, 1, objv, k == SET ? "firstFraction lastFraction" : "xDelta yDelta");
         return TCL_ERROR;
     }
     if (k == SET) {

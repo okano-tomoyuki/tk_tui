@@ -108,7 +108,7 @@ int TuiScroll_Parse(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[],
 
     if (Tcl_GetIndexFromObj(interp, objv[1], ops, "option", 0, &op) != TCL_OK) return TCL_ERROR;
     if (objc != (op == 0 ? 3 : 4)) {
-        Tcl_WrongNumArgs(interp, 2, objv, op == 0 ? "fraction" : "number units|pages");
+        TuiGet_Usage(interp, 2, objv, op == 0 ? "fraction" : "number units|pages");
         return TCL_ERROR;
     }
     if (op == 0) {

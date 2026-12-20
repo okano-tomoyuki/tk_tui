@@ -418,7 +418,7 @@ static int Insert(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     int at = n->n, from;
 
     if (objc < 3) {
-        Tcl_WrongNumArgs(interp, 1, objv, "index slave ?-option value ...?");
+        TuiGet_Usage(interp, 1, objv, "index slave ?-option value ...?");
         return TCL_ERROR;
     }
     if (!(win = TuiWin_FromObj(interp, w->app, objv[2]))) return TCL_ERROR;
@@ -463,7 +463,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case STATE: case INSTATE: return TuiState_Command(interp, w, objc, objv);
     case INSERT: return Insert(interp, w, objc, objv);
     case ADD:
-        if (objc < 2) { Tcl_WrongNumArgs(interp, 1, objv, "window ?-option value ...?"); return TCL_ERROR; }
+        if (objc < 2) { TuiGet_Usage(interp, 1, objv, "window ?-option value ...?"); return TCL_ERROR; }
         if (!(win = TuiWin_FromObj(interp, w->app, objv[1]))) return TCL_ERROR;
         i = FindTab(n, win);
         if (i < 0) return AddTab(interp, w, win, n->n, objc - 2, objv + 2);
@@ -472,7 +472,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return objc > 2 ? Options(interp, w, i, objc - 2, objv + 2) : TCL_OK;
     case FORGET:
     case HIDE:
-        if (objc != 2) { Tcl_WrongNumArgs(interp, 1, objv, "tab"); return TCL_ERROR; }
+        if (objc != 2) { TuiGet_Usage(interp, 1, objv, "tab"); return TCL_ERROR; }
         if (NeedTab(interp, w, objv[1], &i) != TCL_OK) return TCL_ERROR;
         if (k == FORGET) {
             TuiGeom_Forget(n->tabs[i]->win);   /* Lost経由で一覧から外れる */
@@ -485,7 +485,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         if (i == n->current) SelectNearest(w);
         return TCL_OK;
     case IDENTIFY:
-        if (objc < 3 || objc > 4) { Tcl_WrongNumArgs(interp, 1, objv, "?what? x y"); return TCL_ERROR; }
+        if (objc < 3 || objc > 4) { TuiGet_Usage(interp, 1, objv, "?what? x y"); return TCL_ERROR; }
         if (objc == 4 && Tcl_GetIndexFromObj(interp, objv[1], whats, "option", 0, &what) != TCL_OK) return TCL_ERROR;
         if (Tcl_GetIntFromObj(interp, objv[objc - 2], &x) != TCL_OK
             || Tcl_GetIntFromObj(interp, objv[objc - 1], &y) != TCL_OK) return TCL_ERROR;
@@ -493,13 +493,13 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         if (i >= 0) Tcl_SetObjResult(interp, what ? Tcl_NewIntObj(i) : Tcl_NewStringObj("label", -1));
         return TCL_OK;
     case INDEX:
-        if (objc != 2) { Tcl_WrongNumArgs(interp, 1, objv, "tab"); return TCL_ERROR; }
+        if (objc != 2) { TuiGet_Usage(interp, 1, objv, "tab"); return TCL_ERROR; }
         if (strcmp(Tcl_GetString(objv[1]), "end") == 0) i = n->n;
         else if (GetTab(interp, w, objv[1], &i) != TCL_OK) return TCL_ERROR;
         if (i >= 0) Tcl_SetObjResult(interp, Tcl_NewIntObj(i));
         return TCL_OK;
     case SELECT:
-        if (objc > 2) { Tcl_WrongNumArgs(interp, 1, objv, "?tab?"); return TCL_ERROR; }
+        if (objc > 2) { TuiGet_Usage(interp, 1, objv, "?tab?"); return TCL_ERROR; }
         if (objc == 1) {
             if (n->current >= 0)
                 Tcl_SetObjResult(interp, Tcl_NewStringObj(n->tabs[n->current]->win->path, -1));
@@ -509,13 +509,13 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         SelectTab(w, i);
         return TCL_OK;
     case TAB:
-        if (objc < 2) { Tcl_WrongNumArgs(interp, 1, objv, "tab ?-option ?value??..."); return TCL_ERROR; }
+        if (objc < 2) { TuiGet_Usage(interp, 1, objv, "tab ?-option ?value??..."); return TCL_ERROR; }
         if (NeedTab(interp, w, objv[1], &i) != TCL_OK || Options(interp, w, i, objc - 2, objv + 2) != TCL_OK)
             return TCL_ERROR;
         if (objc > 3 && i == n->current && (n->tabs[i]->hidden || n->tabs[i]->disabled)) SelectNearest(w);
         return TCL_OK;
     case TABS:
-        if (objc != 1) { Tcl_WrongNumArgs(interp, 1, objv, ""); return TCL_ERROR; }
+        if (objc != 1) { TuiGet_Usage(interp, 1, objv, ""); return TCL_ERROR; }
         res = Tcl_NewListObj(0, NULL);
         for (i = 0; i < n->n; i++)
             Tcl_ListObjAppendElement(NULL, res, Tcl_NewStringObj(n->tabs[i]->win->path, -1));

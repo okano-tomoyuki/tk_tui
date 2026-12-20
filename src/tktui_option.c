@@ -216,6 +216,12 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
         if (sp->offset >= 0) *(const char **)(void *)((char *)set->rec + sp->offset) = s;
         return TCL_OK;
     }
+    if (sp->type == OPT_DOUBLE) {
+        double d = 0;
+        if (*s && Tcl_GetDoubleFromObj(interp, val, &d) != TCL_OK) return TCL_ERROR;
+        if (sp->offset >= 0) *(double *)(void *)((char *)set->rec + sp->offset) = d;
+        return TCL_OK;
+    }
     ip = sp->offset >= 0 ? (int *)(void *)((char *)set->rec + sp->offset) : &tmp;
     switch (sp->type) {
     case OPT_PIXELS:
@@ -514,7 +520,7 @@ int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *cons
     Tcl_Obj **v, *res;
 
     if (objc < (instate ? 2 : 1) || objc > (instate ? 3 : 2)) {
-        Tcl_WrongNumArgs(interp, 1, objv, instate ? "state-spec ?script?" : "?state-spec?");
+        TuiGet_Usage(interp, 1, objv, instate ? "state-spec ?script?" : "state-spec");
         return TCL_ERROR;
     }
     if (objc >= 2) {
@@ -558,6 +564,44 @@ int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
     code = TuiState_Change(interp, &w->state, objc, objv);
     if (w->state != old) TuiApp_Redraw(w->app);
     return code;
+}
+
+void TuiGet_Usage(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *msg)
+{
+    Tcl_WrongNumArgs(interp, n + 1, objv - 1, msg);   /* 1つ前にパス名がある */
+}
+
+int TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical)
+{
+    size_t n = strlen(s);
+    if (n && strncmp(s, "horizontal", n) == 0) { *vertical = 0; return TCL_OK; }
+    if (n && strncmp(s, "vertical", n) == 0) { *vertical = 1; return TCL_OK; }
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad orient \"%s\": must be horizontal or vertical", s));
+    return TCL_ERROR;
+}
+
+/* 最上位の桁(1の位が0)。libmを使わずに済ませる。 */
+static int TopDigit(double x)
+{
+    int n = 0;
+    if (x < 0) x = -x;
+    if (x == 0) return 0;
+    while (x >= 10 && n < 300) { x /= 10; n++; }
+    while (x < 1 - 1e-9 && n > -300) { x *= 10; n--; }
+    return n;
+}
+
+void TuiGet_NumberFormat(char buf[32], double from, double to, double step, int digits)
+{
+    int top = TopDigit((from < 0 ? -from : from) > (to < 0 ? -to : to) ? from : to), after;
+    if (digits <= 0) digits = top - TopDigit(step) + 1;
+    if (digits < 1) digits = 1;
+    if (digits > 17) digits = 17;
+    after = digits - top - 1;
+    if (after < 0) after = 0;
+    /* 指数表記の方が短くなる、極端な値だけをそうする。 */
+    if ((top >= 0 ? top : 1) + after + (after > 0) <= digits + 4 + (digits > 1)) sprintf(buf, "%%.%df", after);
+    else sprintf(buf, "%%.%de", digits - 1);
 }
 
 int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])

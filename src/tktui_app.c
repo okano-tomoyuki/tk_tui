@@ -558,9 +558,11 @@ static char *VarTrace(ClientData cd, Tcl_Interp *interp, const char *n1, const c
     }
     val = Tcl_GetVar(interp, vl->name, TCL_GLOBAL_ONLY);
     Tcl_Preserve(vl->w);
+    vl->error = NULL;
     vl->changed(vl->w, val ? val : "");
+    val = vl->error;
     Tcl_Release(vl->w);
-    return NULL;
+    return (char *)val;
 }
 
 void TuiVar_Unlink(VarLink *vl)
@@ -797,6 +799,9 @@ int Tktui_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiTextClasses);
     RegisterWidgets(app, tuiNotebookClasses);
     RegisterWidgets(app, tuiTreeviewClasses);
+    RegisterWidgets(app, tuiScaleClasses);
+    RegisterWidgets(app, tuiProgressClasses);
+    RegisterWidgets(app, tuiPanedClasses);
 
     Tcl_SetVar(interp, "tk_version", TKTUI_TK_VERSION, TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "tk_patchLevel", TKTUI_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);

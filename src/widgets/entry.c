@@ -1,16 +1,25 @@
-/* entry.c -- entry / ttk::entry / ttk::combobox */
+/* entry.c -- entry / ttk::entry / ttk::combobox / spinbox / ttk::spinbox */
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../tktui_int.h"
 
-enum { KIND_ENTRY, KIND_COMBOBOX };
+enum { KIND_ENTRY, KIND_COMBOBOX, KIND_SPINBOX };
 
 /* comboboxの右端に置く"[v]"の幅。 */
 #define ARROW_WIDTH 3
+/* spinboxの右端に置く"[-+]"の幅。 */
+#define SPIN_WIDTH 4
 
 typedef struct Entry {
     /* オプション */
     const char *textvar, *show, *validate, *vcmd, *invcmd, *xscroll, *values;
+    const char *format, *command;               /* ここから4行はspinbox用 */
+    double from, to, increment;
+    int wrap, spinIndex;
+    double seenFrom, seenTo;                    /* 前回の設定。変わったときだけ内容を合わせる */
+    char *seenValues, *seenFormat;
+    char number[32];                            /* 値の書式 */
     int width, justify, attr, fg, bg, disabledFg, disabledBg, readonlyBg, selFg, selBg;
     /* 編集状態。位置は全て文字(コードポイント)単位。 */
     char *text;
@@ -24,45 +33,42 @@ typedef struct Entry {
 #define OFF(f) ((int)offsetof(Entry, f))
 #define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 
-static const OptSpec entrySpecs[] = {
-    {"-background", "background", "Background", "default", OPT_COLOR, OFF(bg)},
-    {"-bd", "-borderwidth", "", "", OPT_SYNONYM, -1},
-    {"-bg", "-background", "", "", OPT_SYNONYM, -1},
-    {"-borderwidth", "borderWidth", "BorderWidth", "1", OPT_PIXELS, -1},
-    {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1},
-    {"-disabledbackground", "disabledBackground", "DisabledBackground", "default", OPT_COLOR, OFF(disabledBg)},
-    {"-disabledforeground", "disabledForeground", "DisabledForeground", "default", OPT_COLOR, OFF(disabledFg)},
-    {"-exportselection", "exportSelection", "ExportSelection", "1", OPT_BOOL, -1},
-    {"-fg", "-foreground", "", "", OPT_SYNONYM, -1},
-    {"-font", "font", "Font", "TkTextFont", OPT_FONT, OFF(attr)},
-    {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)},
-    {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1},
-    {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1},
-    {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1},
-    {"-insertbackground", "insertBackground", "Foreground", "default", OPT_COLOR, -1},
-    {"-insertborderwidth", "insertBorderWidth", "BorderWidth", "0", OPT_PIXELS, -1},
-    {"-insertofftime", "insertOffTime", "OffTime", "300", OPT_INT, -1},
-    {"-insertontime", "insertOnTime", "OnTime", "600", OPT_INT, -1},
-    {"-insertwidth", "insertWidth", "InsertWidth", "1", OPT_PIXELS, -1},
-    {"-invalidcommand", "invalidCommand", "InvalidCommand", "", OPT_STRING, OFF(invcmd)},
-    {"-invcmd", "-invalidcommand", "", "", OPT_SYNONYM, -1},
-    {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)},
-    {"-readonlybackground", "readonlyBackground", "ReadonlyBackground", "default", OPT_COLOR, OFF(readonlyBg)},
-    {"-relief", "relief", "Relief", "sunken", OPT_RELIEF, -1},
-    {"-selectbackground", "selectBackground", "Foreground", "default", OPT_COLOR, OFF(selBg)},
-    {"-selectborderwidth", "selectBorderWidth", "BorderWidth", "0", OPT_PIXELS, -1},
-    {"-selectforeground", "selectForeground", "Background", "default", OPT_COLOR, OFF(selFg)},
-    {"-show", "show", "Show", "", OPT_STRING, OFF(show)},
-    {"-state", "state", "State", "normal", OPT_STATE, -1},
-    {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1},
-    {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)},
-    {"-validate", "validate", "Validate", "none", OPT_STRING, OFF(validate)},
-    {"-validatecommand", "validateCommand", "ValidateCommand", "", OPT_STRING, OFF(vcmd)},
-    {"-vcmd", "-validatecommand", "", "", OPT_SYNONYM, -1},
-    {"-width", "width", "Width", "20", OPT_INT, OFF(width)},
-    {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)},
-    END
-};
+#define CLASSIC_OPTS \
+    {"-background", "background", "Background", "default", OPT_COLOR, OFF(bg)}, \
+    {"-bd", "-borderwidth", "", "", OPT_SYNONYM, -1}, \
+    {"-bg", "-background", "", "", OPT_SYNONYM, -1}, \
+    {"-borderwidth", "borderWidth", "BorderWidth", "1", OPT_PIXELS, -1}, \
+    {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
+    {"-disabledbackground", "disabledBackground", "DisabledBackground", "default", OPT_COLOR, OFF(disabledBg)}, \
+    {"-disabledforeground", "disabledForeground", "DisabledForeground", "default", OPT_COLOR, OFF(disabledFg)}, \
+    {"-exportselection", "exportSelection", "ExportSelection", "1", OPT_BOOL, -1}, \
+    {"-fg", "-foreground", "", "", OPT_SYNONYM, -1}, \
+    {"-font", "font", "Font", "TkTextFont", OPT_FONT, OFF(attr)}, \
+    {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)}, \
+    {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1}, \
+    {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1}, \
+    {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1}, \
+    {"-insertbackground", "insertBackground", "Foreground", "default", OPT_COLOR, -1}, \
+    {"-insertborderwidth", "insertBorderWidth", "BorderWidth", "0", OPT_PIXELS, -1}, \
+    {"-insertofftime", "insertOffTime", "OffTime", "300", OPT_INT, -1}, \
+    {"-insertontime", "insertOnTime", "OnTime", "600", OPT_INT, -1}, \
+    {"-insertwidth", "insertWidth", "InsertWidth", "1", OPT_PIXELS, -1}, \
+    {"-invalidcommand", "invalidCommand", "InvalidCommand", "", OPT_STRING, OFF(invcmd)}, \
+    {"-invcmd", "-invalidcommand", "", "", OPT_SYNONYM, -1}, \
+    {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)}, \
+    {"-readonlybackground", "readonlyBackground", "ReadonlyBackground", "default", OPT_COLOR, OFF(readonlyBg)}, \
+    {"-relief", "relief", "Relief", "sunken", OPT_RELIEF, -1}, \
+    {"-selectbackground", "selectBackground", "Foreground", "default", OPT_COLOR, OFF(selBg)}, \
+    {"-selectborderwidth", "selectBorderWidth", "BorderWidth", "0", OPT_PIXELS, -1}, \
+    {"-selectforeground", "selectForeground", "Background", "default", OPT_COLOR, OFF(selFg)}, \
+    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1}, \
+    {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \
+    {"-validate", "validate", "Validate", "none", OPT_STRING, OFF(validate)}, \
+    {"-validatecommand", "validateCommand", "ValidateCommand", "", OPT_STRING, OFF(vcmd)}, \
+    {"-vcmd", "-validatecommand", "", "", OPT_SYNONYM, -1}, \
+    {"-width", "width", "Width", "20", OPT_INT, OFF(width)}, \
+    {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)}
 #define TTK_ENTRY_OPTS \
     {"-background", "windowColor", "WindowColor", "default", OPT_COLOR, OFF(bg)}, \
     {"-class", "", "", "", OPT_STRING, -1}, \
@@ -82,6 +88,32 @@ static const OptSpec entrySpecs[] = {
     {"-width", "width", "Width", "20", OPT_INT, OFF(width)}, \
     {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)}
 
+#define SPIN_OPTS \
+    {"-command", "command", "Command", "", OPT_STRING, OFF(command)}, \
+    {"-format", "format", "Format", "", OPT_STRING, OFF(format)}, \
+    {"-from", "from", "From", "0", OPT_DOUBLE, OFF(from)}, \
+    {"-increment", "increment", "Increment", "1", OPT_DOUBLE, OFF(increment)}, \
+    {"-to", "to", "To", "0", OPT_DOUBLE, OFF(to)}, \
+    {"-values", "values", "Values", "", OPT_STRING, OFF(values)}, \
+    {"-wrap", "wrap", "Wrap", "0", OPT_BOOL, OFF(wrap)}
+
+static const OptSpec entrySpecs[] = {
+    CLASSIC_OPTS,
+    {"-show", "show", "Show", "", OPT_STRING, OFF(show)},
+    END
+};
+static const OptSpec spinboxSpecs[] = {
+    CLASSIC_OPTS, SPIN_OPTS,
+    {"-activebackground", "activeBackground", "Background", "default", OPT_COLOR, -1},
+    {"-buttonbackground", "buttonBackground", "Background", "default", OPT_COLOR, -1},
+    {"-buttoncursor", "buttonCursor", "Cursor", "", OPT_STRING, -1},
+    {"-buttondownrelief", "buttonDownRelief", "Relief", "raised", OPT_RELIEF, -1},
+    {"-buttonuprelief", "buttonUpRelief", "Relief", "raised", OPT_RELIEF, -1},
+    {"-repeatdelay", "repeatDelay", "RepeatDelay", "400", OPT_INT, -1},
+    {"-repeatinterval", "repeatInterval", "RepeatInterval", "100", OPT_INT, -1},
+    END
+};
+static const OptSpec ttkSpinboxSpecs[] = { TTK_ENTRY_OPTS, SPIN_OPTS, END };
 static const OptSpec ttkEntrySpecs[] = { TTK_ENTRY_OPTS, END };
 static const OptSpec comboboxSpecs[] = {
     TTK_ENTRY_OPTS,
@@ -106,6 +138,7 @@ static void Init(Win *w)
 {
     Entry *e = (Entry *)w->rec;
     e->textvar = e->show = e->validate = e->vcmd = e->invcmd = e->xscroll = e->values = "";
+    e->format = e->command = "";
     e->fg = e->bg = e->disabledFg = e->disabledBg = e->readonlyBg = TUI_DEFAULT_COLOR;
     e->selFg = e->selBg = TUI_DEFAULT_COLOR;
     e->text = Dup("", 0);
@@ -114,10 +147,18 @@ static void Init(Win *w)
     e->lastX[0] = -1;
 }
 
+/* 右端のボタンの幅。 */
+static int ButtonW(const Win *w)
+{
+    return w->wc->kind == KIND_COMBOBOX ? ARROW_WIDTH : w->wc->kind == KIND_SPINBOX ? SPIN_WIDTH : 0;
+}
+
+static int IsTtk(const Win *w) { return strncmp(w->wc->cmdName, "ttk::", 5) == 0; }
+
 /* 文字を表示できる幅。 */
 static int TextW(const Win *w)
 {
-    int n = w->w - (w->wc->kind == KIND_COMBOBOX ? ARROW_WIDTH : 0);
+    int n = w->w - ButtonW(w);
     return n > 0 ? n : 1;
 }
 
@@ -130,6 +171,8 @@ static void Clamp(Entry *e)
     if (e->selTo > n) e->selTo = n;
     if (e->selFrom >= e->selTo) e->selFrom = -1;
 }
+
+static int SetText(Win *w, const char *text);
 
 static void VarChanged(Win *w, const char *value)
 {
@@ -145,6 +188,61 @@ static void VarChanged(Win *w, const char *value)
         Clamp(e);
     }
     TuiScroll_Changed(w);
+}
+
+/* spinboxの-formatは、%fに幅と桁数を付けたものだけを受け付ける。 */
+static int GoodFormat(const char *s)
+{
+    if (*s++ != '%') return 0;
+    if (*s == '-') s++;
+    if (strspn(s, "0123456789") > 3) return 0;
+    s += strspn(s, "0123456789");
+    if (*s == '.') s++;
+    if (strspn(s, "0123456789") > 3) return 0;
+    s += strspn(s, "0123456789");
+    return s[0] == 'f' && !s[1];
+}
+
+static int SpinText(Win *w, double v)
+{
+    Entry *e = (Entry *)w->rec;
+    Tcl_Obj *o;
+    char buf[1400];
+    int code;
+    sprintf(buf, *e->format ? e->format : e->number, v == 0 ? 0.0 : v);
+    o = Tcl_NewStringObj(buf, -1);
+    Tcl_IncrRefCount(o);
+    code = SetText(w, Tcl_GetString(o));
+    Tcl_DecrRefCount(o);
+    return code;
+}
+
+/* 先頭が数値として読めれば、その値。 */
+static int Number(const char *s, double *d)
+{
+    char *end;
+    *d = strtod(s, &end);
+    return end != s;
+}
+
+/* classicのspinboxは、範囲か書式か候補が変わったときに内容を合わせる。 */
+static int SpinConfigured(Win *w, const char *oldValues, int ranged)
+{
+    Entry *e = (Entry *)w->rec;
+    Tcl_Size n;
+    const char **v;
+    double d;
+    int code = TCL_OK;
+    if (*e->values) {
+        if (strcmp(e->values, oldValues) == 0 || Tcl_SplitList(NULL, e->values, &n, &v) != TCL_OK) return TCL_OK;
+        e->spinIndex = 0;
+        if (n > 0) code = SetText(w, v[0]);
+        Tcl_Free((char *)v);
+    } else if (e->from != e->to && ranged) {
+        if (!Number(e->text, &d)) d = e->from;
+        code = SpinText(w, d < e->from ? e->from : d > e->to ? e->to : d);
+    }
+    return code;
 }
 
 static int Configured(Tcl_Interp *interp, Win *w)
@@ -166,13 +264,43 @@ static int Configured(Tcl_Interp *interp, Win *w)
         if (Tcl_SplitList(interp, e->values, &n, &v2) != TCL_OK) return TCL_ERROR;
         Tcl_Free((char *)v2);
     }
+    if (w->wc->kind == KIND_SPINBOX) {
+        if (!IsTtk(w) && e->from > e->to) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("-to value must be greater than -from value", -1));
+            return TCL_ERROR;
+        }
+        if (*e->format && !GoodFormat(e->format)) {
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad spinbox format specifier \"%s\"", e->format));
+            return TCL_ERROR;
+        }
+        TuiGet_NumberFormat(e->number, e->from, e->to, e->increment != 0 ? e->increment : 1, 0);
+    }
     e->lastX[0] = -1;
     TuiScroll_Changed(w);
     TuiVar_Link(&e->link, w, e->textvar, VarChanged);
     if (*e->textvar) {
         v = Tcl_GetVar(interp, e->textvar, TCL_GLOBAL_ONLY);
         if (v) VarChanged(w, v);
-        else return TuiVar_Set(&e->link, e->text);
+        else if (TuiVar_Set(&e->link, e->text) != TCL_OK) return TCL_ERROR;
+    }
+    if (w->wc->kind == KIND_SPINBOX && !IsTtk(w)) {
+        char *old = e->seenValues, buf[TCL_DOUBLE_SPACE];
+        int code, ranged = e->from != e->seenFrom || e->to != e->seenTo
+                           || (*e->format && strcmp(e->format, e->seenFormat ? e->seenFormat : "") != 0);
+        e->seenFrom = e->from;
+        e->seenTo = e->to;
+        e->seenValues = Dup(e->values, strlen(e->values));
+        if (e->seenFormat) ckfree(e->seenFormat);
+        e->seenFormat = Dup(e->format, strlen(e->format));
+        Tcl_PrintDouble(NULL, e->from, buf);
+        TuiOpt_Override(w, "-from", buf);
+        Tcl_PrintDouble(NULL, e->to, buf);
+        TuiOpt_Override(w, "-to", buf);
+        Tcl_PrintDouble(NULL, e->increment, buf);
+        TuiOpt_Override(w, "-increment", buf);
+        code = SpinConfigured(w, old ? old : "", ranged);
+        if (old) ckfree(old);
+        return code;
     }
     return TCL_OK;
 }
@@ -181,7 +309,7 @@ static void Measure(Win *w)
 {
     Entry *e = (Entry *)w->rec;
     w->ownW = e->width > 0 ? e->width : TuiUtf_Width(e->text, (int)strlen(e->text)) + 1;
-    if (w->wc->kind == KIND_COMBOBOX) w->ownW += ARROW_WIDTH;
+    w->ownW += ButtonW(w);
     w->ownH = 1;
 }
 
@@ -402,6 +530,10 @@ static void Display(Win *w, Draw *d)
         }
         if (td.x1 > d->ox + width) td.x1 = d->ox + width;
     }
+    if (w->wc->kind == KIND_SPINBOX) {
+        TuiDraw_Text(d, width, y, "[-+]", 4, fg, bg, w->state & ST_DISABLED ? TUI_DIM : 0);
+        if (td.x1 > d->ox + width) td.x1 = d->ox + width;
+    }
     TuiDraw_Fill(&td, 0, y, width, 1, fg, bg, attr);
     s = TuiUtf_At(e->text, e->left);
     for (i = e->left; s < end && x < width; i++) {
@@ -473,12 +605,12 @@ static int Selection(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
     int k, a, b;
 
     if (objc < 2) {
-        Tcl_WrongNumArgs(interp, 1, objv, "option ?index?");
+        TuiGet_Usage(interp, 1, objv, "option ?index?");
         return TCL_ERROR;
     }
     if (Tcl_GetIndexFromObj(interp, objv[1], subs, "selection option", 0, &k) != TCL_OK) return TCL_ERROR;
     if (objc != (k == RANGE ? 4 : k == CLEAR || k == PRESENT ? 2 : 3)) {
-        Tcl_WrongNumArgs(interp, 2, objv, k == RANGE ? "start end" : k == CLEAR || k == PRESENT ? NULL : "index");
+        TuiGet_Usage(interp, 2, objv, k == RANGE ? "start end" : k == CLEAR || k == PRESENT ? NULL : "index");
         return TCL_ERROR;
     }
     if (objc > 2 && GetIndex(interp, w, objv[2], &a) != TCL_OK) return TCL_ERROR;
@@ -531,7 +663,7 @@ static int Current(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     const char **v;
     int i, code = TCL_OK;
     if (objc > 2) {
-        Tcl_WrongNumArgs(interp, 1, objv, "?newIndex?");
+        TuiGet_Usage(interp, 1, objv, "?newIndex?");
         return TCL_ERROR;
     }
     if (Tcl_SplitList(interp, e->values, &n, &v) != TCL_OK) return TCL_ERROR;
@@ -551,34 +683,106 @@ static int Current(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     return code;
 }
 
+/* spinboxのボタンを押したときの処理。 */
+static int Invoke(Tcl_Interp *interp, Win *w, int up)
+{
+    Entry *e = (Entry *)w->rec;
+    Tcl_Size n;
+    const char **v, *p;
+    Tcl_DString ds;
+    double d;
+    int i, code = TCL_OK;
+
+    if (w->state & ST_DISABLED) return TCL_OK;
+    if (e->increment == 0) {
+        /* 値は変えず、-commandだけを呼ぶ */
+    } else if (*e->values) {
+        if (Tcl_SplitList(interp, e->values, &n, &v) != TCL_OK) return TCL_ERROR;
+        if (e->spinIndex >= (int)n || strcmp(v[e->spinIndex], e->text) != 0)
+            for (i = 0; i < (int)n; i++) if (strcmp(v[i], e->text) == 0) { e->spinIndex = i; break; }
+        e->spinIndex += up ? 1 : -1;
+        if (e->spinIndex >= (int)n) e->spinIndex = e->wrap ? 0 : (int)n - 1;
+        if (e->spinIndex < 0) e->spinIndex = e->wrap ? (int)n - 1 : 0;
+        if (n > 0) code = SetText(w, v[e->spinIndex]);
+        Tcl_Free((char *)v);
+    } else if (e->from != e->to) {
+        if (!Number(e->text, &d)) {
+            d = e->from;
+        } else {
+            d += up ? e->increment : -e->increment;
+            if (d > e->to) d = e->wrap && up ? e->from : e->to;
+            else if (d < e->from) d = e->wrap && !up ? e->to : e->from;
+        }
+        code = SpinText(w, d);
+    }
+    if (code != TCL_OK || (w->flags & WF_DEAD) || !*e->command) return code;
+    Tcl_DStringInit(&ds);
+    for (p = e->command; *p; p++) {
+        if (*p != '%' || !p[1]) { Tcl_DStringAppend(&ds, p, 1); continue; }
+        switch (*++p) {
+        case 'W': AppendElement(&ds, w->path); break;
+        case 's': AppendElement(&ds, e->text); break;
+        case 'd': Tcl_DStringAppend(&ds, up ? "up" : "down", -1); break;
+        default:  Tcl_DStringAppend(&ds, p, 1);
+        }
+    }
+    code = Tcl_EvalEx(interp, Tcl_DStringValue(&ds), -1, TCL_EVAL_GLOBAL);
+    Tcl_DStringFree(&ds);
+    if (code != TCL_OK) Tcl_BackgroundException(interp, code);   /* Tkと同じく、invoke自体は成功とする */
+    else Tcl_ResetResult(interp);
+    return TCL_OK;
+}
+
 static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"current", "delete", "get", "icursor", "identify", "index",
-                                       "insert", "instate", "selection", "set", "state", "validate",
+                                       "insert", "instate", "invoke", "selection", "set", "state", "validate",
                                        "xview", NULL};
-    enum { CURRENT, DELETE, GET, ICURSOR, IDENTIFY, INDEX, INSERT, INSTATE, SELECTION, SET, STATE,
+    enum { CURRENT, DELETE, GET, ICURSOR, IDENTIFY, INDEX, INSERT, INSTATE, INVOKE, SELECTION, SET, STATE,
            VALIDATE, XVIEW };
     Entry *e = (Entry *)w->rec;
     int k, a, b;
 
     if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
-    if ((k == CURRENT || k == SET) && w->wc->kind != KIND_COMBOBOX) return TCL_CONTINUE;
+    if ((k == CURRENT && w->wc->kind != KIND_COMBOBOX) || (k == SET && w->wc->kind == KIND_ENTRY)
+        || (k == INVOKE && (w->wc->kind != KIND_SPINBOX || IsTtk(w)))) return TCL_CONTINUE;
     switch (k) {
     case CURRENT: return Current(interp, w, objc, objv);
     case SET:
+        if (w->wc->kind == KIND_SPINBOX && !IsTtk(w) && objc <= 2) {
+            if (objc == 2 && SetText(w, Tcl_GetString(objv[1])) != TCL_OK) return TCL_ERROR;
+            if (!(w->flags & WF_DEAD)) Tcl_SetObjResult(interp, Tcl_NewStringObj(e->text, -1));
+            return TCL_OK;
+        }
         if (objc != 2) {
-            Tcl_WrongNumArgs(interp, 1, objv, "value");
+            TuiGet_Usage(interp, 1, objv, "value");
             return TCL_ERROR;
         }
         return SetText(w, Tcl_GetString(objv[1]));
+    case INVOKE: {
+        static const char *const elems[] = {"none", "buttondown", "buttonup", NULL};
+        if (objc != 2) {
+            TuiGet_Usage(interp, 1, objv, "elemName");
+            return TCL_ERROR;
+        }
+        if (Tcl_GetIndexFromObj(interp, objv[1], elems, "element", 0, &a) != TCL_OK) return TCL_ERROR;
+        return a ? Invoke(interp, w, a == 2) : TCL_OK;
+    }
     case IDENTIFY:
-        if (strncmp(w->wc->cmdName, "ttk::", 5) != 0) return TCL_CONTINUE;
+        if (!IsTtk(w) && w->wc->kind != KIND_SPINBOX) return TCL_CONTINUE;
         if (objc != 3) {
-            Tcl_WrongNumArgs(interp, 1, objv, "x y");
+            TuiGet_Usage(interp, 1, objv, "x y");
             return TCL_ERROR;
         }
         if (Tcl_GetIntFromObj(interp, objv[1], &a) != TCL_OK
             || Tcl_GetIntFromObj(interp, objv[2], &b) != TCL_OK) return TCL_ERROR;
+        if (a >= 0 && b >= 0 && a < w->w && b < w->h && w->wc->kind == KIND_SPINBOX) {
+            static const char *const names[2][3] = {{"entry", "buttondown", "buttonup"},
+                                                    {"textarea", "downarrow", "uparrow"}};
+            a -= TextW(w);
+            Tcl_SetObjResult(interp, Tcl_NewStringObj(names[IsTtk(w)][a < 0 ? 0 : a < SPIN_WIDTH / 2 ? 1 : 2], -1));
+            return TCL_OK;
+        }
         if (a >= 0 && b >= 0 && a < w->w && b < w->h)
             Tcl_SetObjResult(interp, Tcl_NewStringObj(a < TextW(w) ? "textarea" : "downarrow", -1));
         return TCL_OK;
@@ -587,7 +791,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_OK;
     case DELETE:
         if (objc < 2 || objc > 3) {
-            Tcl_WrongNumArgs(interp, 1, objv, "firstIndex ?lastIndex?");
+            TuiGet_Usage(interp, 1, objv, "firstIndex ?lastIndex?");
             return TCL_ERROR;
         }
         if (GetIndex(interp, w, objv[1], &a) != TCL_OK) return TCL_ERROR;
@@ -600,7 +804,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return a < b ? Replace(w, a, b, "") : TCL_OK;
     case INSERT:
         if (objc != 3) {
-            Tcl_WrongNumArgs(interp, 1, objv, "index text");
+            TuiGet_Usage(interp, 1, objv, "index text");
             return TCL_ERROR;
         }
         if (GetIndex(interp, w, objv[1], &a) != TCL_OK) return TCL_ERROR;
@@ -608,7 +812,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case ICURSOR:
     case INDEX:
         if (objc != 2) {
-            Tcl_WrongNumArgs(interp, 1, objv, "index");
+            TuiGet_Usage(interp, 1, objv, "index");
             return TCL_ERROR;
         }
         if (GetIndex(interp, w, objv[1], &a) != TCL_OK) return TCL_ERROR;
@@ -654,6 +858,9 @@ static void Destroy(Win *w)
     TuiVar_Unlink(&e->link);
     ckfree(e->text);
     e->text = destroyedText;
+    if (e->seenValues) ckfree(e->seenValues);
+    if (e->seenFormat) ckfree(e->seenFormat);
+    e->seenValues = e->seenFormat = NULL;
 }
 
 #define CLASS(cmd, cls, specs, kind) \
@@ -663,6 +870,8 @@ static void Destroy(Win *w)
 const WidgetClass tuiEntryClasses[] = {
     CLASS("entry", "Entry", entrySpecs, KIND_ENTRY),
     CLASS("ttk::entry", "TEntry", ttkEntrySpecs, KIND_ENTRY),
+    CLASS("spinbox", "Spinbox", spinboxSpecs, KIND_SPINBOX),
+    CLASS("ttk::spinbox", "TSpinbox", ttkSpinboxSpecs, KIND_SPINBOX),
     CLASS("ttk::combobox", "TCombobox", comboboxSpecs, KIND_COMBOBOX),
     {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

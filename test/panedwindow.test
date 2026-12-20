@@ -1,0 +1,125 @@
+# panedwindow、ttk::panedwindow
+
+proc pwSetup {cmd args} {
+    place [$cmd .p {*}$args] -x 0 -y 0 -width 21 -height 11
+    foreach c {a b c} {frame .p.$c -width 5 -height 3}
+    .p add .p.a
+    .p add .p.b
+}
+proc geo {} {update; lmap c {a b c} {expr {[winfo ismapped .p.$c] ? [winfo geometry .p.$c] : "-"}}}
+
+test panedwindow-1.1 {境界は1セルの線で、残りは最後の区画に渡る} -setup {pwSetup panedwindow} -body {
+    list [geo] [row 0] [row 10] [winfo reqwidth .p] [winfo manager .p.a]
+} -cleanup cleanupWindows -result {{5x11+0+0 15x11+6+0 -} {     │} {     │} 11 panedwindow}
+test panedwindow-1.2 {境界のドラッグ} -setup {pwSetup panedwindow} -body {
+    update
+    tktui::inject press 1 5 4
+    tktui::inject motion 9 4
+    tktui::inject motion 12 4
+    tktui::inject release 1 12 4
+    set r [geo]
+    tktui::inject motion 3 4
+    lappend r [geo] [.p sash coord 0]
+} -cleanup cleanupWindows -result {12x11+0+0 8x11+13+0 - {12x11+0+0 8x11+13+0 -} {12 0}}
+test panedwindow-1.3 {-minsizeより小さくはならず、隣の区画も押していく} -setup {pwSetup panedwindow} -body {
+    .p add .p.c
+    .p paneconfigure .p.b -minsize 2
+    .p paneconfigure .p.c -minsize 4
+    update
+    .p sash place 0 30 0
+    geo
+} -cleanup cleanupWindows -result {13x11+0+0 2x11+14+0 4x11+17+0}
+test panedwindow-1.4 {-hide} -setup {pwSetup panedwindow} -body {
+    .p paneconfigure .p.a -hide 1
+    list [geo] [row 0]
+} -cleanup cleanupWindows -result {{- 21x11+0+0 -} {}}
+test panedwindow-1.5 {-stickyと余白、枠} -setup {pwSetup panedwindow -orient vertical -relief solid -bd 1} -body {
+    .p paneconfigure .p.b -sticky se -padx 1
+    list [geo] [row 4] [row 10]
+} -cleanup cleanupWindows -result {{19x3+1+1 5x3+14+7 -} │───────────────────│ └───────────────────┘}
+test panedwindow-1.6 {-stretch} -setup {pwSetup panedwindow} -body {
+    .p paneconfigure .p.a -stretch always
+    .p paneconfigure .p.b -stretch never
+    geo
+} -cleanup cleanupWindows -result {15x11+0+0 5x11+16+0 -}
+test panedwindow-1.7 {画面の大きさの変化に追従する} -setup {pwSetup panedwindow} -body {
+    update
+    .p sash place 0 12 0
+    update
+    place .p -width 10
+    set r [list [geo]]
+    place .p -width 21
+    lappend r [geo]
+} -cleanup cleanupWindows -result {{9x11+0+0 - -} {12x11+0+0 8x11+13+0 -}}
+
+test panedwindow-2.1 {区画の破棄とforget} -setup {pwSetup panedwindow} -body {
+    .p add .p.c -before .p.a
+    set r [list [.p panes]]
+    destroy .p.a
+    lappend r [.p panes]
+    .p forget .p.c
+    lappend r [.p panes] [winfo manager .p.c]
+} -cleanup cleanupWindows -result {{.p.c .p.a .p.b} {.p.c .p.b} .p.b {}}
+test panedwindow-2.2 {ドラッグ中に区画が無くなる} -setup {pwSetup panedwindow} -body {
+    update
+    tktui::inject press 1 5 4
+    update
+    destroy .p.a
+    tktui::inject motion 9 4
+    tktui::inject release 1 9 4
+    update
+    .p panes
+} -cleanup cleanupWindows -result .p.b
+test panedwindow-2.3 {他の配置方法に移ると、区画から外れる} -setup {pwSetup panedwindow} -body {
+    place .p.a -x 0 -y 0
+    set r [list [.p panes]]
+    destroy .p
+    lappend r [winfo exists .p.b]
+} -cleanup cleanupWindows -result {.p.b 0}
+test panedwindow-2.4 {誤り} -setup {pwSetup panedwindow} -body {
+    toplevel .t
+    set r {}
+    foreach c {{.p add .t} {.p add .p} {.p add .p.c -after .p.c} {.p add .p.c -stretch x} {.p add .p.c -sticky z}
+               {.p sash coord 5} {.p add}} {catch $c e; lappend r $e}
+    join $r \n
+} -cleanup cleanupWindows -result {can't add toplevel .t to .p
+can't add .p to itself
+window ".p.c" is not managed by .p
+bad stretch "x": must be always, first, last, middle, or never
+bad stickyness value "z": must be a string containing zero or more of n, e, s, and w
+invalid sash index
+wrong # args: should be ".p add widget ?widget ...?"}
+
+test ttkpanedwindow-1.1 {既定は縦に並ぶ} -setup {pwSetup ttk::panedwindow} -body {
+    list [geo] [row 3]
+} -cleanup cleanupWindows -result {{21x3+0+0 21x7+0+4 -} ─────────────────────}
+test ttkpanedwindow-1.2 {-weight} -setup {pwSetup ttk::panedwindow -orient horizontal} -body {
+    .p pane .p.a -weight 2
+    .p pane .p.b -weight 1
+    geo
+} -cleanup cleanupWindows -result {12x11+0+0 8x11+13+0 -}
+test ttkpanedwindow-1.3 {sashposとドラッグ} -setup {pwSetup ttk::panedwindow -orient horizontal} -body {
+    update
+    set r [list [.p sashpos 0] [.p sashpos 0 99] [.p sashpos 0 8]]
+    update
+    tktui::inject press 1 8 4
+    tktui::inject motion 3 4
+    tktui::inject release 1 3 4
+    lappend r [geo] [.p identify 3 0] [.p identify 4 0]
+} -cleanup cleanupWindows -result {5 20 8 {3x11+0+0 17x11+4+0 -} 0 {}}
+test ttkpanedwindow-1.4 {insertと誤り} -setup {pwSetup ttk::panedwindow} -body {
+    .p insert 0 .p.c -weight 1
+    set r [list [.p panes] [.p pane .p.c]]
+    foreach c {{.p add .p.a} {.p forget 9} {.p pane zz} {.p sashpos 9} {.p pane 0 -weight -1} {.p configure -orient horizontal}} {
+        catch $c e
+        lappend r $e
+    }
+    join $r \n
+} -cleanup cleanupWindows -result {.p.c .p.a .p.b
+-weight 1
+.p.a already added
+Slave index 9 out of bounds
+Invalid slave specification zz
+sash index 9 out of range
+-weight must be nonnegative
+attempt to change read-only option}

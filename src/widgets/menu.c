@@ -535,7 +535,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 
     if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
     if (objc < args[k].min || objc > args[k].max) {
-        Tcl_WrongNumArgs(interp, 1, objv, args[k].usage);
+        TuiGet_Usage(interp, 1, objv, args[k].usage);
         return TCL_ERROR;
     }
     if (!m) return TCL_OK;

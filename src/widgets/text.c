@@ -1279,7 +1279,7 @@ static void Release(Win *w)
 
 static int WrongArgs(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *usage)
 {
-    Tcl_WrongNumArgs(interp, n, objv, usage);
+    TuiGet_Usage(interp, n, objv, usage);
     return TCL_ERROR;
 }
 

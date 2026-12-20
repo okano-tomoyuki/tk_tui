@@ -34,6 +34,15 @@ label .body.in.l2 -text "パスワード"
 entry .body.in.e2 -show * -width 24
 grid .body.in.l1 .body.in.e1 -sticky w -padx 1
 grid .body.in.l2 .body.in.e2 -sticky w -padx 1
+label .body.in.l3 -text "音量" -anchor w
+ttk::scale .body.in.s -to 100 -variable volume
+label .body.in.l4 -text "個数"
+spinbox .body.in.n -from 1 -to 99 -width 4 -textvariable count
+ttk::progressbar .body.in.p -variable volume
+grid .body.in.l3 .body.in.s -sticky we -padx 1
+grid .body.in.l4 .body.in.n -sticky w -padx 1
+grid .body.in.p -row 3 -column 1 -sticky e -padx 1
+set volume 30
 
 labelframe .body.sel -text 選択
 grid .body.sel -row 0 -column 1 -sticky nsew

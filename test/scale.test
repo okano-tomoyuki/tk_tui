@@ -1,0 +1,191 @@
+# scale、ttk::scale、ttk::progressbar
+
+proc scSetup {args} {
+    set ::log {}
+    place [scale .s -orient horizontal -length 22 -command {lappend ::log} {*}$args] -x 0 -y 0
+    update
+}
+proc scCleanup {} {cleanupWindows; unset -nocomplain ::log ::v}
+
+test scale-1.1 {横向きは、見出し・値・溝・目盛りの順に並ぶ} -setup {scSetup -label 音量 -tickinterval 50} -body {
+    .s set 50
+    update
+    list [row 0] [row 1] [row 2] [row 3]
+} -cleanup scCleanup -result {音量 {          50} {──────────[]──────────} {0         50       100}}
+test scale-1.2 {縦向きは、目盛り・値・溝・見出しの順に並ぶ} -setup {
+    scSetup -orient vertical -length 5 -label L -tickinterval 100
+} -body {
+    .s set 50
+    update
+    lmap y {0 1 2 3 4} {row $y}
+} -cleanup scCleanup -result {{  0     │  L} {        │} {     50 []} {        │} {100     │}}
+test scale-1.3 {フォーカスがあると、つまみが反転する} -setup {scSetup -showvalue 0} -body {
+    set r [expr {"reverse" in [attrs 0 0]}]
+    focus .s
+    update
+    lappend r [expr {"reverse" in [attrs 0 0]}]
+} -cleanup scCleanup -result {0 1}
+test scale-1.4 {向きの誤り} -body {scale .s -orient foo} -cleanup scCleanup -returnCodes error \
+    -result {bad orient "foo": must be horizontal or vertical}
+
+test scale-2.1 {溝のクリックとドラッグ} -setup {scSetup -showvalue 0} -body {
+    click 10 0
+    set r [.s get]
+    tktui::inject press 1 10 0
+    tktui::inject motion 12 0
+    tktui::inject motion 40 5
+    tktui::inject release 1 40 5
+    update
+    lappend r [.s get] [focus]
+} -cleanup scCleanup -result {50 100 .s}
+test scale-2.2 {つまみを押しただけでは値は変わらない} -setup {scSetup -showvalue 0} -body {
+    .s set 42
+    update
+    lassign [.s coords] x y
+    click [expr {$x + 1}] $y
+    .s get
+} -cleanup scCleanup -result 42
+test scale-2.3 {キー操作} -setup scSetup -body {
+    focus .s
+    set r {}
+    foreach k {Right Down Up {Right Control} End {Left Control} Left Home Left} {key $k; lappend r [.s get]}
+    set r
+} -cleanup scCleanup -result {1 2 1 11 100 90 89 0 0}
+test scale-2.4 {-fromが-toより大きいときも、右は-toの側} -setup {scSetup -from 10 -to 0} -body {
+    .s set 10
+    focus .s
+    key Right
+    set r [.s get]
+    key End
+    lappend r [.s get]
+} -cleanup scCleanup -result {9 0}
+test scale-2.5 {無効なら動かない} -setup {scSetup -state disabled -showvalue 0} -body {
+    click 10 0
+    list [.s get] [focus] $log
+} -cleanup scCleanup -result {0 . {}}
+test scale-2.6 {-bigincrementと小数の刻み} -setup {scSetup -resolution 0.5 -bigincrement 20} -body {
+    focus .s
+    key Right
+    set r [.s get]
+    key {Right Control}
+    lappend r [.s get]
+} -cleanup scCleanup -result {0.5 20.5}
+
+test scale-3.1 {-commandは更新時に1度だけ呼ばれる} -setup scSetup -body {
+    .s set 3; .s set 4
+    set r [list $log]
+    update
+    .s set 4
+    update
+    lappend r $log
+} -cleanup scCleanup -result {{} 4}
+test scale-3.2 {変数との連動} -setup scSetup -body {
+    set ::v 7
+    .s configure -variable v
+    set r [.s get]
+    .s set 8
+    lappend r $v
+    set ::v 12.4
+    lappend r [.s get]
+    lappend r [catch {set ::v abc} e] $e $v
+    unset ::v
+    lappend r $v
+} -cleanup scCleanup -result {7 8 12 1 {can't set "::v": can't assign non-numeric value to scale variable} 12 12}
+test scale-3.3 {-commandの中での破棄} -setup {scSetup -command {destroy .s; list}} -body {
+    .s set 5
+    update
+    winfo exists .s
+} -cleanup scCleanup -result 0
+test scale-3.4 {変数のトレースの中での破棄} -setup scSetup -body {
+    set ::v 1
+    .s configure -variable v
+    trace add variable ::v write {destroy .s; list}
+    catch {.s set 5}
+    update
+    winfo exists .s
+} -cleanup scCleanup -result 0
+test scale-3.5 {identify} -setup {scSetup -showvalue 0} -body {
+    .s set 50
+    update
+    list [.s identify 2 0] [.s identify 10 0] [.s identify 20 0] [.s identify 2 5]
+} -cleanup scCleanup -result {trough1 slider trough2 {}}
+
+test ttkscale-1.1 {丸めずに動き、-commandはすぐ呼ばれる} -body {
+    set ::log {}
+    pack [ttk::scale .s -to 10 -command {lappend ::log} -variable v]
+    set r [info exists ::v]
+    .s set 2.75
+    lappend r $v $log
+    .s set 99
+    lappend r $v [.s get]
+} -cleanup scCleanup -result {0 2.75 2.75 10.0 10.0}
+test ttkscale-1.2 {キー操作の刻み} -body {
+    pack [ttk::scale .s]
+    focus .s
+    update
+    key Right Right
+    set r [format %.2f [.s get]]
+    .s configure -to 100
+    .s set 0
+    key Right {Right Control}
+    lappend r [.s get]
+} -cleanup scCleanup -result {0.10 11.0}
+test ttkscale-1.3 {stateと、数値でない変数} -body {
+    set ::v 3
+    pack [ttk::scale .s -to 10 -variable v]
+    set ::v abc
+    set r [list [.s get] [.s instate invalid]]
+    set ::v 4
+    lappend r [.s get] [.s instate invalid]
+    .s state disabled
+    .s set 9
+    lappend r [.s get] [.s identify 0 0]
+} -cleanup scCleanup -match glob -result {3.0 1 4.0 0 4.0 *}
+
+test progressbar-1.1 {半セル単位で塗る} -body {
+    place [ttk::progressbar .p -length 10 -value 45] -x 0 -y 0
+    update
+    set r [list [row 0]]
+    .p configure -value 100
+    update
+    lappend r [row 0]
+    .p configure -value -5
+    update
+    lappend r [row 0]
+} -cleanup scCleanup -result {████▌░░░░░ ██████████ ░░░░░░░░░░}
+test progressbar-1.2 {縦向きは下から塗る} -body {
+    place [ttk::progressbar .p -length 4 -value 37.5 -orient vertical] -x 0 -y 0
+    update
+    list [row 0] [row 1] [row 2] [row 3]
+} -cleanup scCleanup -result {░ ░ ▄ █}
+test progressbar-1.3 {indeterminateは端で折り返す} -body {
+    place [ttk::progressbar .p -length 8 -mode indeterminate] -x 0 -y 0
+    set r {}
+    foreach v {0 50 100 150 200} {.p configure -value $v; update; lappend r [row 0]}
+    set r
+} -cleanup scCleanup -result {██░░░░░░ ░░░██░░░ ░░░░░░██ ░░░██░░░ ██░░░░░░}
+test progressbar-2.1 {stepは-maximumで一周する} -body {
+    set ::v 95
+    pack [ttk::progressbar .p -variable v]
+    .p step 10
+    set r $v
+    .p step
+    lappend r $v [.p cget -value]
+} -cleanup scCleanup -result {5.0 6.0 6.0}
+test progressbar-2.2 {startとstop} -body {
+    pack [ttk::progressbar .p]
+    .p start 5
+    after 60 {set ::v 1}
+    vwait ::v
+    set r [expr {[.p cget -value] > 1}]
+    .p stop
+    update
+    lappend r [.p cget -value] [llength [after info]]
+    .p start 5
+    destroy .p
+    lappend r [llength [after info]]
+} -cleanup scCleanup -result {1 0 0 0}
+test progressbar-2.3 {誤り} -body {
+    pack [ttk::progressbar .p]
+    list [catch {.p configure -mode foo} e] $e [catch {.p step x} e] $e
+} -cleanup scCleanup -result {1 {bad mode "foo": must be determinate or indeterminate} 1 {expected floating-point number but got "x"}}

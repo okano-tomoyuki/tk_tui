@@ -60,7 +60,7 @@ void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg
 /* ------------------------------------------------------------ オプション */
 
 typedef enum OptType {
-    OPT_STRING, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
+    OPT_STRING, OPT_DOUBLE, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
     OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
     OPT_BOOLUNSET, OPT_JUSTIFYUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
     OPT_SYNONYM   /* dbNameが別名の指す先 */
@@ -120,6 +120,11 @@ int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
 int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b);
 int  TuiGet_Color(Tcl_Interp *interp, const char *s, int *out);
 int  TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
+/* Tcl_WrongNumArgsと同じ。WidgetClass.commandのobjvを渡すと、パス名から始まる使い方を示す。 */
+void TuiGet_Usage(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *msg);
+int  TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical);
+/* from..toの値をstep刻みで表すのに足りる書式。digitsが正なら、その有効桁数にする。 */
+void TuiGet_NumberFormat(char buf[32], double from, double to, double step, int digits);
 int  TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4]);  /* ttkの-padding。左上右下 */
 int  TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *const objv[]);
 int  TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
@@ -157,6 +162,9 @@ extern const WidgetClass tuiMenuClasses[];
 extern const WidgetClass tuiTextClasses[];
 extern const WidgetClass tuiNotebookClasses[];
 extern const WidgetClass tuiTreeviewClasses[];
+extern const WidgetClass tuiScaleClasses[];
+extern const WidgetClass tuiProgressClasses[];
+extern const WidgetClass tuiPanedClasses[];
 
 /* ---------------------------------------------------- ジオメトリ管理情報 */
 
@@ -287,6 +295,7 @@ typedef struct VarLink {
     Win *w;
     char *name;
     void (*changed)(Win *w, const char *value);      /* 変数が消えたときはvalue==NULL */
+    const char *error;                               /* changedが設定すると、代入がエラーになる */
 } VarLink;
 void TuiVar_Link(VarLink *vl, Win *w, const char *name, void (*changed)(Win *, const char *));
 void TuiVar_Unlink(VarLink *vl);

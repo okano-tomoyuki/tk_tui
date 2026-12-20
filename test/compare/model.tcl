@@ -1,4 +1,4 @@
-# listbox、entry、text、menu、ttk::notebook、ttk::treeviewに乱数で操作を加え、問い合わせの結果を標準出力に書く。
+# 各ウィジェットに乱数で操作を加え、問い合わせの結果を標準出力に書く。
 # 本物のwishとtuishで出力が一致することを確かめる(run.sh参照)。
 # 使い方: model.tcl ?件数? ?最初の番号?
 
@@ -213,8 +213,135 @@ proc treeCase {} {
     destroy .v
 }
 
+proc num {} {pick 0 1 2 3 5 7 10 12 50 99 100 150 -1 -5 -20 0.5 0.25 2.75 3.14159 -0.1 1e3}
+proc numOption {} {pick {-from [num]} {-to [num]} {-from [num] -to [num]}}
+
+# 値の問い合わせ、変数、-commandの呼ばれ方を比べる。
+proc scaleCase {} {
+    set ttk [rnd 2]
+    set ::sv [pick 5 0 33.3 x]
+    set ::log {}
+    set linked [rnd 2]
+    if {$linked && $::sv eq "x" && !$ttk} {set ::sv 4}
+    [expr {$ttk ? "ttk::scale" : "scale"}] .s -command {lappend ::log}
+    if {$linked} {.s configure -variable ::sv}
+    pack .s
+    update
+    for {set i 0} {$i < 20} {incr i} {
+        set ops [list {set [num]} {set [num]} {set [num]} {get} "configure [numOption]" {configure -state [pick normal disabled]} \
+            {set zz} {cget -to} {cget -from}]
+        if {!$ttk} {lappend ops {configure -resolution [pick 1 2 0.5 0.1 0.25 3 10]} {configure -digits [pick 0 2 3 4 6]}}
+        if {$ttk} {lappend ops {configure -value [num]}}
+        if {$linked} {lappend ops {VAR [num]} {VAR [num]} {VAR q}}
+        set cmd [subst [pick {*}$ops]]
+        if {[lindex $cmd 0] eq "VAR"} {
+            set r [run set ::sv [lindex $cmd 1]]
+        } else {
+            set r [run .s {*}$cmd]
+        }
+        update
+        puts "  $i $cmd -> $r | [.s get] $::sv $::log"
+        set ::log {}
+    }
+    destroy .s
+}
+
+proc spinCase {} {
+    set ttk [rnd 2]
+    set ::log {}
+    set ::sv [pick {} 3 44 abc]
+    set cmd [expr {$ttk ? "ttk::spinbox" : "spinbox"}]
+    puts "  create [run $cmd .s {*}[pick {} {-from 0 -to 10} {-values {a b c}} {-from 1 -to 5 -textvariable ::sv} \
+        {-values {x y} -textvariable ::sv}] -command {lappend ::log run}]"
+    if {!$ttk} {.s configure -command {lappend ::log %d %s %%}}
+    pack .s
+    update
+    for {set i 0} {$i < 20} {incr i} {
+        set ops [list {set [num]} {set [word]} {get} "configure [numOption]" {configure -increment [pick 1 2 0.5 0.1 0.25 10]} \
+            {configure -values [pick {} {} {a b c} {b c d e} {1 2 3}]} {configure -wrap [rnd 2]} {delete 0 end} {insert end [rnd 10]} \
+            {configure -state [pick normal normal disabled readonly]} {configure -format [pick {} {} %.2f %5.1f %d %x %03.0f]} \
+            UP UP UP DOWN DOWN DOWN]
+        set cmd [subst [pick {*}$ops]]
+        if {$cmd in {UP DOWN}} {
+            if {$ttk} {
+                set r [run event generate .s [expr {$cmd eq "UP" ? "<<Increment>>" : "<<Decrement>>"}]]
+            } else {
+                set r [run .s invoke [expr {$cmd eq "UP" ? "buttonup" : "buttondown"}]]
+            }
+        } else {
+            # ttkは-formatを使うときまで調べない。
+            if {$ttk && [lindex $cmd 2] in {%d %x}} continue
+            # Tkは、同じ書式を設定し直したときも内容を整え直す。
+            if {[lindex $cmd 1] eq "-format" && [lindex $cmd 2] eq [.s cget -format]} continue
+            set r [run .s {*}$cmd]
+        }
+        update
+        puts "  $i $cmd -> $r | <[.s get]> <$::sv> $::log"
+        set ::log {}
+    }
+    destroy .s
+}
+
+proc progressCase {} {
+    set ::sv [pick 5 0 33.3 x]
+    ttk::progressbar .p
+    pack .p
+    for {set i 0} {$i < 15} {incr i} {
+        set cmd [subst [pick {step} {step [num]} {step [num]} {configure -value [num]} {configure -maximum [pick 1 10 100 33.3]} \
+            {configure -mode [pick determinate indeterminate]} {configure -variable [pick {} ::sv ::sv]} {VAR [num]} {VAR q} \
+            {stop} {step zz} {configure -orient [pick vertical horizontal zz]}]]
+        if {[lindex $cmd 0] eq "VAR"} {set r [run set ::sv [lindex $cmd 1]]} else {set r [run .p {*}$cmd]}
+        update
+        puts "  $i $cmd -> $r | [.p cget -value] $::sv [.p instate invalid]"
+    }
+    destroy .p
+}
+
+# 境界の太さを1にそろえ、区画の位置と大きさを比べる。
+proc panedCase {} {
+    set ttk [rnd 2]
+    set vertical [rnd 2]
+    set orient [lindex {horizontal vertical} $vertical]
+    if {$ttk} {
+        catch {ttk::style configure Sash -sashthickness 1}
+        ttk::panedwindow .p -orient $orient
+    } else {
+        panedwindow .p -orient $orient -sashwidth 1 -sashpad 0 -bd 0 -showhandle 0 -relief flat
+    }
+    foreach c {a b c d} {frame .p.$c -width [expr {3 + [rnd 15]}] -height [expr {3 + [rnd 15]}]}
+    place .p -x 0 -y 0 -width [expr {20 + [rnd 40]}] -height [expr {20 + [rnd 40]}]
+    update
+    for {set i 0} {$i < 25} {incr i} {
+        set a .p.[pick a b c d]; set b .p.[pick a b c d]; set n [rnd 4]; set v [expr {[rnd 60] - 3}]
+        if {$ttk} {
+            set cmd [subst [pick {add $a} {add $a -weight [rnd 3]} {insert [pick 0 1 2 end $b] $a} {forget $a} {forget $n} \
+                {pane $a -weight [rnd 3]} {pane $a} {pane $a -weight} {panes} {sashpos $n} {sashpos $n $v} {sashpos $n $v} \
+                {sashpos $n $v} {PLACE}]]
+        } else {
+            set cmd [subst [pick {add $a} {add $a $b} {add $a -stretch [pick always first last middle never]} {add $a -after $b} \
+                {add $a -before $b} {forget $a} {paneconfigure $a -minsize [rnd 12]} {paneconfigure $a -stretch [pick always never first]} \
+                {paneconfigure $a -sticky [pick n s e w ns ew nsew nw {}]} {paneconfigure $a -padx [rnd 3]} {panecget $a -minsize} \
+                {paneconfigure $a -hide [rnd 2]} {paneconfigure $a -width [rnd 20]} {panes} {sash place $n $v $v} \
+                {sash place $n $v $v} {sash place $n $v $v} {panecget $a -width} {PLACE}]]
+        }
+        # 非表示の区画の境界を動かすと、Tkは隠れている区画の大きさまで変える。
+        if {[lrange $cmd 0 1] eq "sash place" && $n < [llength [.p panes]]
+            && [.p panecget [lindex [.p panes] $n] -hide]} continue
+        if {$cmd eq "PLACE"} {
+            set r [run place .p -width [expr {10 + [rnd 50]}] -height [expr {10 + [rnd 50]}]]
+        } else {
+            set r [run .p {*}$cmd]
+        }
+        update
+        set geo {}
+        foreach c {a b c d} {lappend geo [expr {[winfo ismapped .p.$c] ? [winfo geometry .p.$c] : "-"}]}
+        puts "  $i $cmd -> $r | [.p panes] | $geo"
+    }
+    destroy .p
+}
+
 for {set case $first} {$case < $first + $count} {incr case} {
-    foreach kind {listbox entry text menu notebook tree} {
+    foreach kind {listbox entry text menu notebook tree scale spin progress paned} {
         set seed [expr {$case * 7919 + 17}]
         puts "$kind $case"
         ${kind}Case
