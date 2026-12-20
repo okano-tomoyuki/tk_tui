@@ -51,10 +51,10 @@ $(LIB): $(OBJ)
 	$(AR) rcs $@ $^
 
 $(TUISH): $(BUILD)/app/tuish.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS) -lm
 
 $(BUILD)/hello$(EXE): $(BUILD)/example/hello.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS)
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS) -lm
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)

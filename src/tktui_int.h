@@ -139,6 +139,10 @@ void TuiAnchor_Place(int anchor, int availW, int availH, int w, int h, int *x, i
 
 typedef struct TuiImage TuiImage;
 
+/* canvasのための、画素単位の大きさと色。範囲が半分以上透明なら0を返す。 */
+int  TuiImage_Pixels(const char *name, int *w, int *h);
+int  TuiImage_Color(TuiImage *img, double x0, double y0, double x1, double y1, int *color);
+const char *TuiImage_Text(const TuiImage *img);                        /* tktui::imagetextの文字。無ければNULL */
 int  TuiImage_Check(Tcl_Interp *interp, const char *spec, int list);   /* listはttkの形式 */
 void TuiImage_Use(const char *spec, int list, int delta);              /* 使用数の増減 */
 /* 描ける画像が無ければNULL。戻り値は、次にスクリプトが動くまで有効。 */
@@ -155,6 +159,7 @@ int  TuiGet_Font(Tcl_Interp *interp, Tcl_Obj *o, int *attr);           /* 端末
 void TuiFont_Watch(const OptSet *set);                                 /* 名前付きフォントの変更を反映する対象にする */
 void TuiFont_Unwatch(const OptSet *set);
 void TuiFont_FreeAll(void);
+void Canv_DrawFree(void);
 Tcl_ObjCmdProc TuiImage_Cmd, TuiImageCell_Cmd, TuiImageText_Cmd;
 
 /* ---------------------------------------------------------- ウィジェット */
@@ -191,6 +196,7 @@ extern const WidgetClass tuiTreeviewClasses[];
 extern const WidgetClass tuiScaleClasses[];
 extern const WidgetClass tuiProgressClasses[];
 extern const WidgetClass tuiPanedClasses[];
+extern const WidgetClass tuiCanvasClasses[];
 
 /* ---------------------------------------------------- ジオメトリ管理情報 */
 
@@ -371,7 +377,15 @@ typedef struct Ev {
     int button, count, delta;
     int rootX, rootY;
     const char *data;         /* VIRTUAL: %d */
+    Win *exact;               /* event generateが、canvasの座標で位置を指定した場合だけ、そのcanvas */
+    int exactX, exactY;
 } Ev;
+
+/* canvasの中だけは、座標の単位が違う。canvasでなければ、Unitは1、Pointは0を返す。 */
+void TuiCanvas_Unit(const Win *w, int *cw, int *ch);
+int  TuiCanvas_Point(const Win *w, const Ev *ev, int *x, int *y);      /* イベントの位置 */
+void TuiCanvas_At(Win *w, Ev *ev, int x, int y);                       /* ウィンドウ内の位置を設定する */
+Tcl_ObjCmdProc TuiCanvasCell_Cmd;
 
 void TuiBind_Dispatch(Win *w, Ev *ev);               /* bindtagsに沿って実行 */
 void TuiBind_Fire(Win *w, struct Ev *ev, Tcl_Obj *tags);   /* 指定したタグの束縛だけを実行 */
@@ -380,6 +394,8 @@ void TuiBind_DeleteTag(App *app, const char *tag);
 int  TuiBind_PartCmd(Tcl_Interp *interp, Win *w, const char *tag, int objc, Tcl_Obj *const objv[]);
 void TuiBind_FireParts(Win *w, struct Ev *ev, Tcl_Obj *tags, Tcl_Obj *except);  /* exceptはNULL可 */
 void TuiBind_DeletePart(Win *w, const char *tag);
+void TuiBind_DeleteParts(Win *w);
+int  TuiBind_EventType(Tcl_Interp *interp, const char *sequence, EvType *type);
 void TuiBind_FreeAll(App *app);
 const char *TuiKeysym_FromChar(unsigned int cp, char *buf); /* bufは16バイト以上 */
 unsigned int TuiKeysym_ToChar(const char *sym);

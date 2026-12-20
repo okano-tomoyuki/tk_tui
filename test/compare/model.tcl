@@ -395,8 +395,105 @@ proc timageCase {} {
     image delete p q
 }
 
+proc xy {} {list [expr {[rnd 300] - 50}] [expr {[rnd 240] - 50}]}
+proc points {} {
+    set l {}
+    for {set i [expr {[rnd 4] + 2}]} {$i > 0} {incr i -1} {lappend l {*}[xy]}
+    return $l
+}
+proc newItem {} {
+    set look [pick {} {-width 5} {-width 2.5} {-width 12} {-state hidden} {-state disabled} {-width 0} {-dash {4 2}}]
+    set fill [pick {} {-fill red} {-fill blue -outline {}} {-outline {}}]
+    set tags [list -tags [pick a b c {a b} {b c} {a b c} {}]]
+    switch [rnd 9] {
+        0 - 1 {list line [points] {*}$look {*}$tags {*}[pick {} {-arrow last} {-arrow both} {-arrow first -arrowshape {12 15 5}}] \
+            {*}[pick {} {-smooth 1} {-smooth raw} {-capstyle round -joinstyle bevel} {-capstyle projecting -joinstyle round}]}
+        2 - 3 {list rectangle [concat [xy] [xy]] {*}$look {*}$fill {*}$tags}
+        4 {list oval [concat [xy] [xy]] {*}$look {*}$fill {*}$tags}
+        5 {list arc [concat [xy] [xy]] {*}$look {*}$fill {*}$tags -start [expr {[rnd 400] - 20}] -extent [expr {[rnd 800] - 400}] \
+            -style [pick arc chord pieslice]}
+        6 {list polygon [concat [points] [xy]] {*}$look {*}$fill {*}$tags {*}[pick {} {-smooth 1}]}
+        7 {list text [xy] -text [pick abc "hello world" "two\nlines" {}] -state hidden {*}$tags}
+        8 {list image [xy] -image cp -anchor [pick n ne e se s sw w nw center] {*}$tags}
+    }
+}
+proc target {} {pick a b c all [expr {[rnd 12] + 1}] {a&&b} {a||c} {!a} {a^b} {(a||b)&&!c} {!(a&&b)||c} current}
+
+# 文字の大きさはフォントで決まるので、文字の項目は隠し、操作だけを比べる。
+proc canvasCase {} {
+    # 実際のポインタが重ならない所に置く。
+    if {![info exists ::canvasPlaced]} {wm geometry . +[expr {[winfo pointerx .] < 600 ? 800 : 0}]+0; set ::canvasPlaced 1}
+    image create photo cp -width 30 -height 20
+    if {[llength [info commands ::tktui::canvascell]]} {::tktui::canvascell 1 1}
+    canvas .c -width 200 -height 150 -bd 0 -highlightthickness 0 -closeenough [pick 0 1 5.5] -confine [rnd 2] \
+        -scrollregion [pick {} {0 0 400 300} {-50 -50 250 190} {20 10 120 90}] \
+        -xscrollincrement [pick 0 0 7 20] -yscrollincrement [pick 0 0 10]
+    pack .c
+    set ::log {}
+    lassign {0 0} x y
+    foreach t {all a b {a&&!c} current} {
+        foreach {e n} {Enter E Leave L Button B ButtonRelease R Motion M} {.c bind $t <$e> "lappend ::log $n:$t:%x,%y"}
+    }
+    for {set i 0} {$i < 6} {incr i} {.c create {*}[newItem]}
+    update
+    for {set i 0} {$i < 40} {incr i} {
+        set op [pick {create {*}[newItem]} {create {*}[newItem]} {delete [target]} {move [target] [rnd 40] [expr {[rnd 40] - 20}]} \
+            {moveto [target] {*}[xy]} {moveto [target] {} [rnd 99]} {scale [target] {*}[xy] [pick 0.5 2 1.1 -1] [pick 0.5 1.5 1]} \
+            {raise [target]} {lower [target]} {raise [target] [target]} {lower [target] [target]} \
+            {addtag [pick a b d] withtag [target]} {addtag d above [target]} {addtag c closest {*}[xy]} {dtag [target] [pick a b d]} \
+            {dtag [target]} {find above [target]} {find below [target]} {find withtag [target]} {find closest {*}[xy]} \
+            {find closest {*}[xy] [rnd 50]} {find closest {*}[xy] [rnd 5] [target]} {find overlapping {*}[xy] {*}[xy]} \
+            {find enclosed {*}[xy] {*}[xy]} {find enclosed -50 -50 250 190} {bbox [target]} {bbox [target] [target]} {coords [target]} \
+            {coords [target] {*}[points]} {coords [target] [concat [xy] [xy]]} {gettags [target]} {type [target]} \
+            {itemconfigure [target] -width [pick 1 3 8.5 20]} {itemconfigure [target] -state [pick normal hidden disabled {}]} \
+            {itemconfigure [target] -fill [pick {} red]} {itemconfigure [target] -tags [pick a {b c}]} \
+            {itemconfigure [target] -arrow [pick none last]} {itemconfigure [target] -smooth [rnd 2]} \
+            {itemcget [target] -width} {itemcget [target] -fill} {itemcget [target] -extent} {itemcget [target] -text} \
+            {insert [target] [pick 0 1 2 4 end] [pick xy {5 6}]} {insert [target] [pick 0 2 4] {10 20 30 40}} \
+            {dchars [target] [rnd 4]} {dchars [target] [rnd 3] [expr {[rnd 4] + 3}]} {rchars [target] [rnd 4] [expr {[rnd 4] + 4}] {1 2}} \
+            {imove [target] [rnd 5] {*}[xy]} {index [target] [pick 0 1 3 end insert sel.first @10,20]} {icursor [target] [rnd 8]} \
+            {select from [target] [rnd 6]} {select to [target] [rnd 6]} {select adjust [target] [rnd 6]} {select clear} {select item} \
+            {focus [target]} {focus} {xview moveto [expr {[rnd 13] / 10.0 - 0.1}]} {yview moveto [expr {[rnd 13] / 10.0 - 0.1}]} \
+            {xview scroll [pick -2 -1 1 3] units} {yview scroll [pick -1 1] units} {xview scroll [pick -1 1] pages} {yview scroll 1 pages} \
+            {canvasx [rnd 200]} {canvasy [rnd 200] [pick 1 7 20]} {scan mark [rnd 50] [rnd 50]} {scan dragto [rnd 50] [rnd 50] [pick 1 3]} \
+            {configure -scrollregion [pick {} {0 0 300 200} {-100 0 100 80}]} {configure -confine [rnd 2]}]
+        set cmd [eval "list $op"]
+        # Tkは、多角形の点を始点をまたいで消すと違う点を残し、線の点が2つ未満になると異常終了する。
+        set skip 0
+        foreach id [.c find withtag [lindex $cmd 1]] {
+            set type [.c type $id]
+            if {[lindex $cmd 0] in {dchars rchars imove} && ($type eq "polygon" || $type eq "line" && [llength [.c coords $id]] < 12)
+                || $type eq "text" && [lrange $cmd 2 3] in {{-state normal} {-state disabled} {-state {}}}} {set skip 1}
+        }
+        if {$skip} continue
+        set r [run .c {*}$cmd]
+        update
+        # Tkは、操作によってはポインタの下の項目を調べ直さない。動かして、そろえる。
+        event generate .c <Motion> -x $x -y $y
+        update
+        set ::log {}
+        if {[rnd 2]} {
+            lassign [list [rnd 200] [rnd 150]] x y
+            event generate .c <Motion> -x $x -y $y
+            if {[rnd 3] == 0} {
+                event generate .c <Button-1> -x $x -y $y
+                event generate .c <Motion> -x [rnd 200] -y [rnd 150] -state 0x100
+                event generate .c <ButtonRelease-1> -x $x -y $y -state 0x100
+            }
+            update
+            append r " ($x,$y)"
+        }
+        set state {}
+        foreach id [.c find all] {lappend state "$id:[.c bbox $id]:[.c coords $id]:[.c gettags $id]"}
+        puts [string map {\n ~ #000000 default SystemWindowText default} "  $i $cmd -> $r | [frac [.c xview]] [frac [.c yview]] $::log | [join $state { / }]"]
+        set ::log {}
+    }
+    destroy .c
+    image delete cp
+}
+
 for {set case $first} {$case < $first + $count} {incr case} {
-    foreach kind {listbox entry text menu notebook tree scale spin progress paned photo timage} {
+    foreach kind {listbox entry text menu notebook tree scale spin progress paned photo timage canvas} {
         set seed [expr {$case * 7919 + 17}]
         puts "$kind $case"
         ${kind}Case

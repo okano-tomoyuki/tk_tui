@@ -735,6 +735,7 @@ static void AppDeleted(ClientData cd, Tcl_Interp *interp)
     if (app->root) TuiWin_Destroy(app->root);
     TuiBind_FreeAll(app);
     TuiFont_FreeAll();
+    Canv_DrawFree();
     for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s))
         Tcl_DecrRefCount((Tcl_Obj *)Tcl_GetHashValue(e));
     Tcl_DeleteHashTable(&app->virtuals);
@@ -765,7 +766,8 @@ int Tktui_Init(Tcl_Interp *interp)
         {"tk", TuiTk_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
-        {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd}, {NULL, NULL}
+        {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
+        {"tktui::canvascell", TuiCanvasCell_Cmd}, {NULL, NULL}
     };
     App *app;
     Tcl_DString ds;
@@ -806,6 +808,7 @@ int Tktui_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiScaleClasses);
     RegisterWidgets(app, tuiProgressClasses);
     RegisterWidgets(app, tuiPanedClasses);
+    RegisterWidgets(app, tuiCanvasClasses);
 
     Tcl_SetVar(interp, "tk_version", TKTUI_TK_VERSION, TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "tk_patchLevel", TKTUI_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);

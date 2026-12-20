@@ -386,7 +386,7 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
     static unsigned long serial;
     Tcl_DString ds;
     Tcl_Obj *res;
-    int wx, wy;
+    int wx, wy, cw, ch, px, py;
     int pointer = ev->type == EV_KEY || ev->type == EV_KEYREL || ev->type == EV_BUTTON
                || ev->type == EV_BUTTONREL || ev->type == EV_MOTION || ev->type == EV_ENTER
                || ev->type == EV_LEAVE || ev->type == EV_WHEEL || ev->type == EV_VIRTUAL;
@@ -394,6 +394,8 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
 
     serial++;
     TuiWin_RootPos(w, &wx, &wy);
+    TuiCanvas_Unit(w, &cw, &ch);
+    if (!TuiCanvas_Point(w, ev, &px, &py)) { px = ev->rootX - wx; py = ev->rootY - wy; }
     Tcl_DStringInit(&ds);
     while (*s) {
         const char *p = strchr(s, '%');
@@ -416,15 +418,15 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
             v = buf;
             break;
         }
-        case 'x': if (ev->type == EV_CONFIGURE) { NUM(1, w->x); } NUM(pointer, ev->rootX - wx);
-        case 'y': if (ev->type == EV_CONFIGURE) { NUM(1, w->y); } NUM(pointer, ev->rootY - wy);
+        case 'x': if (ev->type == EV_CONFIGURE) { NUM(1, w->x); } NUM(pointer, px);
+        case 'y': if (ev->type == EV_CONFIGURE) { NUM(1, w->y); } NUM(pointer, py);
         case 'X': NUM(pointer, ev->rootX);
         case 'Y': NUM(pointer, ev->rootY);
         case 'b': NUM(ev->type == EV_BUTTON || ev->type == EV_BUTTONREL, ev->button);
         case 's': NUM(pointer, ev->state & MOD_MASK);
         case 'D': NUM(ev->type == EV_WHEEL, ev->delta);
-        case 'w': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->w);
-        case 'h': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->h);
+        case 'w': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->w * cw);
+        case 'h': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->h * ch);
         case 'k':
         case 'N': NUM(key, ev->ch);
         case 'K': if (key) v = ev->name; break;
@@ -560,6 +562,22 @@ void TuiBind_DeleteTag(App *app, const char *tag)
     Tcl_DeleteHashEntry(e);
 }
 
+/* ウィジェット内のタグの束縛を、まとめて消す。 */
+void TuiBind_DeleteParts(Win *w)
+{
+    App *app = w->app;
+    size_t n = strlen(w->path);
+    Tcl_HashSearch s;
+    Tcl_HashEntry *e, *next;
+    for (e = Tcl_FirstHashEntry(&app->bindings, &s); e; e = next) {
+        const char *k = (const char *)Tcl_GetHashKey(&app->bindings, e);
+        next = Tcl_NextHashEntry(&s);
+        if (k[0] != 1 || strncmp(k + 1, w->path, n) != 0 || k[n + 1] != 1) continue;
+        FreeList((Binding *)Tcl_GetHashValue(e));
+        Tcl_DeleteHashEntry(e);
+    }
+}
+
 void TuiBind_FreeAll(App *app)
 {
     Tcl_HashSearch s;
@@ -669,7 +687,7 @@ static int Generate(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[
     Win *w;
     Pat seq[MAX_SEQ];
     Ev ev;
-    int n, i, k, v, wx, wy;
+    int n, i, k, v, wx, wy, x = 0, y = 0, exact = 0;
 
     if (objc < 4 || objc % 2) {
         Tcl_WrongNumArgs(interp, 2, objv, "window event ?-option value ...?");
@@ -707,12 +725,13 @@ static int Generate(App *app, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[
         case BUTTON: ev.button = v; break;
         case DELTA:  ev.delta = v; break;
         case STATE:  ev.state |= (unsigned)v; break;
-        case X:      ev.rootX = wx + v; break;
-        case Y:      ev.rootY = wy + v; break;
+        case X:      x = v; exact = 1; break;
+        case Y:      y = v; exact = 1; break;
         case ROOTX:  ev.rootX = v; break;
         case ROOTY:  ev.rootY = v; break;
         }
     }
+    if (exact) TuiCanvas_At(w, &ev, x, y);
     if (ev.type == EV_KEY || ev.type == EV_KEYREL) {
         ev.ch = TuiKeysym_ToChar(ev.name);
         /* Tkと同じく、キーイベントはフォーカスのあるウィンドウへ向かう。 */
@@ -807,6 +826,15 @@ static Tcl_Obj *PartKey(const Win *w, const char *tag)
     Tcl_Obj *k = Tcl_ObjPrintf("\001%s\001%s", w->path, tag);
     Tcl_IncrRefCount(k);
     return k;
+}
+
+int TuiBind_EventType(Tcl_Interp *interp, const char *sequence, EvType *type)
+{
+    Pat seq[MAX_SEQ];
+    int n;
+    if (ParseSeq(interp, sequence, seq, &n) != TCL_OK) return TCL_ERROR;
+    *type = seq[n - 1].type;
+    return TCL_OK;
 }
 
 /* objvは「?イベント? ?スクリプト?」。 */

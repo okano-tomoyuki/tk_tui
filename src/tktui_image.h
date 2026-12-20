@@ -15,5 +15,6 @@ int TuiImgFile_Decode(Tcl_Interp *interp, const unsigned char *s, int n, const c
 /* 結果は新しいバイト列のオブジェクト。formatは"png"か"ppm"。 */
 Tcl_Obj *TuiImgFile_Encode(Tcl_Interp *interp, const Pixels *px, const char *format);
 int TuiImgFile_Xbm(const char *s, int *w, int *h, unsigned char **bits);  /* bitsは1画素1バイト */
+int TuiImgFile_ReadXbm(Tcl_Interp *interp, const char *path, int *w, int *h, unsigned char **bits);  /* 成功で1 */
 
 #endif

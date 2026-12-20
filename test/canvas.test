@@ -1,0 +1,428 @@
+# canvas
+#
+# 項目の計算と検索は、test/compare/model.tclで本物のTkとも比べている。
+# ここでは主に、セルへの描画、マウスとの対応、Tkと意図して違えた所を確かめる。
+
+proc err script {catch {uplevel 1 $script} r; return $r}
+proc cv {args} {canvas .c {*}$args; pack .c -anchor nw; update}
+proc px {x y} {
+    set c [tktui::cell $x $y]
+    list [dict get $c char] {*}[lmap k {fg bg} {expr {[dict get $c $k] in {default -1 {}} ? "-" : [dict get $c $k]}}]
+}
+proc rows {n} {
+    update
+    set r {}
+    for {set i 0} {$i < $n} {incr i} {lappend r [row $i]}
+    return $r
+}
+proc done {} {cleanupWindows; tktui::canvascell 8 16; image delete {*}[image names]}
+
+# ---- コマンドと誤り
+
+test canvas-1.1 {大きさはcanvasの単位で、セルに切り上げる} -body {
+    cv -width 81 -height 33
+    list [winfo reqwidth .c] [winfo reqheight .c] [winfo width .c] [winfo height .c] [.c cget -width] \
+        [winfo class .c]
+} -cleanup done -result {11 3 88 48 81 Canvas}
+test canvas-1.2 {単位の付いた長さ} -body {
+    cv -width 2i -height 1i
+    set id [.c create line 1i 72p 2.54c 25.4m]
+    list [.c cget -width] [.c cget -height] [lmap v [.c coords $id] {format %.2f $v}] [err {.c create line 1 2 3 4x}]
+} -cleanup done -result {192 96 {96.00 96.00 96.00 96.00} {bad screen distance "4x"}}
+test canvas-1.3 {使い方の誤り} -body {
+    cv
+    list [err {.c create}] [err {.c create line}] [err {.c create foo 1 2}] [err {.c create line 1 2 3}] \
+        [err {.c create line 1 2 3 4 -foo 1}] [err {.c create line 1 2 3 4 -fill}] [err {.c coords}] \
+        [err {.c create rect 1 2 3}] [err {.c create oval 1 2 3 4 -fill nocolor}]
+} -cleanup done -result {{wrong # args: should be ".c create type coords ?arg ...?"}\
+{wrong # args: should be ".c create line coords ?arg ...?"} {unknown or ambiguous item type "foo"}\
+{wrong # coordinates: expected an even number, got 3} {unknown option "-foo"} {value for "-fill" missing}\
+{wrong # args: should be ".c coords tagOrId ?x y x y ...?"} {wrong # coordinates: expected 0 or 4, got 3}\
+{unknown color name "nocolor"}}
+test canvas-1.4 {設定の誤りは、元の値を保つ} -body {
+    cv -scrollregion {0 0 100 100}
+    list [err {.c configure -scrollregion {1 2 3}}] [.c cget -scrollregion] [err {.c configure -state foo}] [.c cget -state] \
+        [err {.c itemconfigure [.c create line 1 2 3 4 -width 3] -width x}] [.c itemcget 1 -width]
+} -cleanup done -result {{bad scrollRegion "1 2 3"} {0 0 100 100} {bad state value "foo": must be normal or disabled}\
+normal {bad screen distance "x"} 3.0}
+test canvas-1.5 {postscriptは使えない} -body {
+    cv
+    err {.c postscript}
+} -cleanup done -result {canvas postscript is not supported by tktui}
+test canvas-1.6 {canvascell} -body {
+    cv -width 80 -height 32
+    set r [list [tktui::canvascell] [err {tktui::canvascell 1}] [err {tktui::canvascell 0 1}]]
+    tktui::canvascell 4 8
+    update
+    lappend r [tktui::canvascell] [winfo reqwidth .c] [winfo reqheight .c] [winfo width .c]
+} -cleanup done -result {{8 16} {wrong # args: should be "tktui::canvascell ?width height?"}\
+{cell size must be between 1 and 10000} {4 8} 20 4 80}
+
+# ---- 項目の操作
+
+test canvas-2.1 {番号は使い回さない。失敗した番号も飛ばす} -body {
+    cv
+    set r [.c create line 1 2 3 4]
+    catch {.c create line 1 2 3 4 -foo 1}
+    lappend r [.c create text 5 5]
+    .c delete all
+    lappend r [.c create line 1 2 3 4] [.c find all]
+} -cleanup done -result {1 3 4 4}
+test canvas-2.2 {移動と拡大} -body {
+    cv
+    .c create rectangle 10 20 30 40 -tags a
+    .c create line 0 0 10 10 -tags a
+    .c move a 5 -5
+    set r [list [.c coords 1] [.c coords 2]]
+    .c scale a 0 0 2 0.5
+    lappend r [.c coords 1]
+    .c moveto 1 0 0
+    lappend r [.c bbox 1] [.c coords 1]
+} -cleanup done -result {{15.0 15.0 35.0 35.0} {5.0 -5.0 15.0 5.0} {30.0 7.5 70.0 17.5} {0 0 42 12} {1.0 0.5 41.0 10.5}}
+test canvas-2.3 {タグと式} -body {
+    cv
+    foreach t {{a} {b} {a b} {c}} {.c create line 0 0 9 9 -tags $t}
+    list [.c find withtag a] [.c find withtag {a&&b}] [.c find withtag {a||c}] [.c find withtag {!a}] [.c find withtag {a^b}] \
+        [.c find withtag {(a||b)&&!(a&&b)}] [.c find withtag {"a"&&b}] [err {.c find withtag {a&&}}] [err {.c find withtag {a&b}}] \
+        [err {.c find withtag {a||(}}] [.c gettags 3]
+} -cleanup done -result {{1 3} 3 {1 3 4} {2 4} {1 2} {1 2} 3 {missing tag in tag search expression} {}\
+{missing tag in tag search expression} {a b}}
+test canvas-2.4 {重なりの順} -body {
+    cv
+    foreach i {1 2 3 4} {.c create line 0 0 9 9}
+    .c raise 1; set r [list [.c find all]]
+    .c lower 4; lappend r [.c find all]
+    .c raise 4 3; lappend r [.c find all]
+    .c lower 1 2; lappend r [.c find all]
+    lappend r [err {.c raise 1 99}] [.c find above 2] [.c find below 2]
+} -cleanup done -result {{2 3 4 1} {4 2 3 1} {2 3 4 1} {1 2 3 4} {tagOrId "99" doesn't match any items} 3 1}
+test canvas-2.5 {位置からの検索} -body {
+    cv
+    .c create rectangle 10 10 50 50
+    .c create rectangle 60 10 90 50 -fill red
+    list [.c find closest 12 12] [.c find closest 80 30] [.c find enclosed 0 0 55 55] [.c find overlapping 45 20 65 30] \
+        [.c find overlapping 20 20 30 30]
+} -cleanup done -result {1 2 1 {1 2} {}}
+test canvas-2.6 {文字と点の編集} -body {
+    cv
+    .c create text 0 0 -text hello
+    .c create line 0 0 10 10 20 20
+    .c insert 1 2 XY
+    set r [list [.c itemcget 1 -text]]
+    .c dchars 1 0 1
+    lappend r [.c itemcget 1 -text] [.c index 1 end]
+    .c dchars 2 2
+    .c insert 2 end {30 5}
+    lappend r [.c coords 2]
+    .c imove 2 0 7 8
+    lappend r [.c coords 2] [err {.c index 9 0}]
+} -cleanup done -result {heXYllo XYllo 5 {0.0 0.0 20.0 20.0 30.0 5.0} {7.0 8.0 20.0 20.0 30.0 5.0}\
+{can't find an indexable item "9"}}
+test canvas-2.7 {文字の大きさは1文字8x16} -body {
+    cv -insertwidth 0
+    .c create text 0 0 -text "abc\nあい" -anchor nw
+    .c bbox 1
+} -cleanup done -result {0 0 32 32}
+test canvas-2.8 {隠した項目と、canvas全体の状態} -body {
+    cv -width 80 -height 32
+    .c create text 0 0 -text abc -anchor nw
+    set r [list [rows 1]]
+    .c itemconfigure 1 -state hidden
+    lappend r [rows 1] [.c bbox 1] [.c find overlapping 0 0 99 99]
+} -cleanup done -result {abc {{}} {} {}}
+
+# ---- 描画
+
+test canvas-3.1 {矩形は罫線} -body {
+    cv -width 80 -height 64
+    .c create rectangle 4 8 68 56
+    rows 4
+} -cleanup done -result {┌───────┐ {│       │} {│       │} └───────┘}
+test canvas-3.2 {塗りは枠にそろえる} -body {
+    cv -width 80 -height 64
+    .c create rectangle 4 8 68 56 -fill red
+    update
+    list [px 0 0] [px 4 1] [px 8 3] [px 9 3]
+} -cleanup done -result {{┌ - #ff0000} {{ } - #ff0000} {┘ - #ff0000} {{ } - -}}
+test canvas-3.3 {枠の無い塗りは半セル単位} -body {
+    cv -width 80 -height 64
+    .c create rectangle 8 8 24 40 -fill red -outline ""
+    update
+    list [px 0 0] [px 1 0] [px 2 1] [px 1 2] [px 3 1]
+} -cleanup done -result {{{ } - -} {▄ #ff0000 -} {{ } - #ff0000} {▀ #ff0000 -} {{ } - -}}
+test canvas-3.4 {上下の色が違うセル} -body {
+    cv -width 80 -height 64
+    .c create rectangle 0 0 16 8 -fill red -outline ""
+    .c create rectangle 0 8 16 16 -fill blue -outline ""
+    update
+    px 0 0
+} -cleanup done -result {▀ #ff0000 #0000ff}
+test canvas-3.5 {線の交わりと矢印} -body {
+    cv -width 80 -height 48
+    .c create line 4 24 72 24 -arrow last
+    .c create line 36 8 36 40
+    rows 3
+} -cleanup done -result {{    │} ────┼───▸ {    │}}
+test canvas-3.6 {折れ線} -body {
+    cv -width 80 -height 64
+    .c create line 4 8 36 8 36 56 68 56 -arrow both
+    rows 4
+} -cleanup done -result {◂───┐ {    │} {    │} {    └───▸}}
+test canvas-3.7 {斜めの線は点字} -body {
+    cv -width 32 -height 32
+    .c create line 0 0 31 31
+    rows 2
+} -cleanup done -result {⠑⢄ {  ⠑⢄}}
+test canvas-3.8 {太い線は面} -body {
+    cv -width 80 -height 32
+    .c create line 0 8 40 8 -width 16 -fill red
+    update
+    list [px 0 0] [px 4 0] [px 5 0]
+} -cleanup done -result {{{ } - #ff0000} {{ } - #ff0000} {{ } - -}}
+test canvas-3.9 {破線} -body {
+    cv -width 80 -height 32
+    .c create line 4 8 68 8 -dash {4 4}
+    .c create line 4 24 76 24 -dash {16 16}
+    rows 2
+} -cleanup done -result {┄┄┄┄┄┄┄┄┄ {──  ──  ──}}
+test canvas-3.10 {1セルより小さい図形も見える} -body {
+    cv -width 32 -height 32
+    .c create oval 2 2 6 6 -fill red -outline ""
+    .c create rectangle 18 18 20 20 -fill blue -outline ""
+    update
+    list [expr {[px 0 0] ne "{ } - -"}] [lindex [px 0 0] 1] [lindex [px 2 1] 1]
+} -cleanup done -result {1 #ff0000 #0000ff}
+test canvas-3.11 {後から作った方が手前。文字の背景は下の面の色} -body {
+    cv -width 80 -height 32
+    .c create rectangle 0 0 80 32 -fill red -outline ""
+    .c create text 8 0 -text ab -anchor nw -fill white
+    update
+    set r [list [px 1 0] [px 2 0]]
+    .c raise 1
+    update
+    lappend r [px 1 0]
+} -cleanup done -result {{a #ffffff #ff0000} {b #ffffff #ff0000} {{ } - #ff0000}}
+test canvas-3.12 {文字の揃えと全角} -body {
+    cv -width 96 -height 48
+    .c create text 48 24 -text "abcdef\nあ" -justify center
+    .c create text 96 0 -text xy -anchor ne
+    rows 3
+} -cleanup done -result {{          xy} {   abcdef} {     あ}}
+test canvas-3.13 {縦書き} -body {
+    cv -width 32 -height 48
+    .c create text 12 24 -text abc -angle 90
+    rows 3
+} -cleanup done -result {{ a} { b} { c}}
+test canvas-3.14 {既定の文字色で塗った面。文字は反転して見える} -body {
+    cv -width 80 -height 32
+    .c create polygon 0 0 40 0 40 32 0 32
+    .c create text 0 0 -text ab -anchor nw
+    update
+    list [px 3 0] [px 0 0] [attrs 0 0]
+} -cleanup done -result {{█ - -} {a - -} reverse}
+test canvas-3.15 {画像は半セルごとの平均色} -body {
+    cv -width 80 -height 32
+    image create photo p -width 16 -height 16
+    p put red -to 0 0 16 8
+    p put blue -to 0 8 8 16
+    .c create image 8 0 -image p -anchor nw
+    update
+    list [px 1 0] [px 2 0] [.c bbox 1]
+} -cleanup done -result {{▀ #ff0000 #0000ff} {▀ #ff0000 -} {8 0 24 16}}
+test canvas-3.16 {画像の変更と削除に追従する} -body {
+    cv -width 80 -height 32
+    image create photo p -width 8 -height 8
+    .c create image 0 0 -image p -anchor nw
+    p configure -width 24
+    set r [list [.c bbox 1]]
+    image delete p
+    update
+    lappend r [.c bbox 1]
+} -cleanup done -result {{0 0 24 8} {}}
+test canvas-3.17 {枠} -body {
+    cv -width 16 -height 16 -bd 1 -relief solid
+    .c create text 8 16 -text ab -anchor nw
+    concat [rows 3] [winfo reqwidth .c]
+} -cleanup done -result {┌──┐ │ab│ └──┘ 4}
+test canvas-3.18 {巨大な座標でも止まらない} -body {
+    cv -width 80 -height 32
+    .c create line -1e30 8 1e30 8
+    .c create line -1e12 -1e12 1e12 1e12 -width 30
+    .c create oval -1e15 -1e15 1e15 1e15 -fill red
+    .c create rectangle -1e9 -1e9 1e9 1e9 -dash {1 1}
+    .c create arc -1e15 -1e15 1e15 1e15 -extent 1e10
+    .c create text 1e20 1e20 -text a
+    update
+    .c delete all
+    winfo exists .c
+} -cleanup done -result 1
+
+# ---- スクロール
+
+test canvas-4.1 {scrollregionとxview} -body {
+    set ::v {}
+    cv -width 80 -height 32 -scrollregion {0 0 320 64} -xscrollcommand {lappend ::v}
+    .c create text 160 0 -text X -anchor nw
+    set r [list [.c xview] [.c yview]]
+    .c xview moveto 0.5
+    update
+    lappend r [.c xview] [row 0] [.c canvasx 0] [.c canvasy 5] $::v
+    .c xview moveto 9
+    lappend r [.c xview]
+} -cleanup done -result {{0.0 0.25} {0.0 0.5} {0.5 0.75} X 160.0 5.0 {0.0 0.25 0.5 0.75} {0.75 1.0}}
+test canvas-4.2 {表示位置はセルの倍数になり、終わりは隠れない} -body {
+    cv -width 80 -height 32 -scrollregion {0 0 203 100}
+    .c xview moveto 0.1
+    set r [.c canvasx 0]
+    .c xview moveto 1
+    .c yview moveto 1
+    lappend r [.c canvasx 0] [.c canvasy 0] [.c xview]
+} -cleanup done -match glob -result {24.0 128.0 80.0 {0.63* 1.0}}
+test canvas-4.3 {細かい増分でも、1回で1セルは動く} -body {
+    cv -width 80 -height 32 -scrollregion {0 0 400 400} -yscrollincrement 2
+    .c yview scroll 1 units
+    set r [.c canvasy 0]
+    .c yview scroll 1 units
+    lappend r [.c canvasy 0]
+    .c yview scroll -1 units
+    lappend r [.c canvasy 0]
+} -cleanup done -result {16.0 32.0 16.0}
+test canvas-4.4 {scan} -body {
+    cv -width 80 -height 32 -scrollregion {0 0 800 800}
+    .c scan mark 50 20
+    .c scan dragto 34 4 1
+    list [.c canvasx 0] [.c canvasy 0] [err {.c scan foo 1 2}]
+} -cleanup done -result {16.0 16.0 {bad scan option "foo": must be mark or dragto}}
+
+# ---- イベント
+
+test canvas-5.1 {%xはセルの中心。canvasの座標として使える} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    bind .c <Button-1> {lappend ::r %x %y %X %Y}
+    click 3 2
+    set ::r
+} -cleanup done -result {28 40 3 2}
+test canvas-5.2 {項目の束縛。allからタグ、番号の順} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    .c create rectangle 0 0 40 32 -fill red -tags {a b}
+    foreach t {1 b a all {a&&b}} {.c bind $t <Button-1> [list lappend ::r $t]}
+    bind .c <Button-1> {lappend ::r widget}
+    click 2 0
+    click 12 0
+    list $::r [.c bind a] [.c bind a <Button-1>] [.c bind c]
+} -cleanup done -result {{all a b 1 a&&b widget widget} <Button-1> {lappend ::r a} {}}
+test canvas-5.3 {EnterとLeave、currentタグ} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    .c create rectangle 0 0 40 32 -fill red
+    .c create rectangle 48 0 80 32 -fill blue
+    .c bind all <Enter> {lappend ::r +[.c find withtag current]}
+    .c bind all <Leave> {lappend ::r -[.c find withtag current]}
+    foreach x {2 3 7 15} {tktui::inject motion $x 0; update}
+    set ::r
+} -cleanup done -result {+1 -1 +2 -2}
+test canvas-5.4 {ボタンを押している間は、項目を保つ} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    .c create rectangle 0 0 40 32 -fill red -tags a
+    .c create rectangle 48 0 80 32 -fill blue
+    .c bind a <B1-Motion> {lappend ::r %x}
+    .c bind all <ButtonRelease-1> {lappend ::r up[.c find withtag current]}
+    tktui::inject press 1 2 0
+    foreach x {7 12} {tktui::inject motion $x 0}
+    tktui::inject release 1 12 0
+    update
+    list $::r [.c find withtag current]
+} -cleanup done -result {{60 100 up1} {}}
+test canvas-5.5 {細い線も、同じセルを指せば当たる} -body {
+    cv -width 160 -height 64
+    .c create line 0 1 160 1
+    tktui::inject motion 5 0
+    update
+    set r [.c find withtag current]
+    tktui::inject motion 5 1
+    update
+    lappend r [.c find withtag current]
+} -cleanup done -result {1 {}}
+test canvas-5.6 {項目の束縛に使えるイベント} -body {
+    cv
+    .c create line 0 0 9 9
+    list [err {.c bind 1 <Configure> x}] [err {.c bind 99 <Enter> x}] [.c bind 1 <<Foo>> x] [.c bind 1]
+} -cleanup done -result {{requested illegal events; only key, button, motion, enter, leave, and virtual events may be used}\
+{item "99" doesn't exist} {} <<Foo>>}
+test canvas-5.7 {フォーカスのある項目がキーを受け取る} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    .c create text 0 0 -text ab -anchor nw
+    .c bind 1 <Key> {.c insert 1 insert %A}
+    focus .c
+    key x
+    .c focus 1
+    .c icursor 1 1
+    key y
+    list [.c itemcget 1 -text] [.c focus] [.c index 1 insert]
+} -cleanup done -result {ayb 1 2}
+test canvas-5.8 {束縛の中で、項目やcanvasを消してもよい} -body {
+    cv -width 160 -height 64
+    .c create rectangle 0 0 40 32 -fill red
+    .c bind all <Button-1> {.c delete current}
+    click 2 0
+    set r [list [.c find all]]
+    .c create rectangle 0 0 40 32 -fill red
+    .c bind all <Enter> {destroy .c}
+    tktui::inject motion 3 0
+    update
+    lappend r [winfo exists .c]
+} -cleanup done -result {{} 0}
+test canvas-5.9 {event generateは、canvasの座標を正確に渡す} -body {
+    set ::r {}
+    cv -width 160 -height 64
+    bind .c <Motion> {lappend ::r %x %y}
+    event generate .c <Motion> -x 13 -y 21
+    set ::r
+} -cleanup done -result {13 21}
+test canvas-5.10 {選択} -body {
+    cv -width 160 -height 64
+    .c create text 0 0 -text abcdef -anchor nw
+    .c select from 1 1
+    .c select to 1 3
+    update
+    set r [list [.c select item] [.c index 1 sel.first] [.c index 1 sel.last] [attrs 0 0] [attrs 1 0] [attrs 3 0] [attrs 4 0]]
+    .c select clear
+    lappend r [.c select item]
+} -cleanup done -result {1 1 3 {} reverse reverse {} {}}
+
+# ---- 中のウィンドウ
+
+test canvas-6.1 {windowの配置とスクロール} -body {
+    cv -width 160 -height 64 -scrollregion {0 0 160 640}
+    button .c.b -text OK
+    .c create window 16 16 -window .c.b -anchor nw
+    update
+    set r [list [winfo x .c.b] [winfo y .c.b] [winfo width .c.b] [winfo manager .c.b] [.c bbox 1]]
+    .c itemconfigure 1 -width 80
+    update
+    lappend r [winfo width .c.b]
+    .c yview moveto 0.5
+    update
+    lappend r [winfo ismapped .c.b]
+} -cleanup done -result {2 1 6 canvas {16 16 64 32} 10 0}
+test canvas-6.2 {windowを破棄する、別の管理に移す、項目を消す} -body {
+    cv -width 160 -height 64
+    foreach n {a b c} {frame .c.$n -width 2 -height 1; .c create window 0 0 -window .c.$n}
+    destroy .c.a
+    pack .c.b
+    .c delete 3
+    update
+    list [lmap i {1 2} {.c itemcget $i -window}] [winfo manager .c.b] [winfo manager .c.c] [winfo exists .c.c]
+} -cleanup done -result {{{} {}} pack {} 1}
+test canvas-6.3 {置けないウィンドウ} -body {
+    cv
+    toplevel .t
+    list [err {.c create window 0 0 -window .t}] [err {.c create window 0 0 -window .c}] [err {.c create window 0 0 -window .zz}]
+} -cleanup done -result {{can't use .t in a window item of this canvas} {can't use .c in a window item of this canvas}\
+{bad window path name ".zz"}}
+
+cleanupWindows

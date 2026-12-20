@@ -22,11 +22,11 @@ pack .l .e .b
 
 Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
 
-- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `menu` `menubutton`
+- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `canvas` `menu` `menubutton`
 - 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `treeview`
 - 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
 - フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線(暗い文字)だけで、書体と大きさは変わらない
-- 未対応: `canvas` `message`など
+- 未対応: `message`、`ttk::style`、canvasの`postscript`など
 
 ## ビルド
 
@@ -51,6 +51,7 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 build/make/tuish example/widgets.tcl     # ウィジェット一覧
 build/make/tuish example/explorer.tcl .  # ファイルの閲覧(タブとツリー)
 build/make/tuish example/image.tcl a.png # 画像の表示
+build/make/tuish example/canvas.tcl      # 時計と、ドラッグで動かせる図形
 ```
 
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
@@ -74,11 +75,25 @@ tktui::imagetext save "保存"      ;# 画像の代わりにこの文字を表�
 button .b -image save
 ```
 
+### canvas
+
+`canvas`の中だけは、ピクセル単位の座標をそのまま使えます。8x16ピクセルを1文字分として、斜めの線や円は点字、
+水平・垂直の線は罫線、塗りつぶしは半文字単位の色で描きます。点字を表示できるフォントが必要です。
+
+```tcl
+canvas .c -width 200 -height 200               ;# 25桁x13行になる
+.c create oval 10 10 190 190
+.c bind all <Button-1> {puts "%x %y"}          ;# 座標はcanvasの単位(文字の中心)
+tktui::canvascell 4 8                          ;# 4x8ピクセルを1文字分にする(既定は 8 16)
+```
+
+canvasの`winfo width`と`winfo height`もピクセル単位です。`winfo reqwidth`や`winfo x`、ほかのウィジェットの大きさは文字単位のままです。
+
 ### Cからの利用
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに
-tktui(Linuxではcursesも)をリンクすれば、ソースを変えずにビルドできます。
+tktui(Linuxではcursesとlibmも)をリンクすれば、ソースを変えずにビルドできます。
 
 ## 構成
 
@@ -93,4 +108,4 @@ tktui(Linuxではcursesも)をリンクすれば、ソースを変えずにビ�
 
 ## ライセンス
 
-[MIT](LICENSE)。`src/tktui_grid.c`と`src/widgets/panedwindow.c`の一部はTkの実装に基づきます([Tkのライセンス](thirdparty/LICENSE-tk.txt))。
+[MIT](LICENSE)。`src/tktui_grid.c`、`src/widgets/panedwindow.c`、`src/widgets/canvas.c`、`canvitem.c`、`canvgeom.c`の一部はTkの実装に基づきます([Tkのライセンス](thirdparty/LICENSE-tk.txt))。

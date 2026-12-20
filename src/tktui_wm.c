@@ -336,8 +336,8 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case VISUAL:   SetStr(interp, "truecolor"); break;
     case SCREEN:   SetStr(interp, ":0.0"); break;
     case GEOMETRY: Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", w->w, w->h, w->x, w->y)); break;
-    case WIDTH:    SetInt(interp, w->w); break;
-    case HEIGHT:   SetInt(interp, w->h); break;
+    case WIDTH:    TuiCanvas_Unit(w, &a, &b); SetInt(interp, w->w * a); break;
+    case HEIGHT:   TuiCanvas_Unit(w, &a, &b); SetInt(interp, w->h * b); break;
     case X:        SetInt(interp, w->x); break;
     case Y:        SetInt(interp, w->y); break;
     case ID:       Tcl_SetObjResult(interp, Tcl_ObjPrintf("%p", (void *)w)); break;

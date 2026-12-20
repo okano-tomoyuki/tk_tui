@@ -45,6 +45,10 @@ add_library(tktui
     src/tktui_text.c
     src/tktui_wm.c
     src/widgets/button.c
+    src/widgets/canvas.c
+    src/widgets/canvdraw.c
+    src/widgets/canvgeom.c
+    src/widgets/canvitem.c
     src/widgets/entry.c
     src/widgets/frame.c
     src/widgets/listbox.c
@@ -68,6 +72,9 @@ target_include_directories(tktui
         ${CURSES_INCLUDE_DIRS}
 )
 target_link_libraries(tktui PUBLIC ${TCL_LIBRARY} PRIVATE ${CURSES_LIBRARIES})
+if(NOT WIN32)
+    target_link_libraries(tktui PRIVATE m)
+endif()
 if(NOT WIN32 AND EXISTS "${CURSES_INCLUDE_PATH}/ncursesw/curses.h")
     # ワイド文字版のヘッダがncursesw/の下にしか無い環境がある。
     target_compile_definitions(tktui PRIVATE TKTUI_NCURSESW_SUBDIR)

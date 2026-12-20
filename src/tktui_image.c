@@ -446,6 +446,18 @@ static int LoadXbm(Tcl_Interp *interp, Tcl_Obj *file, Tcl_Obj *data, int *w, int
     return ok ? TCL_OK : Error(interp, Tcl_NewStringObj("format error in bitmap data", -1));
 }
 
+int TuiImgFile_ReadXbm(Tcl_Interp *interp, const char *path, int *w, int *h, unsigned char **bits)
+{
+    Tcl_Obj *file = Tcl_NewStringObj(path, -1), *none = Tcl_NewObj();
+    int code;
+    Tcl_IncrRefCount(file);
+    Tcl_IncrRefCount(none);
+    code = LoadXbm(interp, file, none, w, h, bits);
+    Tcl_DecrRefCount(none);
+    Tcl_DecrRefCount(file);
+    return code == TCL_OK && *bits;
+}
+
 static int BitmapApplied(Tcl_Interp *interp, void *cd)
 {
     TuiImage *m = (TuiImage *)cd;
@@ -520,6 +532,25 @@ static int Average(const TuiImage *m, double x0, double y0, double x1, double y1
     if (sum[3] * 2 <= n * 255) return CLEAR;
     return (int)(sum[0] / sum[3] + 0.5) << 16 | (int)(sum[1] / sum[3] + 0.5) << 8 | (int)(sum[2] / sum[3] + 0.5);
 }
+
+int TuiImage_Pixels(const char *name, int *w, int *h)
+{
+    TuiImage *m = *name ? Existing(name) : NULL;
+    *w = m ? m->px.w : 0;
+    *h = m ? m->px.h : 0;
+    return m != NULL;
+}
+
+int TuiImage_Color(TuiImage *img, double x0, double y0, double x1, double y1, int *color)
+{
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 <= x0 || y1 <= y0) return 0;
+    *color = Average(img, x0, y0, x1, y1);
+    return *color != CLEAR;
+}
+
+const char *TuiImage_Text(const TuiImage *img) { return img->text; }
 
 static const Grid *GetGrid(TuiImage *m, int row)
 {
