@@ -1,0 +1,199 @@
+"""標準のtkinterのソースから、端末版のモジュールを作る。
+
+標準の_tkinterは、Tkを初期化せず、Tclだけで起動できる。そこへTclのloadコマンドでtktuiを読み込む。
+"""
+import atexit
+import builtins
+import ctypes
+import importlib
+import importlib.abc
+import importlib.machinery
+import importlib.util
+import os
+import sys
+import types
+
+from ._output import Held
+
+try:
+    import _tkinter
+except ImportError as e:
+    raise ImportError("tktuiinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk): %s" % e,
+                      name="_tkinter") from e
+
+PACKAGE = __name__.rpartition(".")[0]
+LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tktui.dll" if os.name == "nt" else "libtktui.so")
+SUBMODULES = ("constants", "font", "ttk", "messagebox", "simpledialog", "filedialog", "colorchooser",
+              "commondialog", "dialog", "scrolledtext", "dnd")
+_QUIT = "_tktuiinter_quit"
+
+_original = importlib.util.find_spec("tkinter")
+if _original is None:
+    raise ImportError("tktuiinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk)", name="tkinter")
+if not os.path.exists(LIBRARY):
+    raise ImportError("%s is missing" % LIBRARY)
+_lib = ctypes.CDLL(LIBRARY)
+
+
+# ------------------------------------------------ _tkinterの代わりに見せるもの
+
+def _create(screenName=None, baseName="", className="Tk", interactive=False, wantobjects=True,
+            wantTk=True, sync=False, use=None):
+    tk = _tkinter.create(None, baseName, className, interactive, wantobjects, False, False, None)
+    if wantTk:
+        _load_tk(tk)
+    return tk
+
+
+def _load_tk(tk):
+    tk.call("load", LIBRARY, "Tktui")
+    # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tktuiの窓は数えないので、自分で終わらせる。
+    tk.createcommand(_QUIT, lambda *args: _loops and tk.quit())
+    tk.call("trace", "add", "command", ".", "delete", _QUIT)
+
+
+_shim = types.ModuleType("_tkinter", _tkinter.__doc__)
+_shim.__dict__.update({k: v for k, v in vars(_tkinter).items() if not k.startswith("__")})
+_shim.create = _create
+
+_loops = 0
+
+
+def _has_window(tk):
+    return bool(tk.call("info", "commands", "."))
+
+
+def _mainloop(tk):
+    global _loops
+    if not _has_window(tk):
+        return
+    _loops += 1
+    try:
+        tk.mainloop(-1)
+    finally:
+        _loops -= 1
+        # 入れ子のときは、窓が無くなったことを外側にも伝える。
+        if _loops and not _has_window(tk):
+            tk.quit()
+
+
+# ------------------------------------------------------ ソースの読み込み
+
+def _import(name, globals=None, locals=None, fromlist=(), level=0):
+    """端末版のモジュールの中で使うimport。tkinterを端末版に読み替える。"""
+    if level == 0:
+        if name == "_tkinter":
+            return _shim
+        if name == "tkinter" or name.startswith("tkinter."):
+            name = PACKAGE + name[len("tkinter"):]
+    return builtins.__import__(name, globals, locals, fromlist, level)
+
+
+_builtins = dict(vars(builtins), __import__=_import)
+
+
+class _Loader(importlib.abc.Loader):
+    def __init__(self, spec):
+        self._spec = spec
+
+    def create_module(self, spec):
+        return None
+
+    def exec_module(self, module):
+        module.__dict__["__builtins__"] = _builtins
+        exec(self._spec.loader.get_code(self._spec.name), module.__dict__)
+
+    def get_source(self, fullname):
+        return self._spec.loader.get_source(self._spec.name)
+
+
+class _Finder(importlib.abc.MetaPathFinder):
+    """tktuiinter.ttk などを、tkinterのttk.pyなどから作る。"""
+
+    def find_spec(self, fullname, path=None, target=None):
+        parent, _, name = fullname.rpartition(".")
+        if parent != PACKAGE or name not in SUBMODULES:
+            return None
+        spec = importlib.machinery.PathFinder.find_spec("tkinter." + name, _original.submodule_search_locations)
+        if spec is None:
+            return None
+        return importlib.util.spec_from_file_location(fullname, spec.origin, loader=_Loader(spec))
+
+
+def fill(namespace):
+    """tktuiinterの中身を作る。"""
+    sys.meta_path.append(_Finder())
+    namespace["__builtins__"] = _builtins
+    exec(_original.loader.get_code("tkinter"), namespace)
+
+    Tk = namespace["Tk"]
+    get_default_root = namespace["_get_default_root"]
+
+    def mainloop(n=0):
+        """Run the main loop of Tcl."""
+        _mainloop(get_default_root("run the main loop").tk)
+
+    def misc_mainloop(self, n=0):
+        """Call the mainloop of Tk."""
+        _mainloop(self.tk)
+
+    def loadtk(self):
+        if not self._tkloaded:
+            _load_tk(self.tk)
+            self._loadtk()
+
+    original_report = Tk.report_callback_exception
+
+    def report_callback_exception(self, exc, val, tb):
+        """標準エラー出力に書くだけでは気づけないので、画面でも知らせる。"""
+        original_report(self, exc, val, tb)
+        if _lib.Tktui_ScreenIsOpen():
+            import traceback
+            try:
+                self.tk.call("set", "errorInfo", "".join(traceback.format_exception(exc, val, tb)))
+                self.tk.call("after", "idle", ("bgerror", "%s: %s" % (exc.__name__, val)))
+            except _tkinter.TclError:
+                pass
+
+    namespace["mainloop"] = mainloop
+    namespace["Misc"].mainloop = misc_mainloop
+    Tk.loadtk = loadtk
+    Tk.report_callback_exception = report_callback_exception
+    _install_output()
+
+
+def replace_tkinter():
+    """このプロセスのtkinterを、すべて端末版にする(python -m tktuiinter のとき)。"""
+    sys.modules["tkinter"] = sys.modules[PACKAGE]
+    for name in SUBMODULES:
+        try:
+            sys.modules["tkinter." + name] = importlib.import_module(PACKAGE + "." + name)
+        except ModuleNotFoundError:
+            pass
+
+
+# ---------------------------------------------------------- 出力と終了
+
+def _shutdown():
+    """端末を元に戻し、ためておいた出力を書く。"""
+    _lib.Tktui_Shutdown()
+    for s in (sys.stdout, sys.stderr):
+        if isinstance(s, Held):
+            s.flush()
+
+
+def _install_output():
+    for name in ("stdout", "stderr"):
+        stream = getattr(sys, name)
+        if stream is not None and stream.isatty():
+            setattr(sys, name, Held(stream, _lib.Tktui_ScreenIsOpen))
+    atexit.register(_shutdown)
+
+    # 捕まえられなかった例外は、端末を戻してから表示する。
+    previous = sys.excepthook
+
+    def excepthook(*args):
+        _shutdown()
+        previous(*args)
+
+    sys.excepthook = excepthook

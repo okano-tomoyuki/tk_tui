@@ -1,0 +1,270 @@
+"""Pythonのtkinterを端末に表示するパッケージ(tktuiinter)のテスト。
+
+実行: make python-test
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PACKAGE = os.environ.get("TKTUIINTER_PATH", os.path.join(os.path.dirname(HERE), "build", "python"))
+
+
+def run(code, *args, module=False, **env):
+    """別のプロセスで実行し、(終了コード, 標準出力, 標準エラー出力)を返す。"""
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "app.py")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(textwrap.dedent(code))
+        cmd = [sys.executable] + (["-m", "tktuiinter"] if module else []) + [path, *args]
+        e = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="80x24", PYTHONIOENCODING="utf-8")
+        e.update(env)
+        p = subprocess.run(cmd, env=e, capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+        return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
+
+
+class Loading(unittest.TestCase):
+    def test_import(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            from tktuiinter import ttk, messagebox, filedialog, colorchooser, dnd
+            import tktuiinter.font as font
+            print(tk.ttk is ttk, ttk.Button.__mro__[1].__module__, issubclass(font.Font, object))
+            r = tk.Tk()
+            print(r.tk.call("tk", "windowingsystem"), tk.Label().master is r)
+            """)
+        self.assertEqual((rc, out), (0, "True tktuiinter.ttk True\ntui True\n"), err)
+
+    def test_tkinter_is_untouched(self):
+        rc, out, err = run("""
+            import tkinter, tkinter.ttk
+            before = dict(vars(tkinter))
+            import tktuiinter as tk
+            from tktuiinter import ttk
+            import tkinter.font
+            print(tk.Tk is not tkinter.Tk, ttk.Button is not tkinter.ttk.Button, tk.TclError is tkinter.TclError)
+            print(all(getattr(tkinter, k) is v for k, v in before.items() if k != "__builtins__"))
+            tk.Tk()
+            print(tkinter._default_root, tkinter.Tcl().eval("info commands winfo"))
+            """)
+        self.assertEqual((rc, out), (0, "True True True\nTrue\nNone \n"), err)
+
+    def test_mainloop(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            r = tk.Tk()
+            r.after(1, r.quit)
+            r.mainloop()
+            print("quit", r.winfo_exists())
+            def nested():
+                r.after(1, r.destroy)
+                r.mainloop()
+                print("inner")
+            r.after(1, nested)
+            tk.mainloop()
+            print("outer")
+            r = tk.Tk()
+            r.after(1, lambda: r.tk.eval("destroy ."))
+            r.mainloop()
+            r = tk.Tcl()
+            r.loadtk()
+            r.destroy()
+            print("end")
+            """)
+        self.assertEqual((rc, out), (0, "quit 1\ninner\nouter\nend\n"), err)
+
+    def test_star_import(self):
+        rc, out, err = run("from tktuiinter import *\nprint(Tk().winfo_class(), END)")
+        self.assertEqual((rc, out), (0, "Tk end\n"), err)
+
+    def test_run_unchanged_script(self):
+        rc, out, err = run("""
+            import sys, tkinter
+            print(__name__, sys.argv[1:], tkinter.Tk().tk.call("tk", "windowingsystem"))
+            """, "a", "b", module=True)
+        self.assertEqual((rc, out), (0, "__main__ ['a', 'b'] tui\n"), err)
+
+    def test_unchanged_library(self):
+        rc, out, err = run("""
+            import turtle, tkinter.ttk, tktuiinter
+            turtle.forward(50)
+            print(turtle.pos(), turtle.getcanvas().tk.call("tk", "windowingsystem"), tkinter is tktuiinter)
+            """, module=True)
+        self.assertEqual((rc, out), (0, "(50.00,0.00) tui True\n"), err)
+
+    def test_exit_code(self):
+        self.assertEqual(run("import tkinter, sys\ntkinter.Tk()\nsys.exit(3)", module=True)[0], 3)
+
+    def test_uncaught_exception(self):
+        rc, out, err = run("import tkinter\ntkinter.Tk()\nraise RuntimeError('x')", module=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("RuntimeError: x", err)
+
+
+def gui(body):
+    """rootを用意した中でbodyを実行し、標準出力を返す。"""
+    code = ("import tkinter as tk\nfrom tkinter import ttk, messagebox, simpledialog, scrolledtext, font\n"
+            "root = tk.Tk()\nscreen = lambda: [s.rstrip() for s in root.tk.splitlist(root.tk.call('tktui::screen'))]\n"
+            "inject = lambda *a: (root.tk.call('tktui::inject', *a), root.update())\n") + textwrap.dedent(body)
+    rc, out, err = run(code, module=True)
+    if rc or err:
+        raise AssertionError("exit %d\n%s%s" % (rc, out, err))
+    return out
+
+
+class Widgets(unittest.TestCase):
+    def test_tk_widgets(self):
+        names = ("Frame LabelFrame Label Button Checkbutton Radiobutton Entry Spinbox Listbox Scrollbar Scale "
+                 "PanedWindow Text Canvas Menu Menubutton Toplevel")
+        out = gui("""
+            for n in %r.split():
+                w = getattr(tk, n)(root)
+                assert w.winfo_class(), n
+                options = w.configure()
+                for k, v in options.items():
+                    if len(v) == 5:
+                        assert w.cget(k) is not None
+                w.configure({k: w.cget(k) for k, v in options.items() if len(v) == 5 and k not in ("class", "container", "visual", "colormap", "screen", "use")})
+                w.destroy()
+            print("ok")
+            """ % names)
+        self.assertEqual(out, "ok\n")
+
+    def test_ttk_widgets(self):
+        names = ("Frame LabelFrame Label Button Checkbutton Radiobutton Entry Combobox Spinbox Menubutton Notebook "
+                 "Panedwindow Progressbar Scale LabeledScale Scrollbar Separator Treeview OptionMenu")
+        out = gui("""
+            v = tk.StringVar()
+            for n in %r.split():
+                c = getattr(ttk, n)
+                w = c(root, v, "a", "a", "b") if n == "OptionMenu" else c(root)
+                w.configure()
+                w.state()
+                w.destroy()
+            print("ok")
+            """ % names)
+        self.assertEqual(out, "ok\n")
+
+    def test_layout_and_variable(self):
+        out = gui("""
+            v = tk.StringVar(value="太郎")
+            tk.Label(root, text="名前").grid(row=0, column=0)
+            e = tk.Entry(root, textvariable=v, width=8)
+            e.grid(row=0, column=1)
+            e.focus_set()
+            e.icursor("end")
+            root.update()
+            inject("key", "x")
+            print(v.get(), screen()[0].strip())
+            """)
+        self.assertEqual(out, "太郎x 名前太郎x\n")
+
+    def test_button_and_events(self):
+        out = gui("""
+            log = []
+            b = tk.Button(root, text="押す", command=lambda: log.append("cmd"))
+            b.place(x=0, y=0)
+            b.bind("<Button-1>", lambda e: log.append((e.x, e.y, e.num, e.widget is b, e.type == tk.EventType.ButtonPress)))
+            root.bind("<Control-s>", lambda e: log.append((e.keysym, e.state & 4)))
+            root.update()
+            inject("press", 1, 2, 0)
+            inject("release", 1, 2, 0)
+            inject("key", "s", "Control")
+            print(log)
+            """)
+        self.assertEqual(out, "[(2, 0, 1, True, True), 'cmd', ('s', 4)]\n")
+
+    def test_messagebox_and_simpledialog(self):
+        out = gui("""
+            root.after(50, lambda: inject("key", "Return"))
+            print(messagebox.askyesno("t", "よいですか"))
+            def answer():
+                for k in "42":
+                    inject("key", k)
+                inject("key", "Return")
+            root.after(50, answer)
+            print(simpledialog.askinteger("t", "数", parent=root))
+            """)
+        self.assertEqual(out, "True\n42\n")
+
+    def test_canvas_and_treeview(self):
+        out = gui("""
+            c = tk.Canvas(root, width=160, height=64)
+            i = c.create_rectangle(10, 10, 50, 50, fill="red", tags=("a", "b"))
+            c.move("a", 5, 5)
+            print(c.coords(i), c.bbox("all"), c.find_overlapping(0, 0, 20, 20), c.itemcget(i, "fill"), c.gettags(i))
+            t = ttk.Treeview(root, columns=("x",))
+            p = t.insert("", "end", text="親", values=("1",))
+            k = t.insert(p, "end", text="子")
+            print(t.get_children(), t.get_children(p) == (k,), t.item(p, "values"), t.item(p)["text"])
+            """)
+        self.assertEqual(out, "[15.0, 15.0, 55.0, 55.0] (14, 14, 56, 56) (1,) red ('a', 'b')\n('I001',) True ('1',) 親\n")
+
+    def test_value_types(self):
+        out = gui("""
+            t = ttk.Treeview(root, columns=("a", "b c"))
+            c = ttk.Combobox(root, values=("x", "y z"))
+            s = ttk.Scale(root, from_=0, to=10, value=4)
+            b = ttk.Button(root, text="b")
+            b.state(["disabled"])
+            print(t["columns"], c["values"], s.get() + 1, b.state(), root.resizable(), root.winfo_rgb("red"))
+            print(tk.Entry(root)["justify"] == "left", root.nametowidget(root.winfo_pathname(b.winfo_id())) is b)
+            """)
+        self.assertEqual(out, "('a', 'b c') ('x', 'y z') 5 ('disabled',) (1, 1) (65535, 0, 0)\nTrue True\n")
+
+    def test_scrolledtext(self):
+        out = gui("""
+            t = scrolledtext.ScrolledText(root, width=20, height=4)
+            t.pack()
+            t.insert("1.0", "\\n".join("line %d" % i for i in range(20)))
+            t.tag_configure("b", foreground="red")
+            t.tag_add("b", "1.0", "1.4")
+            t.see("end")
+            root.update()
+            print(t.index("end-1c"), t.tag_ranges("b")[0], t.search("line 7", "1.0"), t.yview()[1])
+            """)
+        self.assertEqual(out, "20.7 1.0 8.0 1.0\n")
+
+    def test_photoimage_and_font(self):
+        out = gui("""
+            p = tk.PhotoImage(width=4, height=2)
+            p.put("#ff0000", to=(0, 0, 4, 2))
+            print(p.width(), p.get(1, 1), p.zoom(2).width())
+            f = font.Font(family="x", size=10, weight="bold")
+            print(f.actual("weight"), f.measure("あa") > 0, "TkDefaultFont" in font.names())
+            """)
+        self.assertEqual(out, "4 (255, 0, 0) 8\nbold True True\n")
+
+    def test_after_and_threads(self):
+        out = gui("""
+            import threading, queue
+            q = queue.Queue()
+            def poll():
+                try:
+                    print(q.get_nowait())
+                    root.destroy()
+                except queue.Empty:
+                    root.after(10, poll)
+            threading.Thread(target=lambda: (root.event_generate("<<Foo>>"), q.put("done"))).start()
+            root.bind("<<Foo>>", lambda e: print("foo"))
+            root.after(10, poll)
+            root.mainloop()
+            """)
+        self.assertEqual(out, "foo\ndone\n")
+
+    def test_second_root_after_destroy(self):
+        out = gui("""
+            root.destroy()
+            r = tk.Tk()
+            tk.Label(r, text="again").pack()
+            r.update()
+            print([s for s in map(str.strip, r.tk.splitlist(r.tk.call("tktui::screen"))) if s])
+            """)
+        self.assertEqual(out, "['again']\n")
+
+
+if __name__ == "__main__":
+    unittest.main()

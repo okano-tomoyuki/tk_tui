@@ -162,6 +162,30 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         if (ParseGeometry(interp, t, Tcl_GetString(objv[3])) != TCL_OK) return TCL_ERROR;
         TuiApp_Relayout(app);
         return TCL_OK;
+    case ICONNAME:
+        if (objc == 3) { SetStr(interp, t->iconName ? t->iconName : ""); return TCL_OK; }
+        {
+            const char *s = Tcl_GetString(objv[3]);
+            if (t->iconName) ckfree(t->iconName);
+            t->iconName = strcpy(ckalloc(strlen(s) + 1), s);
+        }
+        return TCL_OK;
+    case ATTRIBUTES: {
+        /* 端末には該当するものが無いので、設定は無視し、値は常に既定のものを返す。 */
+        static const char *const attrs[] = {"-alpha", "1.0", "-topmost", "0", "-zoomed", "0", "-fullscreen", "0", "-type", "", NULL};
+        Tcl_Obj *l;
+        int i;
+        if (objc > 4) return TCL_OK;
+        if (objc == 4) {
+            const char *s = Tcl_GetString(objv[3]);
+            for (i = 0; attrs[i]; i += 2) if (strcmp(attrs[i], s) == 0) SetStr(interp, attrs[i + 1]);
+            return TCL_OK;
+        }
+        l = Tcl_NewListObj(0, NULL);
+        for (i = 0; attrs[i]; i++) Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(attrs[i], -1));
+        Tcl_SetObjResult(interp, l);
+        return TCL_OK;
+    }
     case WITHDRAW:
     case ICONIFY:
         t->withdrawn = 1;
@@ -204,6 +228,7 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
     case RESIZABLE:
         if (objc == 3) {
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", t->resizableW, t->resizableH));
+            TuiResult_List(interp);
             return TCL_OK;
         }
         if (objc != 5) {
@@ -221,6 +246,7 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
             if (k == MINSIZE) { a = t->minW > 0 ? t->minW : 1; b = t->minH > 0 ? t->minH : 1; }
             else ScreenSize(app, &a, &b);
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", a, b));
+            TuiResult_List(interp);
             return TCL_OK;
         }
         if (objc != 5) {
@@ -276,24 +302,32 @@ int TuiBell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv
 
 /* ----------------------------------------------------------------- winfo */
 
+/* ウィンドウごとに違う、正の整数。 */
+static unsigned WinId(const Win *w) { return (unsigned)(((size_t)(const void *)w >> 3) & 0x7FFFFFFF); }
+
 int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {
-        "children", "class", "containing", "depth", "exists", "fpixels", "geometry", "height", "id",
-        "ismapped", "manager", "name", "parent", "pixels", "pointerx", "pointerxy", "pointery",
-        "reqheight", "reqwidth", "rgb", "rootx", "rooty", "screen", "screenheight", "screenwidth",
+        "cells", "children", "class", "colormapfull", "containing", "depth", "exists", "fpixels", "geometry", "height", "id",
+        "interps", "ismapped", "manager", "name", "parent", "pathname", "pixels", "pointerx", "pointerxy", "pointery",
+        "reqheight", "reqwidth", "rgb", "rootx", "rooty", "screen", "screencells", "screendepth", "screenheight",
+        "screenmmheight", "screenmmwidth", "screenvisual", "screenwidth", "server",
         "toplevel", "viewable", "visual", "vrootheight", "vrootwidth", "vrootx", "vrooty", "width",
         "x", "y", NULL};
     enum {
-        CHILDREN, CLASS, CONTAINING, DEPTH, EXISTS, FPIXELS, GEOMETRY, HEIGHT, ID, ISMAPPED, MANAGER,
-        NAME, PARENT, PIXELS, POINTERX, POINTERXY, POINTERY, REQHEIGHT, REQWIDTH, RGB, ROOTX, ROOTY,
-        SCREEN, SCREENHEIGHT, SCREENWIDTH, TOPLEVEL, VIEWABLE, VISUAL, VROOTHEIGHT, VROOTWIDTH,
+        CELLS, CHILDREN, CLASS, COLORMAPFULL, CONTAINING, DEPTH, EXISTS, FPIXELS, GEOMETRY, HEIGHT, ID, INTERPS, ISMAPPED, MANAGER,
+        NAME, PARENT, PATHNAME, PIXELS, POINTERX, POINTERXY, POINTERY, REQHEIGHT, REQWIDTH, RGB, ROOTX, ROOTY,
+        SCREEN, SCREENCELLS, SCREENDEPTH, SCREENHEIGHT, SCREENMMHEIGHT, SCREENMMWIDTH, SCREENVISUAL, SCREENWIDTH, SERVER, TOPLEVEL, VIEWABLE, VISUAL, VROOTHEIGHT, VROOTWIDTH,
         VROOTX, VROOTY, WIDTH, X, Y };
     static const char *const mgrs[] = {"", "pack", "grid", "place", "wm", ""};
     App *app = (App *)cd;
     Win *w;
     int k, a, b;
 
+    if (objc == 2 && strcmp(Tcl_GetString(objv[1]), "interps") == 0) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj(app->appName, -1));
+        return TCL_OK;
+    }
     if (objc < 3) {
         Tcl_WrongNumArgs(interp, 1, objv, "option ?arg ...?");
         return TCL_ERROR;
@@ -303,6 +337,18 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
         w = app->root ? TuiWin_Find(app, Tcl_GetString(objv[2])) : NULL;
         SetInt(interp, w && !(w->flags & WF_DEAD));
         return TCL_OK;
+    }
+    if (k == PATHNAME) {
+        Tcl_HashSearch s;
+        Tcl_HashEntry *e;
+        const char *id = Tcl_GetString(objv[objc - 1]);
+        if (Tcl_GetIntFromObj(interp, objv[objc - 1], &a) != TCL_OK) return TCL_ERROR;
+        for (e = Tcl_FirstHashEntry(&app->windows, &s); e; e = Tcl_NextHashEntry(&s)) {
+            w = (Win *)Tcl_GetHashValue(e);
+            if (WinId(w) == (unsigned)a) { SetStr(interp, w->path); return TCL_OK; }
+        }
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("window id \"%s\" doesn't exist in this application", id));
+        return TCL_ERROR;
     }
     if (k == CONTAINING) {
         int i = 2;
@@ -340,7 +386,7 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case HEIGHT:   TuiCanvas_Unit(w, &a, &b); SetInt(interp, w->h * b); break;
     case X:        SetInt(interp, w->x); break;
     case Y:        SetInt(interp, w->y); break;
-    case ID:       Tcl_SetObjResult(interp, Tcl_ObjPrintf("%p", (void *)w)); break;
+    case ID:       Tcl_SetObjResult(interp, Tcl_ObjPrintf("0x%x", WinId(w))); break;
     case ISMAPPED: SetInt(interp, !!(w->flags & WF_MAPPED)); break;
     case VIEWABLE: SetInt(interp, TuiWin_Viewable(w)); break;
     case MANAGER:  SetStr(interp, w->mgr == MGR_CONTAINER ? w->master->container->name : mgrs[w->mgr]); break;
@@ -363,6 +409,18 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case VROOTHEIGHT:
         ScreenSize(app, &a, &b);
         SetInt(interp, k == SCREENWIDTH || k == VROOTWIDTH ? a : b);
+        break;
+    case CELLS:
+    case SCREENCELLS:  SetInt(interp, 256); break;
+    case COLORMAPFULL: SetInt(interp, 0); break;
+    case INTERPS:      SetStr(interp, app->appName); break;
+    case SCREENDEPTH:  SetInt(interp, 24); break;
+    case SCREENVISUAL: SetStr(interp, "truecolor"); break;
+    case SERVER:       SetStr(interp, "tktui"); break;
+    case SCREENMMWIDTH:                    /* 1セルを、96dpiの8x16ピクセルとみなす */
+    case SCREENMMHEIGHT:
+        ScreenSize(app, &a, &b);
+        SetInt(interp, (int)((k == SCREENMMWIDTH ? a * 8 : b * 16) * 25.4 / 96 + 0.5));
         break;
     case VROOTX:
     case VROOTY:    SetInt(interp, 0); break;

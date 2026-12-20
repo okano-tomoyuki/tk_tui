@@ -42,7 +42,7 @@ typedef struct Notebook {
 static const OptSpec specs[] = {
     {"-width", "width", "Width", "0", OPT_INT, OFF(width)},
     {"-height", "height", "Height", "0", OPT_INT, OFF(height)},
-    {"-padding", "padding", "Padding", "", OPT_STRING, OFF(padding)},
+    {"-padding", "padding", "Padding", "", OPT_LIST, OFF(padding)},
     {"-takefocus", "takeFocus", "TakeFocus", "ttk::takefocus", OPT_STRING, -1},
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1},
     {"-style", "style", "Style", "", OPT_STRING, -1},
@@ -50,7 +50,7 @@ static const OptSpec specs[] = {
     END
 };
 static const OptSpec tabSpecs[] = {
-    {"-padding", "", "", "0", OPT_STRING, TOFF(padding)},
+    {"-padding", "", "", "0", OPT_LIST, TOFF(padding)},
     {"-sticky", "", "", "nsew", OPT_STRING, TOFF(sticky)},
     {"-state", "", "", "normal", OPT_STRING, TOFF(state)},
     {"-text", "", "", "", OPT_STRING, TOFF(text)},

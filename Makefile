@@ -3,6 +3,7 @@
 #   make            ライブラリとtuishをビルドする
 #   make test       自動テストを実行する
 #   make CURSES=1   cursesのバックエンドも組み込む(出力先はbuild/make-curses)
+#   make python     Pythonのtkinterを端末に表示するパッケージを作る(make python-testでテスト)
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
 # Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
@@ -69,9 +70,32 @@ $(BUILD)/%.o: %.c
 test: $(TUISH)
 	TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl
 
+# Tclのloadで読み込める拡張(stubを使い、読み込んだ側のTclで動く)と、それを使うPythonのパッケージ。
+# stubを使うとTclのヘッダが-pedanticの警告を出すので、ここでは付けない。
+PYTHON ?= python3
+PY_OUT = build/python/tktuiinter
+EXT_CFLAGS = -std=c99 -Wall -Wextra -fPIC -fvisibility=hidden -DTKTUI_BUILD_SHARED -DUSE_TCL_STUBS
+ifeq ($(OS),Windows_NT)
+  EXT = $(PY_OUT)/tktui.dll
+  EXT_LIBS ?= -ltclstub86 -static-libgcc
+else
+  EXT = $(PY_OUT)/libtktui.so
+  EXT_LIBS ?= -ltclstub8.6 -lm
+endif
+
+python: $(EXT)
+	cp python/tktuiinter/*.py $(PY_OUT)/
+
+python-test: python
+	$(PYTHON) test/test_python.py
+
+$(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
+	@mkdir -p $(PY_OUT)
+	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(EXT_LIBS)
+
 clean:
-	rm -rf $(BUILD)
+	rm -rf $(BUILD) build/python
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean
+.PHONY: all test clean python python-test

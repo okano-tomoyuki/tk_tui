@@ -381,6 +381,24 @@ static void AppendQuoted(Tcl_DString *ds, const char *s)
     Tcl_DStringSetLength(ds, old + n);
 }
 
+/* %N。文字はコードポイント、それ以外はXの番号。 */
+static int KeysymNumber(const Ev *ev)
+{
+    static const struct { const char *name; int n; } map[] = {
+        {"BackSpace", 0xFF08}, {"Tab", 0xFF09}, {"Return", 0xFF0D}, {"Escape", 0xFF1B}, {"Home", 0xFF50}, {"Left", 0xFF51},
+        {"Up", 0xFF52}, {"Right", 0xFF53}, {"Down", 0xFF54}, {"Prior", 0xFF55}, {"Next", 0xFF56}, {"End", 0xFF57},
+        {"Insert", 0xFF63}, {"Delete", 0xFFFF}
+    };
+    size_t i;
+    int f;
+    if (ev->ch) return ev->ch < 0x100 ? (int)ev->ch : (int)(0x1000000 + ev->ch);
+    for (i = 0; i < sizeof map / sizeof map[0]; i++) if (strcmp(map[i].name, ev->name) == 0) return map[i].n;
+    return sscanf(ev->name, "F%d", &f) == 1 ? 0xFFBD + f : 0;
+}
+
+/* %T。Xのイベント番号に合わせる(Pythonのevent.typeなどで使われる)。EvTypeの順。 */
+static const int xTypes[] = {0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 22, 19, 18, 17, 12, 15, 38, 36, 37, 35};
+
 static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
 {
     static unsigned long serial;
@@ -408,7 +426,7 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
         switch (p[1]) {
         case '%': v = "%"; break;
         case 'W': v = w->path; break;
-        case 'T': sprintf(buf, "%d", (int)ev->type); v = buf; break;
+        case 'T': sprintf(buf, "%d", xTypes[ev->type]); v = buf; break;
         case '#': sprintf(buf, "%lu", serial); v = buf; break;
         case 'E': v = "0"; break;
         case 't': {
@@ -428,7 +446,7 @@ static Tcl_Obj *Expand(Win *w, const Ev *ev, const char *s)
         case 'w': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->w * cw);
         case 'h': NUM(ev->type == EV_CONFIGURE || ev->type == EV_EXPOSE, w->h * ch);
         case 'k':
-        case 'N': NUM(key, ev->ch);
+        case 'N': NUM(key, KeysymNumber(ev));
         case 'K': if (key) v = ev->name; break;
         case 'A':
             if (key) {

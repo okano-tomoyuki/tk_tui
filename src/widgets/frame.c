@@ -40,7 +40,7 @@ typedef struct Frame {
     {"-borderwidth", "borderWidth", "BorderWidth", bdDef, OPT_PIXELS, OFF(bd)}, \
     {"-class", "class", "Class", cls, OPT_STRING, -1}, \
     {"-height", "height", "Height", "0", OPT_PIXELS, OFF(height)}, \
-    {"-padding", "padding", "Pad", "", OPT_STRING, OFF(padding)}, \
+    {"-padding", "padding", "Pad", "", OPT_LIST, OFF(padding)}, \
     {"-relief", "relief", "Relief", reliefDef, OPT_RELIEF, OFF(relief)}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
     {"-width", "width", "Width", "0", OPT_PIXELS, OFF(width)}, \

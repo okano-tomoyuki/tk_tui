@@ -110,6 +110,7 @@ void TuiPlatform_UnwatchInput(void)
 static struct termios original, raw;
 static const char *enterText, *leaveText;
 static volatile sig_atomic_t opened, resumed;
+static pid_t owner;                  /* forkした子プロセスは、親の画面に触れない */
 
 static const int fatal[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGILL};
 enum { FATAL = sizeof fatal / sizeof fatal[0] };
@@ -149,7 +150,7 @@ static void Enter(void)
 /* 端末を戻してから、本来の動作(終了)に任せる。SA_RESETHANDで、既定の動作に戻してある。 */
 static void OnFatal(int sig)
 {
-    if (opened) { opened = 0; Leave(); }
+    if (opened && getpid() == owner) { opened = 0; Leave(); }
     raise(sig);
 }
 
@@ -157,7 +158,7 @@ static void OnStop(int sig)
 {
     int saved = errno;
     (void)sig;
-    if (opened) Leave();
+    if (opened && getpid() == owner) Leave();
     raise(SIGSTOP);
     errno = saved;
 }
@@ -166,7 +167,7 @@ static void OnCont(int sig)
 {
     int saved = errno;
     (void)sig;
-    if (opened) {
+    if (opened && getpid() == owner) {
         Enter();
         resumed = 1;
         OnWinch(0);
@@ -211,6 +212,7 @@ int TuiPlatform_OpenTerminal(const char *enter, const char *leave)
     for (i = 0; i < FATAL; i++) Catch(fatal[i], OnFatal, (int)SA_RESETHAND, &oldFatal[i]);
     Catch(SIGTSTP, OnStop, SA_RESTART, &oldStop);
     Catch(SIGCONT, OnCont, SA_RESTART, &oldCont);
+    owner = getpid();
     opened = 1;
     Enter();
     return 1;
@@ -221,6 +223,7 @@ void TuiPlatform_CloseTerminal(void)
     int i;
     if (!opened) return;
     opened = 0;
+    if (getpid() != owner) return;
     Leave();
     for (i = 0; i < FATAL; i++) Uncatch(fatal[i], OnFatal, &oldFatal[i]);
     Uncatch(SIGTSTP, OnStop, &oldStop);

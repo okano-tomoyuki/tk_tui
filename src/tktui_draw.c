@@ -82,6 +82,7 @@ void TuiScreen_Stop(void)
     backend->stop();
 }
 
+int  Tktui_ScreenIsOpen(void) { return started && backend->watches_terminal; }
 void Tktui_Shutdown(void) { TuiScreen_Stop(); }
 
 void TuiScreen_Size(int *w, int *h) { *w = scrW; *h = scrH; }

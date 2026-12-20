@@ -163,3 +163,19 @@ test tkwait-1.1 {ウィンドウの破棄を待つ} -body {
 test package-1.1 {Tkとして要求できる} -body {
     list [package require Tk] [expr {$tk_version eq "8.6"}] [tk windowingsystem]
 } -result {8.6.0 1 tui}
+
+test winfo-2.1 {winfo idとpathnameは対になる} -body {
+    frame .f
+    list [winfo pathname [winfo id .f]] [expr {[winfo id .f] + 0 > 0}] [catch {winfo pathname 1}]
+} -cleanup cleanupWindows -result {.f 1 1}
+test winfo-2.2 {画面の情報} -body {
+    list [winfo screendepth .] [winfo cells .] [winfo screenmmwidth .] [winfo screenmmheight .] [winfo interps]
+} -result [list 24 256 169 102 [tk appname]]
+test wm-attributes-1.1 {設定は無視し、既定の値を返す} -body {
+    wm attributes . -topmost 1
+    list [wm attributes . -topmost] [dict get [wm attributes .] -alpha]
+} -result {0 1.0}
+test wm-iconname-1.1 {覚えるだけ} -body {
+    wm iconname . 名前
+    wm iconname .
+} -cleanup {wm iconname . {}} -result 名前

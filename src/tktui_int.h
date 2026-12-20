@@ -67,6 +67,7 @@ typedef enum OptType {
     OPT_IMAGES,                        /* ttkの形式。「画像 ?状態 画像 ...?」 */
     OPT_IMAGESLAZY,                    /* 同じ形式だが、存在は確かめない(ttk::treeviewの見出しやタグ) */
     OPT_COMPOUND, OPT_TTKCOMPOUND,
+    OPT_LIST,                          /* 文字列と同じだが、cgetはリストを返す */
     OPT_SYNONYM   /* dbNameが別名の指す先 */
 } OptType;
 
@@ -125,6 +126,8 @@ int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b);
 int  TuiGet_Color(Tcl_Interp *interp, const char *s, int *out);
 int  TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
 /* Tcl_WrongNumArgsと同じ。WidgetClass.commandのobjvを渡すと、パス名から始まる使い方を示す。 */
+/* 文字列の結果を、リストとしても扱えるようにする。Pythonなど、値の型を見る言語のため。 */
+void TuiResult_List(Tcl_Interp *interp);
 void TuiGet_Usage(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *msg);
 int  TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical);
 /* from..toの値をstep刻みで表すのに足りる書式。digitsが正なら、その有効桁数にする。 */
@@ -241,6 +244,7 @@ typedef struct Top {          /* トップレベル固有の情報 */
     Win *next;                /* 重なり順。先頭が最背面 */
     Win *focus;
     char *title;
+    char *iconName;
     int withdrawn, override, resizableW, resizableH;
     int userW, userH;         /* 0なら要求サイズに従う */
     int hasPos, posX, posY, fromRight, fromBottom;

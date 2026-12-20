@@ -2338,6 +2338,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_OK;
     case SCAN:
     case DEBUG:
+        if (objc == 1) Tcl_SetObjResult(interp, Tcl_NewBooleanObj(0));
         return TCL_OK;
     }
     return TCL_CONTINUE;

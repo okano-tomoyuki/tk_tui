@@ -804,6 +804,7 @@ static int PhotoData(Tcl_Interp *interp, TuiImage *m, int objc, Tcl_Obj *const o
     PhotoArgs a;
     Pixels px;
     Tcl_Obj *res;
+    Tcl_Size n;
     int x, y;
     if (ParseArgs(interp, 2, objc, objv, O_BACKGROUND | O_FORMAT | O_FROM | O_GRAYSCALE, 2, "?-option value ...?", &a) != TCL_OK
         || Extract(interp, m, &a, &px) != TCL_OK) return TCL_ERROR;
@@ -826,6 +827,7 @@ static int PhotoData(Tcl_Interp *interp, TuiImage *m, int objc, Tcl_Obj *const o
         }
         res = Tcl_NewStringObj(Tcl_DStringValue(&all), Tcl_DStringLength(&all));
         Tcl_DStringFree(&all);
+        Tcl_ListObjLength(NULL, res, &n);   /* リストとしても扱えるようにする */
     }
     ckfree((char *)px.p);
     if (!res) return TCL_ERROR;
@@ -968,6 +970,7 @@ static int ImageObjCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *con
         if (objc != 4) return Usage(interp, 2, objv, "x y");
         if (PhotoPoint(interp, m, objv[2], objv[3], "get", &p) != TCL_OK) return TCL_ERROR;
         Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d", p[0], p[1], p[2]));
+        TuiResult_List(interp);
         return TCL_OK;
     case 'p': return PhotoPut(interp, m, objc, objv, 0);
     case 'r':

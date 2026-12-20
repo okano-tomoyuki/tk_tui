@@ -94,7 +94,7 @@ typedef struct Entry {
     {"-from", "from", "From", "0", OPT_DOUBLE, OFF(from)}, \
     {"-increment", "increment", "Increment", "1", OPT_DOUBLE, OFF(increment)}, \
     {"-to", "to", "To", "0", OPT_DOUBLE, OFF(to)}, \
-    {"-values", "values", "Values", "", OPT_STRING, OFF(values)}, \
+    {"-values", "values", "Values", "", OPT_LIST, OFF(values)}, \
     {"-wrap", "wrap", "Wrap", "0", OPT_BOOL, OFF(wrap)}
 
 static const OptSpec entrySpecs[] = {
@@ -119,7 +119,7 @@ static const OptSpec comboboxSpecs[] = {
     TTK_ENTRY_OPTS,
     {"-height", "height", "Height", "10", OPT_INT, -1},
     {"-postcommand", "postCommand", "PostCommand", "", OPT_STRING, -1},
-    {"-values", "values", "Values", "", OPT_STRING, OFF(values)},
+    {"-values", "values", "Values", "", OPT_LIST, OFF(values)},
     END
 };
 

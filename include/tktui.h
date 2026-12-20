@@ -21,6 +21,8 @@ extern "C" {
 
 #if defined(_WIN32) && defined(TKTUI_BUILD_SHARED)
 #  define TKTUI_API __declspec(dllexport)
+#elif defined(__GNUC__) && defined(TKTUI_BUILD_SHARED)
+#  define TKTUI_API __attribute__((visibility("default")))
 #else
 #  define TKTUI_API
 #endif
@@ -33,6 +35,9 @@ TKTUI_API int Tktui_Init(Tcl_Interp *interp);
  * 端末が使えないことを先に検出したいときに使い、失敗時はinterpに理由を残す。
  */
 TKTUI_API int Tktui_OpenScreen(Tcl_Interp *interp);
+
+/* 端末の画面を使っている間は真。 */
+TKTUI_API int Tktui_ScreenIsOpen(void);
 
 /* Tk_MainLoop()に相当する。"."が破棄されるまでイベントを処理する。 */
 TKTUI_API void Tktui_MainLoop(void);

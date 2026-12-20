@@ -68,7 +68,7 @@ typedef struct Button {
     {"-compound", "compound", "Compound", "none", OPT_TTKCOMPOUND, OFF(compound)}, \
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
     {"-image", "image", "Image", "", OPT_IMAGES, OFF(image)}, \
-    {"-padding", "padding", "Pad", "", OPT_STRING, OFF(padding)}, \
+    {"-padding", "padding", "Pad", "", OPT_LIST, OFF(padding)}, \
     {"-state", "state", "State", "normal", OPT_STATE, -1}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
     {"-takefocus", "takeFocus", "TakeFocus", focusDef, OPT_STRING, -1}, \

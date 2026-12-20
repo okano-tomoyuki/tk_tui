@@ -210,7 +210,7 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
         if (*s && Tcl_GetIndexFromObj(interp, val, sp->type == OPT_COMPOUND ? classic : ttk, "compound",
                                       TCL_EXACT, &i) != TCL_OK) return TCL_ERROR;
     }
-    if (sp->type == OPT_STRING || sp->type == OPT_IMAGE || sp->type == OPT_IMAGES || sp->type == OPT_IMAGESLAZY
+    if (sp->type == OPT_STRING || sp->type == OPT_LIST || sp->type == OPT_IMAGE || sp->type == OPT_IMAGES || sp->type == OPT_IMAGESLAZY
         || sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
         if (sp->offset >= 0) *(const char **)(void *)((char *)set->rec + sp->offset) = s;
         return TCL_OK;
@@ -366,6 +366,39 @@ void TuiSet_Free(OptSet *set)
     set->opts = NULL;
 }
 
+void TuiResult_List(Tcl_Interp *interp)
+{
+    Tcl_Size n, i;
+    int v;
+    Tcl_Obj **e, *o = Tcl_DuplicateObj(Tcl_GetObjResult(interp));
+    if (Tcl_ListObjGetElements(NULL, o, &n, &e) == TCL_OK)
+        for (i = 0; i < n; i++) Tcl_GetIntFromObj(NULL, e[i], &v);   /* 整数は、整数として扱えるようになる */
+    Tcl_SetObjResult(interp, o);
+}
+
+/*
+ * オプションの値。文字列としては設定されたままだが、型も種類に合わせる。Pythonのtkinterは型を見て値を変換するので、
+ * 内部だけの型(Tcl_GetIndexFromObjが付けるindexなど)を残すと、文字列として比べられない値になる。
+ */
+static Tcl_Obj *Value(const OptSet *set, int i)
+{
+    static const char *const plain[] = {"int", "double", "boolean", "booleanString", "wideInt", "bignum", "list",
+                                        "string", "bytearray", NULL};
+    Tcl_Obj *o = set->opts[i];
+    Tcl_Size n;
+    int k;
+    OptType t = set->specs[i].type;
+    if (t == OPT_LIST && *Tcl_GetString(o)) {
+        o = Tcl_DuplicateObj(o);
+        Tcl_ListObjLength(NULL, o, &n);
+        return o;
+    }
+    if (t == OPT_PIXELS || t == OPT_INT) Tcl_GetIntFromObj(NULL, o, &k);
+    if (!o->typePtr) return o;
+    for (k = 0; plain[k]; k++) if (strcmp(o->typePtr->name, plain[k]) == 0) return o;
+    return Tcl_NewStringObj(Tcl_GetString(o), -1);
+}
+
 static Tcl_Obj *Describe(const OptSet *set, int i)
 {
     const OptSpec *sp = &set->specs[i];
@@ -375,7 +408,7 @@ static Tcl_Obj *Describe(const OptSet *set, int i)
     if (sp->type == OPT_SYNONYM) return Tcl_NewListObj(2, v);
     v[2] = Tcl_NewStringObj(sp->dbClass, -1);
     v[3] = Tcl_NewStringObj(sp->def, -1);
-    v[4] = set->opts[i];
+    v[4] = Value(set, i);
     return Tcl_NewListObj(5, v);
 }
 
@@ -411,7 +444,7 @@ int TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name)
 {
     int i = Lookup(interp, set->specs, Tcl_GetString(name), 1);
     if (i < 0) return TCL_ERROR;
-    Tcl_SetObjResult(interp, set->opts[i]);
+    Tcl_SetObjResult(interp, Value(set, i));
     return TCL_OK;
 }
 
@@ -563,7 +596,10 @@ int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *cons
             Tcl_ListObjAppendElement(NULL, res, Tcl_ObjPrintf("%s%s",
                 objc == 2 && !(old & b) ? "!" : "", names[k].name));
     }
-    Tcl_SetObjResult(interp, res);
+    /* リストではなく文字列で返す。tkinterは、str()で文字列に直してから分けるため。 */
+    Tcl_IncrRefCount(res);
+    Tcl_SetObjResult(interp, Tcl_NewStringObj(Tcl_GetString(res), -1));
+    Tcl_DecrRefCount(res);
     return TCL_OK;
 }
 

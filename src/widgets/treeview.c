@@ -59,12 +59,12 @@ typedef struct Tree {
 #define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 
 static const OptSpec specs[] = {
-    {"-columns", "columns", "Columns", "", OPT_STRING, OFF(columns)},
-    {"-displaycolumns", "displayColumns", "DisplayColumns", "#all", OPT_STRING, OFF(displaycolumns)},
-    {"-show", "show", "Show", "tree headings", OPT_STRING, OFF(show)},
+    {"-columns", "columns", "Columns", "", OPT_LIST, OFF(columns)},
+    {"-displaycolumns", "displayColumns", "DisplayColumns", "#all", OPT_LIST, OFF(displaycolumns)},
+    {"-show", "show", "Show", "tree headings", OPT_LIST, OFF(show)},
     {"-selectmode", "selectMode", "SelectMode", "extended", OPT_STRING, OFF(selectmode)},
     {"-height", "height", "Height", "10", OPT_INT, OFF(height)},
-    {"-padding", "padding", "Pad", "", OPT_STRING, OFF(padding)},
+    {"-padding", "padding", "Pad", "", OPT_LIST, OFF(padding)},
     {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)},
     {"-yscrollcommand", "yScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(yscroll)},
     {"-takefocus", "takeFocus", "TakeFocus", "ttk::takefocus", OPT_STRING, -1},
@@ -77,7 +77,7 @@ enum { IT_TEXT, IT_IMAGE, IT_VALUES, IT_OPEN, IT_TAGS };   /* itemSpecsの並び
 static const OptSpec itemSpecs[] = {
     {"-text", "", "", "", OPT_STRING, (int)offsetof(ItemOpts, text)},
     {"-image", "", "", "", OPT_IMAGES, (int)offsetof(ItemOpts, image)},
-    {"-values", "", "", "", OPT_STRING, -1},
+    {"-values", "", "", "", OPT_LIST, -1},
     {"-open", "", "", "0", OPT_BOOL, (int)offsetof(ItemOpts, open)},
     {"-tags", "", "", "", OPT_STRING, -1},
     END

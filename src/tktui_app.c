@@ -355,6 +355,7 @@ void TuiWin_Destroy(Win *w)
     w->bindtags = NULL;
     if (w->top) {
         if (w->top->title) ckfree(w->top->title);
+        if (w->top->iconName) ckfree(w->top->iconName);
         ckfree((char *)w->top);
         w->top = NULL;
     }
@@ -790,6 +791,10 @@ int Tktui_Init(Tcl_Interp *interp)
     const char *argv0, *slash;
     int i, code;
 
+#ifdef USE_TCL_STUBS
+    /* Tclのloadコマンドで読み込まれたとき。呼び出し側のTclを使う。 */
+    if (!Tcl_InitStubs(interp, "8.6", 0)) return TCL_ERROR;
+#endif
     if (TuiApp_Get(interp)) return TCL_OK;
     if (current) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj(
@@ -848,6 +853,10 @@ int Tktui_Init(Tcl_Interp *interp)
         return TCL_ERROR;
     }
     app->root->top->title = Dup(app->appName);
+    /* 主ウィンドウのクラスは、アプリケーション名の先頭を大文字にしたもの(Tkと同じ)。 */
+    ckfree(app->root->className);
+    app->root->className = Dup(app->appName);
+    app->root->className[0] = (char)toupper((unsigned char)app->root->className[0]);
     TuiFocus_Activate(app, app->root);
     Tcl_ResetResult(interp);
     if (Tcl_PkgProvide(interp, "Tk", TKTUI_TK_PATCH_LEVEL) != TCL_OK) return TCL_ERROR;

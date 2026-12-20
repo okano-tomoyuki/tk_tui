@@ -101,6 +101,27 @@ Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに
 tktui(Linuxではlibmも)をリンクすれば、ソースを変えずにビルドできます。
 
+### Pythonからの利用
+
+既存のtkinterのプログラムを、端末で動かせます。標準の`tkinter`(Linuxでは`sudo apt install python3-tk`)が必要です。
+
+```sh
+make python                                                # build/python に作られる
+PYTHONPATH=build/python python3 -m tktuiinter app.py       # app.pyは変更不要
+```
+
+プログラムの側で切り替えるときは、`import`を置き換えます。
+
+```python
+import tktuiinter as tk          # import tkinter as tk の代わり
+from tktuiinter import ttk, messagebox
+```
+
+置き換えたファイルだけが端末版になります。ほかのファイルの`import tkinter`はウィンドウ版のままで、同時に使えます。
+`python3 -m tktuiinter`で実行すると、使っているライブラリの分も含めて、すべて端末に表示されます。画面を使っている間の`print`は、終了後に表示されます。
+大きさをピクセルで指定しているプログラム(`width=300`の`Frame`など)は、1ピクセルが1文字になるため、調整が必要です。
+Tcl/Tk 8.6を使うPythonが対象です。PillowのImageTkには対応していません。
+
 ## 構成
 
 | 場所 | 内容 |
@@ -110,6 +131,7 @@ tktui(Linuxではlibmも)をリンクすれば、ソースを変えずにビル�
 | `src/backend/` | 描画と入力。Linuxは端末の制御シーケンス、WindowsはコンソールAPI |
 | `src/platform/` | OS依存処理。ビルド時にどちらか一方を選ぶ |
 | `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
+| `python/` | Pythonとの連携(`tktuiinter`)。テストは`make python-test` |
 | `test/` | 自動テスト、本物のTkとの比較(`test/compare`) |
 
 ## ライセンス

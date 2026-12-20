@@ -365,7 +365,10 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     }
     if (strcmp(name, "get") == 0 && objc == 1) {
         if (IsTtk(w)) {
-            Tcl_SetObjResult(interp, Tcl_NewStringObj(TuiOpt_Get(w, "-value"), -1));
+            Tcl_Obj *o = Tcl_NewStringObj(TuiOpt_Get(w, "-value"), -1);
+            double d;
+            Tcl_GetDoubleFromObj(NULL, o, &d);       /* 数値として返す */
+            Tcl_SetObjResult(interp, o);
         } else {
             Format(w, s->value, buf);
             Tcl_SetObjResult(interp, Tcl_NewStringObj(buf, -1));
