@@ -798,3 +798,53 @@ int TuiEvent_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     }
     return TCL_OK;
 }
+
+/* ------------------------------------------------ ウィジェット内のタグの束縛 */
+
+/* ほかのタグと衝突しない名前で、共通の表に入れる。 */
+static Tcl_Obj *PartKey(const Win *w, const char *tag)
+{
+    Tcl_Obj *k = Tcl_ObjPrintf("\001%s\001%s", w->path, tag);
+    Tcl_IncrRefCount(k);
+    return k;
+}
+
+/* objvは「?イベント? ?スクリプト?」。 */
+int TuiBind_PartCmd(Tcl_Interp *interp, Win *w, const char *tag, int objc, Tcl_Obj *const objv[])
+{
+    Tcl_Obj *args[4];
+    int i, code;
+    args[1] = PartKey(w, tag);
+    args[0] = args[1];
+    for (i = 0; i < objc && i < 2; i++) args[i + 2] = objv[i];
+    code = TuiBind_Cmd(w->app, interp, i + 2, args);
+    Tcl_DecrRefCount(args[1]);
+    return code;
+}
+
+void TuiBind_FireParts(Win *w, Ev *ev, Tcl_Obj *tags, Tcl_Obj *except)
+{
+    Tcl_Size n, m = 0, i, j;
+    Tcl_Obj **v, **x = NULL, *keys = Tcl_NewListObj(0, NULL);
+    Tcl_IncrRefCount(keys);
+    Tcl_ListObjGetElements(NULL, tags, &n, &v);
+    if (except) Tcl_ListObjGetElements(NULL, except, &m, &x);
+    for (i = 0; i < n; i++) {
+        for (j = 0; j < m && strcmp(Tcl_GetString(v[i]), Tcl_GetString(x[j])) != 0; j++) {}
+        if (j == m) {
+            Tcl_Obj *k = PartKey(w, Tcl_GetString(v[i]));
+            Tcl_ListObjAppendElement(NULL, keys, k);
+            Tcl_DecrRefCount(k);
+        }
+    }
+    Tcl_ListObjLength(NULL, keys, &n);
+    if (n && !(w->flags & WF_DEAD)) TuiBind_Fire(w, ev, keys);
+    Tcl_DecrRefCount(keys);
+}
+
+void TuiBind_DeletePart(Win *w, const char *tag)
+{
+    Tcl_Obj *k = PartKey(w, tag);
+    TuiBind_DeleteTag(w->app, Tcl_GetString(k));
+    Tcl_DecrRefCount(k);
+}

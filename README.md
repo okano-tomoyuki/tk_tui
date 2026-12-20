@@ -23,8 +23,8 @@ pack .l .e .b
 Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
 
 - 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `listbox` `scrollbar` `text` `menu` `menubutton`
-- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `menubutton` `scrollbar` `separator`
-- 未対応: `canvas` `image` `font` `ttk::treeview` `ttk::notebook`など
+- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `menubutton` `notebook` `scrollbar` `separator` `treeview`
+- 未対応: `canvas` `image` `font` `scale` `spinbox` `panedwindow` `ttk::progressbar`など
 
 ## ビルド
 
@@ -46,13 +46,15 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 スクリプトは、`wish`の代わりに`tuish`で実行します。
 
 ```sh
-build/make/tuish example/widgets.tcl
+build/make/tuish example/widgets.tcl     # ウィジェット一覧
+build/make/tuish example/explorer.tcl .  # ファイルの閲覧(タブとツリー)
 ```
 
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
 MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
 
-Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。`text`の中ではTabが文字として入るため、
+Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。
+`ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
 Ctrl+Tabで移動します。マウスも使えます。
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。

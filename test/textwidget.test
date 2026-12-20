@@ -225,6 +225,13 @@ test textw-6.1 {<<Modified>>は変わったときだけ届く} -setup {
 test textw-6.2 {取り消すものが無い} -setup {textSetup a -undo 1} -body {.t edit undo} \
     -cleanup cleanupWindows -returnCodes error -result {nothing to undo}
 
+test textw-6.3 {続けて行った置き換えは、1回の取り消しで戻る} -setup {textSetup abc -undo 1} -body {
+    .t replace 1.0 1.1 X
+    .t replace 1.1 1.2 Y
+    .t edit undo
+    content
+} -cleanup cleanupWindows -result abc
+
 # ---- 処理中の破棄 ----
 
 test textw-7.1 {<<Modified>>の中で破棄する} -setup {textSetup {}} -body {

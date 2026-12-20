@@ -795,6 +795,8 @@ int Tktui_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiScrollbarClasses);
     RegisterWidgets(app, tuiMenuClasses);
     RegisterWidgets(app, tuiTextClasses);
+    RegisterWidgets(app, tuiNotebookClasses);
+    RegisterWidgets(app, tuiTreeviewClasses);
 
     Tcl_SetVar(interp, "tk_version", TKTUI_TK_VERSION, TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "tk_patchLevel", TKTUI_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);

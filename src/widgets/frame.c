@@ -100,7 +100,7 @@ static void Init(Win *w)
 static int Configured(Tcl_Interp *interp, Win *w)
 {
     Frame *f = (Frame *)w->rec;
-    int pad[4] = {0, 0, 0, 0}, box = HasBox(w, f), i;
+    int pad[4], box = HasBox(w, f);
 
     if (w->wc->kind == KIND_SEPARATOR) {
         if (*f->orient != 'h' && *f->orient != 'v') {
@@ -110,26 +110,7 @@ static int Configured(Tcl_Interp *interp, Win *w)
         }
         return TCL_OK;
     }
-    if (*f->padding) {
-        /* ttkの-paddingは「左 上 右 下」で、省略分は対称に補う。 */
-        Tcl_Obj *o = Tcl_NewStringObj(f->padding, -1), **v;
-        Tcl_Size n;
-        int code = TCL_ERROR;
-        Tcl_IncrRefCount(o);
-        if (Tcl_ListObjGetElements(interp, o, &n, &v) == TCL_OK) {
-            code = TCL_OK;
-            if (n < 1 || n > 4) {
-                Tcl_SetObjResult(interp, Tcl_NewStringObj("Wrong #elements in padding spec", -1));
-                code = TCL_ERROR;
-            }
-            for (i = 0; i < (int)n && code == TCL_OK; i++) code = TuiGet_Pixels(interp, v[i], &pad[i]);
-            if (n == 1) pad[1] = pad[0];
-            if (n <= 2) pad[2] = pad[0];
-            if (n <= 3) pad[3] = pad[1];
-        }
-        Tcl_DecrRefCount(o);
-        if (code != TCL_OK) return TCL_ERROR;
-    }
+    if (TuiGet_Padding(interp, f->padding, pad) != TCL_OK) return TCL_ERROR;
     w->inL = box + f->padx + pad[0];
     w->inT = (box || *f->text) + f->pady + pad[1];
     w->inR = box + f->padx + pad[2];

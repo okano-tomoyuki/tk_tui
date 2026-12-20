@@ -397,6 +397,25 @@ int TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name)
     return TCL_OK;
 }
 
+int TuiSet_Options(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                   OptApplied *applied, void *cd, int *changed)
+{
+    int i;
+    *changed = 0;
+    if (objc == 1) return TuiSet_Cget(interp, set, objv[0]);
+    if (objc == 0) {
+        Tcl_Obj *all = Tcl_NewListObj(0, NULL);
+        for (i = 0; set->specs[i].name; i++) {
+            Tcl_ListObjAppendElement(NULL, all, Tcl_NewStringObj(set->specs[i].name, -1));
+            Tcl_ListObjAppendElement(NULL, all, set->opts[i]);
+        }
+        Tcl_SetObjResult(interp, all);
+        return TCL_OK;
+    }
+    *changed = 1;
+    return Apply(interp, set, objc, objv, 0, applied, cd);
+}
+
 void TuiSet_Override(OptSet *set, const char *name, const char *value)
 {
     int i;
@@ -478,8 +497,9 @@ void TuiOpt_Free(Win *w)
     w->opts = NULL;
 }
 
-/* ttkの state / instate サブコマンド。objv[0]がサブコマンド名。 */
-int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+/* stateを状態指定に従って変える。objv[0]はサブコマンド名。結果は、引数なしなら今の状態、
+   ありなら元に戻すための指定。"instate"なら判定だけを行う。 */
+int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *const objv[])
 {
     static const struct { const char *name; unsigned bit; } names[] = {
         {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"focus", ST_FOCUS},
@@ -489,7 +509,7 @@ int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
     };
     const int count = (int)(sizeof names / sizeof names[0]);
     int instate = strcmp(Tcl_GetString(objv[0]), "instate") == 0, i, k;
-    unsigned on = 0, off = 0, old = w->state;
+    unsigned on = 0, off = 0, old = *state;
     Tcl_Size n;
     Tcl_Obj **v, *res;
 
@@ -511,21 +531,56 @@ int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
         }
     }
     if (instate) {
-        int match = (w->state & on) == on && (w->state & off) == 0;
+        int match = (*state & on) == on && (*state & off) == 0;
         if (objc == 3) return match ? Tcl_EvalObjEx(interp, objv[2], 0) : TCL_OK;
         Tcl_SetObjResult(interp, Tcl_NewBooleanObj(match));
         return TCL_OK;
     }
     /* 引数なしは現在の状態、引数ありは元へ戻すためのstate-specを返す。 */
     res = Tcl_NewListObj(0, NULL);
-    w->state = (w->state | on) & ~off;
+    *state = (*state | on) & ~off;
     for (k = 0; k < count; k++) {
         unsigned b = names[k].bit;
-        if (objc == 1 ? (w->state & b) != 0 : ((old ^ w->state) & b) != 0)
+        if (objc == 1 ? (*state & b) != 0 : ((old ^ *state) & b) != 0)
             Tcl_ListObjAppendElement(NULL, res, Tcl_ObjPrintf("%s%s",
                 objc == 2 && !(old & b) ? "!" : "", names[k].name));
     }
     Tcl_SetObjResult(interp, res);
-    TuiApp_Redraw(w->app);
+    return TCL_OK;
+}
+
+int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    unsigned old = w->state, state = old;
+    int code;
+    if (strcmp(Tcl_GetString(objv[0]), "instate") == 0)   /* スクリプトの実行中に変わり得る */
+        return TuiState_Change(interp, &state, objc, objv);
+    code = TuiState_Change(interp, &w->state, objc, objv);
+    if (w->state != old) TuiApp_Redraw(w->app);
+    return code;
+}
+
+int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])
+{
+    Tcl_Obj *o, **v;
+    Tcl_Size n;
+    int i, code;
+
+    pad[0] = pad[1] = pad[2] = pad[3] = 0;
+    if (!*s) return TCL_OK;
+    o = Tcl_NewStringObj(s, -1);
+    Tcl_IncrRefCount(o);
+    code = Tcl_ListObjGetElements(interp, o, &n, &v);
+    if (code == TCL_OK && n > 4) {
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("Wrong #elements in padding spec", -1));
+        code = TCL_ERROR;
+    }
+    for (i = 0; code == TCL_OK && i < (int)n; i++) code = TuiGet_Pixels(interp, v[i], &pad[i]);
+    Tcl_DecrRefCount(o);
+    if (code != TCL_OK) return TCL_ERROR;
+    /* 省略分は対称に補う。 */
+    if (n <= 1) pad[1] = pad[0];
+    if (n <= 2) pad[2] = pad[0];
+    if (n <= 3) pad[3] = pad[1];
     return TCL_OK;
 }

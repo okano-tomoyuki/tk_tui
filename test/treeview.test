@@ -1,0 +1,210 @@
+# ttk::treeview
+
+# 画面の左上に置く。内側は幅38。列は#0(16) size(8) date(14)。
+proc tvSetup {args} {
+    place [ttk::treeview .t -columns {size date} {*}$args] -x 0 -y 0 -width 40 -height 8
+    .t heading #0 -text Name -anchor w
+    .t heading size -text Size -command {lappend ::log size}
+    .t heading date -text Date
+    .t column #0 -width 16
+    .t column size -width 8 -anchor e
+    .t column date -width 14
+    foreach d {src doc} {
+        .t insert {} end -id $d -text $d
+        foreach f {a b c} {.t insert $d end -id $d$f -text $f.txt -values [list 1$f today]}
+    }
+    set ::log {}
+    bind .t <<TreeviewSelect>> {lappend ::log [.t selection]}
+    focus .t
+    update
+}
+proc tvCleanup {} {cleanupWindows; unset -nocomplain ::log}
+proc rows {n} {set r {}; for {set i 0} {$i < $n} {incr i} {lappend r [string trimright [string range [row $i] 1 38]]}; set r}
+
+test treeview-1.1 {見出しと項目} -setup tvSetup -body {
+    .t item src -open 1
+    update
+    rows 5
+} -cleanup tvCleanup -result [list [string repeat ─ 38] {Name           │ Size  │    Date} {v src} \
+    {    a.txt            1a today} {    b.txt            1b today}]
+test treeview-1.2 {-showと-displaycolumns} -setup {tvSetup -show headings -displaycolumns {date size}} -body {
+    .t insert {} 0 -values {9 now}
+    update
+    set r [list [rows 3]]
+    .t configure -show {} -displaycolumns size
+    update
+    lappend r [string trim [lindex [rows 2] 1]]
+} -cleanup tvCleanup -match glob -result {{* {*Date*Size} {now*9}} 9}
+test treeview-1.3 {全角文字は列の幅で切れる} -setup tvSetup -body {
+    .t item src -text あいうえおかきくけこ -values {{} x}
+    update
+    list [string range [row 2] 1 8] [string range [row 2] 9 end-1]
+} -cleanup tvCleanup -match glob -result {{> あいうえおか} {*x*}}
+test treeview-1.4 {タグの色。先に作られたタグが優先される} -setup tvSetup -body {
+    .t tag configure hot -foreground red
+    .t tag configure cold -foreground blue -background yellow
+    .t item src -tags {cold hot}
+    .t item doc -tags cold
+    update
+    set a [tktui::cell 3 2]
+    set b [tktui::cell 3 3]
+    list [expr {[dict get $a fg] eq [dict get $b fg]}] [expr {[dict get $a bg] eq [dict get $b bg]}]
+} -cleanup tvCleanup -result {0 1}
+
+test treeview-2.1 {伸縮できる列に、余った幅を配る} -setup tvSetup -body {
+    .t column size -stretch 0
+    place .t -width 50
+    update
+    set r [list [.t column #0 -width] [.t column size -width] [.t column date -width]]
+    place .t -width 40
+    update
+    lappend r [.t column #0 -width] [.t column size -width] [.t column date -width]
+} -cleanup tvCleanup -result {21 8 19 16 8 14}
+test treeview-2.2 {最小幅より狭くなったら、横にスクロールする} -setup tvSetup -body {
+    foreach c {#0 size date} {.t column $c -minwidth 10}
+    place .t -width 22
+    update
+    set r [list [.t column #0 -width] [.t column date -width] [.t xview]]
+    .t xview moveto 1
+    update
+    lappend r [string match *Date* [row 1]] [string match *Name* [row 1]]
+} -cleanup tvCleanup -match glob -result {10 10 {0.0 0.6*} 1 0}
+test treeview-2.3 {見出しの境界線をつまんで幅を変える} -setup tvSetup -body {
+    set r [.t identify region 16 1]
+    tktui::inject press 1 16 1
+    tktui::inject motion 20 1
+    tktui::inject release 1 20 1
+    update
+    lappend r [.t column #0 -width] [.t column size -width] [.t column date -width] [.t identify region 20 1]
+} -cleanup tvCleanup -result {separator 20 4 14 separator}
+test treeview-2.4 {見出しのクリック。外で離したら実行しない} -setup tvSetup -body {
+    click 20 1
+    tktui::inject press 1 20 1
+    tktui::inject motion 20 5
+    tktui::inject release 1 20 5
+    update
+    list $log [.t heading size state]
+} -cleanup tvCleanup -result {size {}}
+
+test treeview-3.1 {矢印キーで移動し、開閉する} -setup tvSetup -body {
+    set r {}
+    foreach k {Down Right Right Down Left Left Down} {key $k; lappend r [.t focus][expr {[.t item src -open] ? "+" : "-"}]}
+    lappend r [.t selection]
+} -cleanup tvCleanup -result {src- src+ srca+ srcb+ src+ src- doc- doc}
+test treeview-3.2 {Enterとスペースで開閉し、イベントが届く} -setup tvSetup -body {
+    bind .t <<TreeviewOpen>> {lappend ::log open[.t focus]}
+    bind .t <<TreeviewClose>> {lappend ::log close[.t focus]}
+    key Down
+    key Return
+    key space
+    set log
+} -cleanup tvCleanup -result {src opensrc closesrc}
+test treeview-3.3 {Home、End、ページ単位の移動} -setup {tvSetup} -body {
+    .t item src -open 1
+    .t item doc -open 1
+    set r {}
+    foreach k {End Home Next Prior} {key $k; lappend r [.t focus]}
+    set r
+} -cleanup tvCleanup -result {docc src doc src}
+test treeview-3.4 {Shiftで範囲、Ctrl+スペースで追加・解除} -setup tvSetup -body {
+    .t item src -open 1
+    key Down Down {Down Shift} {Down Shift}
+    set r [list [.t selection]]
+    key {Up Shift}
+    lappend r [.t selection]
+    key {space Control}
+    lappend r [.t selection]
+} -cleanup tvCleanup -result {{srca srcb srcc} {srca srcb} srcb}
+test treeview-3.5 {-selectmode} -setup {tvSetup -selectmode none} -body {
+    key Down Down
+    set r [list [.t focus] [.t selection]]
+    .t configure -selectmode browse
+    key Up {Down Shift}
+    lappend r [.t focus] [.t selection]
+} -cleanup tvCleanup -result {doc {} doc doc}
+
+test treeview-4.1 {クリックで選び、印のクリックとダブルクリックで開閉する} -setup tvSetup -body {
+    click 10 3
+    set r [list [.t selection] [.t item doc -open]]
+    click 1 2
+    lappend r [.t selection] [.t item src -open]
+    click 1 2
+    lappend r [.t item src -open]
+} -cleanup tvCleanup -result {doc 0 src 1 0}
+test treeview-4.2 {ダブルクリック} -setup tvSetup -body {
+    click 10 2
+    click 10 2
+    .t item src -open
+} -cleanup tvCleanup -result 1
+test treeview-4.3 {無効なら反応しない} -setup tvSetup -body {
+    .t state disabled
+    click 10 3
+    click 20 1
+    list [.t selection] $log
+} -cleanup tvCleanup -result {{} {}}
+test treeview-4.4 {identifyとbbox} -setup tvSetup -body {
+    .t item src -open 1
+    update
+    list [.t identify row 5 3] [.t identify column 20 3] [.t identify region 20 3] [.t identify element 1 2] \
+        [.t identify region 5 7] [.t bbox srca] [.t bbox srca #0] [.t bbox srca size] [.t bbox doca]
+} -cleanup tvCleanup -result {srca #1 cell Treeitem.indicator nothing {1 3 38 1} {3 3 14 1} {17 3 8 1} {}}
+
+test treeview-5.1 {スクロールと見出しの固定} -setup tvSetup -body {
+    for {set i 0} {$i < 20} {incr i} {.t insert {} end -id n$i -text n$i}
+    update
+    set r [list [.t yview]]
+    .t see n19
+    update
+    lappend r [string match *n19* [row 6]] [string match *Name* [row 1]]
+    tktui::inject wheel 120 5 5
+    update
+    lappend r [string match *n19* [row 6]]
+} -cleanup tvCleanup -match glob -result {{0.0 0.22*} 1 1 0}
+test treeview-5.2 {スクロールバーへの通知} -setup tvSetup -body {
+    .t configure -yscrollcommand {lappend ::log}
+    set ::log {}
+    .t item src -open 1
+    .t item doc -open 1
+    update
+    set log
+} -cleanup tvCleanup -result {0.0 0.625}
+test treeview-5.3 {seeは祖先を開く} -setup tvSetup -body {
+    .t see docb
+    list [.t item doc -open] [.t item src -open]
+} -cleanup tvCleanup -result {1 0}
+
+test treeview-6.1 {タグの束縛} -setup tvSetup -body {
+    .t item doc -tags link
+    .t tag bind link <Button-1> {lappend ::log hit}
+    .t tag bind link <Key-x> {lappend ::log key}
+    click 10 2
+    click 10 3
+    key x
+    set log
+} -cleanup tvCleanup -result {src hit doc key}
+test treeview-6.2 {束縛の中で、項目もウィジェットも消す} -setup tvSetup -body {
+    .t item doc -tags link
+    .t tag bind link <Button-1> {.t delete doc; destroy .t}
+    click 10 3
+    winfo exists .t
+} -cleanup tvCleanup -result 0
+test treeview-6.3 {<<TreeviewSelect>>の中で項目を消す} -setup tvSetup -body {
+    bind .t <<TreeviewSelect>> {if {[llength [.t selection]]} {.t delete [.t selection]}}
+    click 10 2
+    list [.t children {}] [.t exists srca] [.t focus]
+} -cleanup tvCleanup -result {doc 0 {}}
+test treeview-6.4 {<<TreeviewOpen>>の中で、その項目を消す} -setup tvSetup -body {
+    bind .t <<TreeviewOpen>> {.t delete [.t focus]}
+    click 1 2
+    .t children {}
+} -cleanup tvCleanup -result doc
+test treeview-6.5 {空白を含むID} -setup tvSetup -body {
+    .t insert {} end -id {my item} -text x
+    .t selection set {{my item}}
+    list [.t children {}] [.t selection]
+} -cleanup tvCleanup -result {{src doc {my item}} {{my item}}}
+test treeview-6.6 {-columnsを変えると値は残り、列の設定は初期値に戻る} -setup tvSetup -body {
+    .t configure -columns {one two three}
+    list [.t set srca] [.t column one -anchor] [catch {.t column size}] \
+        [catch {.t configure -columns {x y} -displaycolumns z} m] $m [.t cget -columns]
+} -cleanup tvCleanup -result {{one 1a two today} w 1 1 {Invalid column index z} {one two three}}

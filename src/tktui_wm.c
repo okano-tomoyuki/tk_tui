@@ -289,7 +289,7 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
         NAME, PARENT, PIXELS, POINTERX, POINTERXY, POINTERY, REQHEIGHT, REQWIDTH, RGB, ROOTX, ROOTY,
         SCREEN, SCREENHEIGHT, SCREENWIDTH, TOPLEVEL, VIEWABLE, VISUAL, VROOTHEIGHT, VROOTWIDTH,
         VROOTX, VROOTY, WIDTH, X, Y };
-    static const char *const mgrs[] = {"", "pack", "grid", "place", "wm"};
+    static const char *const mgrs[] = {"", "pack", "grid", "place", "wm", ""};
     App *app = (App *)cd;
     Win *w;
     int k, a, b;
@@ -343,7 +343,7 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case ID:       Tcl_SetObjResult(interp, Tcl_ObjPrintf("%p", (void *)w)); break;
     case ISMAPPED: SetInt(interp, !!(w->flags & WF_MAPPED)); break;
     case VIEWABLE: SetInt(interp, TuiWin_Viewable(w)); break;
-    case MANAGER:  SetStr(interp, mgrs[w->mgr]); break;
+    case MANAGER:  SetStr(interp, w->mgr == MGR_CONTAINER ? w->master->container->name : mgrs[w->mgr]); break;
     case NAME:     SetStr(interp, w->parent ? w->name : app->appName); break;
     case PARENT:   SetStr(interp, w->parent ? w->parent->path : ""); break;
     case TOPLEVEL: SetStr(interp, TuiWin_Top(w)->path); break;

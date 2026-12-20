@@ -32,7 +32,7 @@ typedef struct Mark { char *name; int off, left; } Mark;
 typedef struct Row { int from, to, x, width; } Row;
 
 typedef struct Undo { int kind, off, chars; char *text; } Undo;
-enum { U_SEP, U_INSERT, U_DELETE };
+enum { U_SEP, U_INSERT, U_DELETE, U_REPLACE };   /* U_REPLACEはlastEditだけで使う */
 typedef struct UndoStack { Undo *v; int n, cap; } UndoStack;
 
 enum { WRAP_CHAR, WRAP_NONE, WRAP_WORD };
@@ -1195,38 +1195,17 @@ static Tcl_Obj *TagsAt(const Text *t, int off)
     return l;
 }
 
-/* タグの束縛は、ほかと衝突しない名前で共通の表に入れる。 */
-static Tcl_Obj *TagKey(const Win *w, const char *tag) { return Tcl_ObjPrintf("\001%s\001%s", w->path, tag); }
-
-static void FireTags(Win *w, Ev *ev, Tcl_Obj *names, Tcl_Obj *except)
-{
-    Tcl_Size n, m, i, j;
-    Tcl_Obj **v, **x, *keys = Tcl_NewListObj(0, NULL);
-    Tcl_IncrRefCount(keys);
-    Tcl_ListObjGetElements(NULL, names, &n, &v);
-    Tcl_ListObjGetElements(NULL, except, &m, &x);
-    for (i = 0; i < n; i++) {
-        for (j = 0; j < m && strcmp(Tcl_GetString(v[i]), Tcl_GetString(x[j])) != 0; j++) {}
-        if (j == m) Tcl_ListObjAppendElement(NULL, keys, TagKey(w, Tcl_GetString(v[i])));
-    }
-    Tcl_ListObjLength(NULL, keys, &n);
-    if (n && !(w->flags & WF_DEAD)) TuiBind_Fire(w, ev, keys);
-    Tcl_DecrRefCount(keys);
-}
-
 /* currentマークを追従させ、ポインタの下にあるタグの束縛を実行する。 */
 static void Event(Win *w, Ev *ev)
 {
     Text *t = TEXT(w);
-    Tcl_Obj *now, *old, *none;
+    Tcl_Obj *now, *old;
     int x, y, off = 0, inside;
 
     switch (ev->type) {
     case EV_KEY: case EV_BUTTON: case EV_BUTTONREL: case EV_MOTION: case EV_ENTER: case EV_LEAVE: break;
     default: return;
     }
-    none = Tcl_NewListObj(0, NULL);
-    Tcl_IncrRefCount(none);
     if (ev->type != EV_KEY) {
         /* ボタンを押している間は、Tkと同じく押した時点の文字に留める。 */
         if (!(ev->state & (TUI_BUTTON_MASK(1) | TUI_BUTTON_MASK(2) | TUI_BUTTON_MASK(3)))) {
@@ -1250,9 +1229,9 @@ static void Event(Win *w, Ev *ev)
             {
                 Ev cross = *ev;
                 cross.type = EV_LEAVE;
-                FireTags(w, &cross, old, now);
+                TuiBind_FireParts(w, &cross, old, now);
                 cross.type = EV_ENTER;
-                FireTags(w, &cross, now, old);
+                TuiBind_FireParts(w, &cross, now, old);
             }
             Tcl_DecrRefCount(now);
             Tcl_DecrRefCount(old);
@@ -1260,28 +1239,22 @@ static void Event(Win *w, Ev *ev)
         if (ev->type != EV_ENTER && ev->type != EV_LEAVE) {
             now = t->under;
             Tcl_IncrRefCount(now);
-            FireTags(w, ev, now, none);
+            TuiBind_FireParts(w, ev, now, NULL);
             Tcl_DecrRefCount(now);
         }
     } else {
         now = TagsAt(t, t->marks[CURRENT_MARK].off);
         Tcl_IncrRefCount(now);
-        FireTags(w, ev, now, none);
+        TuiBind_FireParts(w, ev, now, NULL);
         Tcl_DecrRefCount(now);
     }
-    Tcl_DecrRefCount(none);
 }
 
 static void Destroy(Win *w)
 {
     Text *t = TEXT(w);
     int i;
-    for (i = 0; i < t->nTags; i++) {
-        Tcl_Obj *k = TagKey(w, t->tags[i]->name);
-        Tcl_IncrRefCount(k);
-        TuiBind_DeleteTag(w->app, Tcl_GetString(k));
-        Tcl_DecrRefCount(k);
-    }
+    for (i = 0; i < t->nTags; i++) TuiBind_DeletePart(w, t->tags[i]->name);
 }
 
 static void Release(Win *w)
@@ -1477,9 +1450,9 @@ static int TagCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         "nextrange", "prevrange", "raise", "ranges", "remove", NULL};
     enum { ADD, BIND, CGET, CONFIGURE, DELETE, LOWER, NAMES, NEXTRANGE, PREVRANGE, RAISE, RANGES, REMOVE };
     Text *t = TEXT(w);
-    Tcl_Obj *l, *args[4], *key;
+    Tcl_Obj *l;
     Tag *g;
-    int k, i, j, a, b, code, changed;
+    int k, i, j, a, b, changed;
 
     if (objc < 2) return WrongArgs(interp, 1, objv, "option ?arg ...?");
     if (Tcl_GetIndexFromObj(interp, objv[1], subs, "tag option", 0, &k) != TCL_OK) return TCL_ERROR;
@@ -1505,14 +1478,7 @@ static int TagCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case BIND:
         if (objc < 3 || objc > 5) return WrongArgs(interp, 2, objv, "tagName ?sequence? ?command?");
         TagGet(t, Tcl_GetString(objv[2]));
-        key = TagKey(w, Tcl_GetString(objv[2]));
-        Tcl_IncrRefCount(key);
-        args[0] = objv[1];
-        args[1] = key;
-        for (i = 3; i < objc; i++) args[i - 1] = objv[i];
-        code = TuiBind_Cmd(w->app, interp, objc - 1, args);
-        Tcl_DecrRefCount(key);
-        return code;
+        return TuiBind_PartCmd(interp, w, Tcl_GetString(objv[2]), objc - 3, objv + 3);
     case CGET:
         if (objc != 4) return WrongArgs(interp, 2, objv, "tagName option");
         return (g = NeedTag(interp, t, objv[2])) ? TuiSet_Cget(interp, &g->set, objv[3]) : TCL_ERROR;
@@ -1533,10 +1499,7 @@ static int TagCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         for (j = 2; j < objc; j++) {
             i = TagFind(t, Tcl_GetString(objv[j]));
             if (i < 0 || strcmp(t->tags[i]->name, "sel") == 0) continue;
-            key = TagKey(w, t->tags[i]->name);
-            Tcl_IncrRefCount(key);
-            TuiBind_DeleteTag(w->app, Tcl_GetString(key));
-            Tcl_DecrRefCount(key);
+            TuiBind_DeletePart(w, t->tags[i]->name);
             TagFree(t->tags[i]);
             memmove(t->tags + i, t->tags + i + 1, sizeof(Tag *) * (size_t)(t->nTags - i - 1));
             t->nTags--;
@@ -1996,10 +1959,10 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         }
         if (w->state & ST_DISABLED) return TCL_OK;
         {
-            /* 置き換えは1回の取り消しで元に戻せるようにする。 */
+            /* 置き換えは1回の取り消しで元に戻せるようにする。続けて行った分は、Tkと同じくまとめる。 */
             int autosep = t->autosep, cur = t->marks[INSERT_MARK].off, before;
             int inside = cur > a && cur < b;
-            if (autosep) UndoPush(&t->undos, U_SEP, 0, NULL);
+            if (autosep && t->lastEdit != U_REPLACE) UndoPush(&t->undos, U_SEP, 0, NULL);
             t->autosep = 0;
             Delete(w, a, b);
             if (a >= Total(t)) a = Total(t) - 1;
@@ -2009,7 +1972,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             if (inside && !(w->flags & WF_DEAD))
                 t->marks[INSERT_MARK].off = a + (cur - a < Total(t) - before ? cur - a : Total(t) - before);
             t->autosep = autosep;
-            t->lastEdit = U_SEP;
+            t->lastEdit = U_REPLACE;
         }
         return TCL_OK;
     case SEE:

@@ -1,4 +1,4 @@
-# listbox / entry / text / menuに乱数で操作を加え、問い合わせの結果を標準出力に書く。
+# listbox、entry、text、menu、ttk::notebook、ttk::treeviewに乱数で操作を加え、問い合わせの結果を標準出力に書く。
 # 本物のwishとtuishで出力が一致することを確かめる(run.sh参照)。
 # 使い方: model.tcl ?件数? ?最初の番号?
 
@@ -97,6 +97,9 @@ proc textCase {} {
         set op [lindex $ops [rnd [llength $ops]]]
         set cmd [eval list $op]
         update
+        # 複数の範囲の削除が末尾に達すると、Tk 8.6.14は異常終了することがある。
+        if {[lindex $cmd 0] eq "delete" && [llength $cmd] == 4
+                && ![catch {.t compare [lindex $cmd 2] >= end-1c} e] && $e} continue
         set r [run .t {*}$cmd]
         # 末尾を越えるdisplay linesの結果はTkでも場合により異なるため、「末尾」として揃える。
         if {[string match "index *display*" $cmd] && ![string match E:* $r] && [.t compare $r >= end-1c]} {set r END}
@@ -145,8 +148,73 @@ proc menuCase {} {
     destroy .m
 }
 
+proc notebookCase {} {
+    ttk::notebook .n
+    pack .n
+    foreach k {a b c d e} {frame .n.$k -width 60 -height 4}
+    update
+    for {set i 0} {$i < 30} {incr i} {
+        set ix [pick [rnd 6] [rnd 4] current end .n.a .n.b .n.c zz]
+        set win .n.[pick a b c d e]
+        set opts [pick {} {} "-text [word]" "-state [pick normal disabled hidden]" "-sticky [pick n ew nsew zz]" "-padding [rnd 3]"]
+        set op [pick {add $win {*}$opts} {add $win {*}$opts} {add $win} {insert $ix $win {*}$opts} {forget $ix} {hide $ix} \
+            {select $ix} {select $ix} {select $win} {index $ix} {tab $ix -state [pick normal normal disabled hidden]} \
+            {tab $ix -text [word]} {tab $ix} {tab $ix -state} {tab $win}]
+        set cmd [eval list $op]
+        # 何も選ばれていないときのcurrentは、Tk 8.6.14では範囲外を読む。
+        if {[.n select] eq "" && "current" in $cmd} continue
+        set r [run .n {*}$cmd]
+        update
+        set map {}
+        foreach k {a b c d e} {lappend map [winfo ismapped .n.$k][winfo manager .n.$k]}
+        puts "  $i $cmd -> $r | [.n tabs] s[.n select] [lmap t [.n tabs] {.n tab $t -state}] m$map"
+    }
+    destroy .n
+}
+
+proc treeDump {{item {}}} {
+    set r {}
+    foreach c [.v children $item] {
+        append r " $c[expr {[.v item $c -open] ? "+" : "-"}]"
+        if {[llength [.v children $c]]} {append r "([treeDump $c])"}
+    }
+    return $r
+}
+proc treeItem {} {pick a b c d e f g h i j k l {} {} zz I001 I002}
+proc treeCase {} {
+    ttk::treeview .v -columns {p q r} -height 5 -show [pick tree headings {tree headings}]
+    pack .v
+    update
+    set ops {
+        {insert $a $n -id $b} {insert $a $n -id $b -text $w -values [list $w $n]} {insert $a end -id $b -open 1 -tags $t}
+        {insert $a end -id $b} {insert $a end -id $b} {insert $a end -id $b -open [rnd 2]} {insert $a $n}
+        {move $a $b $n} {children $a [list $b $c]} {children $a} {delete [list $a $b]} {delete $a} {detach $a}
+        {item $a} {item $a -open [rnd 2]} {item $a -open 1} {item $a -tags $t} {item $a -values [list $w]} {item $a -text}
+        {set $a} {set $a $col} {set $a $col $w} {exists $a} {parent $a} {next $a} {prev $a} {index $a}
+        {selection} {selection set [list $a $b]} {selection add [list $a]} {selection remove $a} {selection toggle [list $a $b $c]}
+        {focus} {focus $a} {see $a} {see $a} {yview} {yview $n} {yview moveto [expr {[rnd 11] / 10.0}]}
+        {yview scroll [pick -1 1 2] [pick units pages]} {tag has x} {tag has $t $a} {tag add x [list $a $b]} {tag remove y $a}
+        {tag remove x} {column $col -id} {heading $col} {heading $col -text $w} {configure -displaycolumns [pick {} p {r q} 1 #all zz]}
+    }
+    for {set i 0} {$i < 45} {incr i} {
+        set a [treeItem]; set b [treeItem]; set c [treeItem]; set w [word]
+        set n [pick 0 1 2 3 end -1 9]; set t [pick x y {x y} {y x z}]; set col [pick p q r 0 2 5 #0 #1 #3 zz]
+        set cmd [eval list [lindex $ops [rnd [llength $ops]]]]
+        # 根を動かすと、Tk 8.6.14は項目の木が壊れて異常終了する。
+        switch -- [lindex $cmd 0] {
+            move {if {[lindex $cmd 1] eq ""} continue}
+            children {if {[llength $cmd] == 3 && "" in [lindex $cmd 2]} continue}
+        }
+        update
+        set r [run .v {*}$cmd]
+        update
+        puts "  $i $cmd -> $r |[treeDump] s[.v selection] f[.v focus] y[frac [.v yview]]"
+    }
+    destroy .v
+}
+
 for {set case $first} {$case < $first + $count} {incr case} {
-    foreach kind {listbox entry text menu} {
+    foreach kind {listbox entry text menu notebook tree} {
         set seed [expr {$case * 7919 + 17}]
         puts "$kind $case"
         ${kind}Case

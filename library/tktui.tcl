@@ -450,6 +450,281 @@ bind TCombobox <space> {
 }
 bind TCombobox <Button-1> "ttk::combobox::Press %W %x %y\n[bind TEntry <Button-1>]"
 
+# -------------------------------------------------------------- Notebook
+
+namespace eval ::ttk::notebook {}
+
+# タブを選び、その中の最初のウィジェットへ移る。見出しにフォーカスがあるときは留まる。
+proc ::ttk::notebook::ActivateTab {w tab} {
+    set old [$w select]
+    $w select $tab
+    set new [$w select]
+    if {[focus] eq $w || $new eq ""} return
+    if {$new ne $old} {
+        update idletasks
+        if {![winfo exists $w]} return
+        foreach c [::tk::FocusOrder $new] {
+            if {[::tk::FocusOK $c]} {focus $c; return}
+        }
+    }
+    focus $w
+}
+
+proc ::ttk::notebook::Press {w x y} {
+    set i [$w index @$x,$y]
+    if {$i ne "" && [$w instate !disabled]} {ActivateTab $w $i}
+}
+
+proc ::ttk::notebook::CycleTab {w step} {
+    set n [$w index end]
+    set at [$w index current]
+    if {$at eq "" || [$w instate disabled]} return
+    for {set k 1} {$k < $n} {incr k} {
+        set i [expr {($at + $k * $step) % $n}]
+        if {[$w tab $i -state] eq "normal"} {ActivateTab $w $i; return}
+    }
+}
+
+# ノートブックの中のどこからでも、Ctrl+PageUp/PageDownとAlt+下線の文字でタブを切り替える。
+proc ::ttk::notebook::enableTraversal w {
+    variable traversal
+    set top [winfo toplevel $w]
+    if {![info exists traversal($top)]} {
+        foreach {key step} {Control-Next 1 Control-Prior -1 Control-Tab 1 Control-Shift-Tab -1} {
+            bind $top <$key> +[list ::ttk::notebook::Traverse %W $step]
+        }
+        bind $top <Alt-Key> +[list ::ttk::notebook::Mnemonic $top %A]
+        bind $top <Destroy> +[list ::ttk::notebook::Forget $top %W]
+    }
+    lappend traversal($top) $w
+}
+
+proc ::ttk::notebook::Forget {top w} {
+    variable traversal
+    if {$w eq $top} {unset -nocomplain traversal($top)}
+}
+
+proc ::ttk::notebook::Traverse {w step} {
+    variable traversal
+    set top [winfo toplevel $w]
+    for {} {$w ne $top} {set w [winfo parent $w]} {
+        if {[info exists traversal($top)] && $w in $traversal($top)} {
+            CycleTab $w $step
+            return -code break
+        }
+    }
+}
+
+proc ::ttk::notebook::Mnemonic {top char} {
+    variable traversal
+    if {$char eq "" || ![info exists traversal($top)]} return
+    foreach nb $traversal($top) {
+        if {![winfo exists $nb] || ![winfo viewable $nb]} continue
+        foreach tab [$nb tabs] {
+            set u [$nb tab $tab -underline]
+            if {$u >= 0 && [$nb tab $tab -state] eq "normal"
+                    && [string equal -nocase $char [string index [$nb tab $tab -text] $u]]} {
+                ActivateTab $nb $tab
+                return -code break
+            }
+        }
+    }
+}
+
+bind TNotebook <Button-1> {ttk::notebook::Press %W %x %y}
+bind TNotebook <Right> {ttk::notebook::CycleTab %W 1; break}
+bind TNotebook <Left> {ttk::notebook::CycleTab %W -1; break}
+foreach {::tk::k ::tk::c} {Control-Tab 1 Control-Shift-Tab -1 Control-Next 1 Control-Prior -1} {
+    bind TNotebook <$::tk::k> "ttk::notebook::CycleTab %W $::tk::c; break"
+}
+unset ::tk::k ::tk::c
+
+# -------------------------------------------------------------- Treeview
+
+event add <<ToggleSelection>> <Control-Button-1>
+
+namespace eval ::ttk::treeview {
+    variable drag {}      ;# 押している見出し {resize|heading ウィジェット 列}
+}
+
+proc ::ttk::treeview::Choose {w item} {
+    if {$item eq ""} return
+    $w see $item
+    $w focus $item
+    if {[$w cget -selectmode] ne "none"} {$w selection set [list $item]}
+}
+
+# 表示されている順に、全ての項目を並べる。
+proc ::ttk::treeview::Visible {w {parent {}}} {
+    set r {}
+    foreach i [$w children $parent] {
+        lappend r $i
+        if {[$w item $i -open]} {lappend r {*}[Visible $w $i]}
+    }
+    return $r
+}
+
+# フォーカスのある項目からitemまでを選択する。フォーカスは起点として動かさない。
+proc ::ttk::treeview::Extend {w item} {
+    if {$item eq ""} return
+    set all [Visible $w]
+    set a [lsearch -exact $all [$w focus]]
+    set b [lsearch -exact $all $item]
+    if {[$w cget -selectmode] ne "extended" || $a < 0 || $b < 0} {Choose $w $item; return}
+    $w selection set [lrange $all [expr {min($a, $b)}] [expr {max($a, $b)}]]
+    $w see $item
+}
+
+# 起点とは反対側の端を1行動かす。
+proc ::ttk::treeview::ExtendBy {w step} {
+    set all [Visible $w]
+    set a [lsearch -exact $all [$w focus]]
+    if {$a < 0} {Move $w $step; return}
+    set end $a
+    foreach i [$w selection] {
+        set k [lsearch -exact $all $i]
+        if {abs($k - $a) > abs($end - $a)} {set end $k}
+    }
+    Extend $w [lindex $all [expr {max(0, min([llength $all] - 1, $end + $step))}]]
+}
+
+proc ::ttk::treeview::Toggle {w item} {
+    if {$item eq ""} return
+    if {[$w cget -selectmode] eq "extended"} {$w selection toggle [list $item]} else {Choose $w $item}
+}
+
+proc ::ttk::treeview::Open {w item open} {
+    if {$item eq "" || ![llength [$w children $item]]} return
+    $w focus $item
+    if {$open} {event generate $w <<TreeviewOpen>>}
+    if {![winfo exists $w] || ![$w exists $item]} return
+    $w item $item -open $open
+    if {!$open} {event generate $w <<TreeviewClose>>}
+}
+
+proc ::ttk::treeview::Switch {w item} {
+    if {$item ne ""} {Open $w $item [expr {![$w item $item -open]}]}
+}
+
+# 表示順で隣の項目。端ではitemのまま。
+proc ::ttk::treeview::Neighbor {w item step} {
+    if {$step < 0} {
+        set i [$w prev $item]
+        if {$i eq ""} {
+            set i [$w parent $item]
+            return [expr {$i eq "" ? $item : $i}]
+        }
+        while {[$w item $i -open] && [llength [set c [$w children $i]]]} {set i [lindex $c end]}
+        return $i
+    }
+    if {[$w item $item -open] && [llength [set c [$w children $item]]]} {return [lindex $c 0]}
+    for {set i $item} {$i ne ""} {set i [$w parent $i]} {
+        if {[set n [$w next $i]] ne ""} {return $n}
+    }
+    return $item
+}
+
+# 表示順でstep行動く。まだどこにもいなければ、最初の項目から始める。
+proc ::ttk::treeview::Move {w step} {
+    if {abs($step) == 1 && [set item [$w focus]] ne ""} {Choose $w [Neighbor $w $item $step]; return}
+    set all [Visible $w]
+    set at [lsearch -exact $all [$w focus]]
+    set to [expr {$at < 0 ? 0 : max(0, min([llength $all] - 1, $at + $step))}]
+    Choose $w [lindex $all $to]
+}
+
+proc ::ttk::treeview::Page w {
+    lassign [$w yview] a b
+    expr {max(1, round(($b - $a) * [llength [Visible $w]]) - 1)}
+}
+
+proc ::ttk::treeview::Horizontal {w dir} {
+    set item [$w focus]
+    if {$item eq ""} {Move $w 0; return}
+    set open [expr {[$w item $item -open] && [llength [$w children $item]]}]
+    if {$dir eq "right"} {
+        if {$open} {Choose $w [lindex [$w children $item] 0]} else {Open $w $item 1}
+    } elseif {$open} {
+        Open $w $item 0
+    } else {
+        Choose $w [$w parent $item]
+    }
+}
+
+proc ::ttk::treeview::Press {w x y} {
+    variable drag
+    set drag {}
+    if {[$w instate disabled]} return
+    if {[::tk::FocusOK $w]} {focus $w}
+    switch -- [$w identify region $x $y] {
+        separator {set drag [list resize $w [$w identify column $x $y]]}
+        heading {
+            set drag [list heading $w [$w identify column $x $y]]
+            $w heading [lindex $drag 2] state pressed
+        }
+        tree - cell {
+            set item [$w identify item $x $y]
+            Choose $w $item
+            if {[winfo exists $w] && [string match *indicator [$w identify element $x $y]]} {Switch $w $item}
+        }
+    }
+}
+
+proc ::ttk::treeview::Drag {w x y} {
+    variable drag
+    lassign $drag mode tv col
+    if {$tv ne $w} return
+    if {$mode eq "resize"} {
+        $w drag $col $x
+    } else {
+        set on [expr {[$w identify region $x $y] eq "heading" && [$w identify column $x $y] eq $col}]
+        $w heading $col state [expr {$on ? "pressed" : "!pressed"}]
+    }
+}
+
+proc ::ttk::treeview::Release w {
+    variable drag
+    lassign $drag mode tv col
+    set drag {}
+    if {$tv ne $w} return
+    if {$mode eq "resize"} {$w drop; return}
+    set hit [expr {"pressed" in [$w heading $col state]}]
+    $w heading $col state !pressed
+    if {$hit} {uplevel #0 [$w heading $col -command]}
+}
+
+proc ::ttk::treeview::Double {w x y} {
+    if {[$w instate disabled]} return
+    set item [$w identify row $x $y]
+    # 開閉の印は、1回押すごとに切り替わる。
+    if {$item eq "" || [string match *indicator [$w identify element $x $y]]} {Press $w $x $y} else {Switch $w $item}
+}
+
+bind Treeview <Button-1> {ttk::treeview::Press %W %x %y}
+bind Treeview <B1-Motion> {ttk::treeview::Drag %W %x %y}
+bind Treeview <ButtonRelease-1> {ttk::treeview::Release %W}
+bind Treeview <Double-Button-1> {ttk::treeview::Double %W %x %y}
+bind Treeview <Shift-Button-1> {ttk::treeview::Extend %W [%W identify row %x %y]}
+bind Treeview <<ToggleSelection>> {ttk::treeview::Toggle %W [%W identify row %x %y]}
+bind Treeview <MouseWheel> {%W yview scroll [expr {-%D / 40}] units}
+bind Treeview <Shift-MouseWheel> {%W xview scroll [expr {-%D / 40}] units}
+bind Treeview <Up> {ttk::treeview::Move %W -1}
+bind Treeview <Down> {ttk::treeview::Move %W 1}
+bind Treeview <Prior> {ttk::treeview::Move %W -[ttk::treeview::Page %W]}
+bind Treeview <Next> {ttk::treeview::Move %W [ttk::treeview::Page %W]}
+bind Treeview <Home> {ttk::treeview::Choose %W [lindex [%W children {}] 0]}
+bind Treeview <End> {ttk::treeview::Choose %W [lindex [ttk::treeview::Visible %W] end]}
+bind Treeview <Shift-Up> {ttk::treeview::ExtendBy %W -1}
+bind Treeview <Shift-Down> {ttk::treeview::ExtendBy %W 1}
+bind Treeview <Left> {ttk::treeview::Horizontal %W left}
+bind Treeview <Right> {ttk::treeview::Horizontal %W right}
+bind Treeview <Return> {ttk::treeview::Switch %W [%W focus]}
+bind Treeview <space> {ttk::treeview::Switch %W [%W focus]}
+bind Treeview <Control-space> {ttk::treeview::Toggle %W [%W focus]}
+bind Treeview <<SelectAll>> {
+    if {[%W cget -selectmode] eq "extended"} {%W selection set [ttk::treeview::Visible %W]}
+}
+
 # ------------------------------------------------------------------ Menu
 #
 # 開いているメニューをPriv(menus)に外側から順に持つ。メニューバーから開いたときは、

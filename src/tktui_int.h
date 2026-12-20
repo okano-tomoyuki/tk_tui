@@ -104,6 +104,9 @@ int  TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const 
                       OptApplied *applied, void *cd, int *changed);
 int  TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name);
 void TuiSet_Override(OptSet *set, const char *name, const char *value);
+/* ttkの部品(タブ、項目、列など)の形式。引数なしは「-名前 値」の一覧、1つなら値を返す。 */
+int  TuiSet_Options(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                    OptApplied *applied, void *cd, int *changed);
 void TuiSet_Free(OptSet *set);
 
 int  TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
@@ -117,6 +120,8 @@ int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
 int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b);
 int  TuiGet_Color(Tcl_Interp *interp, const char *s, int *out);
 int  TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
+int  TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4]);  /* ttkの-padding。左上右下 */
+int  TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *const objv[]);
 int  TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
 extern const char *const tuiAnchorNames[];
 void TuiAnchor_Place(int anchor, int availW, int availH, int w, int h, int *x, int *y);
@@ -150,10 +155,12 @@ extern const WidgetClass tuiListboxClasses[];
 extern const WidgetClass tuiScrollbarClasses[];
 extern const WidgetClass tuiMenuClasses[];
 extern const WidgetClass tuiTextClasses[];
+extern const WidgetClass tuiNotebookClasses[];
+extern const WidgetClass tuiTreeviewClasses[];
 
 /* ---------------------------------------------------- ジオメトリ管理情報 */
 
-typedef enum Manager { MGR_NONE, MGR_PACK, MGR_GRID, MGR_PLACE, MGR_WM } Manager;
+typedef enum Manager { MGR_NONE, MGR_PACK, MGR_GRID, MGR_PLACE, MGR_WM, MGR_CONTAINER } Manager;
 
 #define STICK_N 1
 #define STICK_E 2
@@ -167,6 +174,14 @@ typedef struct GeomInfo {
     int x, y, width, height, hasW, hasH, hasRelW, hasRelH, outside;  /* place */
     double relx, rely, relw, relh;
 } GeomInfo;
+
+/* 子の配置を自分で決めるウィジェット(ノートブックなど)。initでWin.containerに設定する。 */
+typedef struct Container {
+    const char *name;                             /* winfo managerの値 */
+    void (*request)(Win *m, int *w, int *h);      /* 要求サイズ */
+    void (*arrange)(Win *m);                      /* TuiGeom_SetSlaveで子を置く */
+    void (*lost)(Win *m, Win *slave);             /* 子が破棄された、または他の管理に移った */
+} Container;
 
 typedef struct Track { int minsize, weight, pad; char *uniform; } Track;
 
@@ -217,6 +232,7 @@ struct Win {
     Manager mgr;
     GeomInfo *gi;
     Win *master, *firstSlave, *nextSlave;
+    const Container *container;
     Track *cols, *rows;
     int nCols, nRows, gridAnchor;
 
@@ -325,6 +341,10 @@ typedef struct Ev {
 void TuiBind_Dispatch(Win *w, Ev *ev);               /* bindtagsに沿って実行 */
 void TuiBind_Fire(Win *w, struct Ev *ev, Tcl_Obj *tags);   /* 指定したタグの束縛だけを実行 */
 void TuiBind_DeleteTag(App *app, const char *tag);
+/* textやtreeviewの「タグ」への束縛。 */
+int  TuiBind_PartCmd(Tcl_Interp *interp, Win *w, const char *tag, int objc, Tcl_Obj *const objv[]);
+void TuiBind_FireParts(Win *w, struct Ev *ev, Tcl_Obj *tags, Tcl_Obj *except);  /* exceptはNULL可 */
+void TuiBind_DeletePart(Win *w, const char *tag);
 void TuiBind_FreeAll(App *app);
 const char *TuiKeysym_FromChar(unsigned int cp, char *buf); /* bufは16バイト以上 */
 unsigned int TuiKeysym_ToChar(const char *sym);

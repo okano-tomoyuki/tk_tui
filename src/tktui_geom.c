@@ -17,12 +17,13 @@ int TuiGeom_HasSlaves(Win *m, Manager mgr)
 
 static void Unslave(Win *w)
 {
-    Win **pp;
-    if (!w->master) return;
+    Win **pp, *m = w->master;
+    if (!m) return;
     for (pp = &w->master->firstSlave; *pp; pp = &(*pp)->nextSlave)
         if (*pp == w) { *pp = w->nextSlave; break; }
     w->master = NULL;
     w->nextSlave = NULL;
+    if (w->mgr == MGR_CONTAINER) m->container->lost(m, w);
 }
 
 void TuiGeom_Forget(Win *w)
@@ -75,7 +76,7 @@ int TuiGeom_Manage(Tcl_Interp *interp, Win *w, Win *master, Manager mgr)
 {
     Win *s;
     if (TuiGeom_CheckMaster(interp, w, master) != TCL_OK) return TCL_ERROR;
-    if (mgr != MGR_PLACE) {
+    if (mgr == MGR_PACK || mgr == MGR_GRID) {
         Manager other = mgr == MGR_PACK ? MGR_GRID : MGR_PACK;
         for (s = master->firstSlave; s; s = s->nextSlave)
             if (s != w && s->mgr == other) {
@@ -86,6 +87,7 @@ int TuiGeom_Manage(Tcl_Interp *interp, Win *w, Win *master, Manager mgr)
                 return TCL_ERROR;
             }
     }
+    if (w->mgr == MGR_CONTAINER) Unslave(w);
     if (w->mgr != mgr) {
         memset(w->gi, 0, sizeof *w->gi);
         w->gi->anchor = mgr == MGR_PLACE ? ANCHOR_NW : ANCHOR_CENTER;
@@ -128,6 +130,7 @@ void TuiGeom_Measure(Win *w)
     if (!(w->flags & WF_NOPROP)) {
         if (TuiGeom_HasSlaves(w, MGR_PACK)) TuiPack_Request(w, &rw, &rh);
         else if (TuiGeom_HasSlaves(w, MGR_GRID)) TuiGrid_Request(w, &rw, &rh);
+        else if (w->container) w->container->request(w, &rw, &rh);
         else goto done;
         w->reqW = rw > w->minReqW ? rw : w->minReqW;
         w->reqH = rh;
@@ -173,6 +176,7 @@ static void Arrange(Win *w)
         if (TuiGeom_HasSlaves(w, MGR_PACK)) TuiPack_Arrange(w);
         else if (TuiGeom_HasSlaves(w, MGR_GRID)) TuiGrid_Arrange(w);
         TuiPlace_Arrange(w);
+        if (w->container) w->container->arrange(w);
     }
     for (s = w->firstSlave; s; s = s->nextSlave) Arrange(s);
 }
