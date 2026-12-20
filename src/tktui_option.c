@@ -183,16 +183,6 @@ void TuiAnchor_Place(int a, int aw, int ah, int w, int h, int *x, int *y)
        : a == ANCHOR_S || a == ANCHOR_SW || a == ANCHOR_SE ? ah - h : (ah - h) / 2;
 }
 
-/* フォントのうち端末で表せるのは太字・斜体・下線だけなので、それだけを拾う。 */
-static int FontAttr(const char *s)
-{
-    int a = 0;
-    if (strstr(s, "bold")) a |= TUI_BOLD;
-    if (strstr(s, "italic")) a |= TUI_ITALIC;
-    if (strstr(s, "underline")) a |= TUI_UNDERLINE;
-    return a;
-}
-
 static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_Obj *val)
 {
     static const struct { const char *name; unsigned bits; } states[] = {
@@ -250,7 +240,9 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
     case OPT_ANCHOR:  return TuiGet_Anchor(interp, val, ip);
     case OPT_JUSTIFY: return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
     case OPT_RELIEF:  return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
-    case OPT_FONT:    *ip = FontAttr(s); return TCL_OK;
+    case OPT_FONT:
+        if (!*s && !*sp->def) { *ip = 0; return TCL_OK; }   /* 既定が空の所では、空は「指定なし」 */
+        return TuiGet_Font(interp, val, ip);
     default:          return TCL_OK;
     }
 }
@@ -353,6 +345,7 @@ int TuiSet_Init(Tcl_Interp *interp, OptSet *set)
 
     set->opts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)(n + 1));
     memset(set->opts, 0, sizeof(Tcl_Obj *) * (size_t)(n + 1));
+    TuiFont_Watch(set);
     for (i = 0; i < n; i++) {
         if (sp[i].type == OPT_SYNONYM) continue;
         SetObj(set, i, Tcl_NewStringObj(sp[i].def, -1));
@@ -365,6 +358,7 @@ void TuiSet_Free(OptSet *set)
 {
     int i, n;
     if (!set->opts) return;
+    TuiFont_Unwatch(set);
     n = Count(set->specs);
     for (i = 0; i < n; i++)
         if (set->opts[i]) { CountImage(set, i, -1); Tcl_DecrRefCount(set->opts[i]); }

@@ -734,6 +734,7 @@ static void AppDeleted(ClientData cd, Tcl_Interp *interp)
     TUI_UNUSED(interp);
     if (app->root) TuiWin_Destroy(app->root);
     TuiBind_FreeAll(app);
+    TuiFont_FreeAll();
     for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s))
         Tcl_DecrRefCount((Tcl_Obj *)Tcl_GetHashValue(e));
     Tcl_DeleteHashTable(&app->virtuals);
@@ -757,6 +758,7 @@ int Tktui_Init(Tcl_Interp *interp)
     static const struct { const char *name; Tcl_ObjCmdProc *proc; } cmds[] = {
         {"bell", TuiBell_Cmd}, {"bind", TuiBind_Cmd}, {"bindtags", TuiBindtags_Cmd},
         {"destroy", TuiDestroy_Cmd}, {"event", TuiEvent_Cmd}, {"focus", TuiFocus_Cmd},
+        {"font", TuiFont_Cmd},
         {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"image", TuiImage_Cmd},
         {"lower", TuiLower_Cmd},
         {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},

@@ -35,6 +35,7 @@ add_library(tktui
     src/tktui_draw.c
     src/tktui_event.c
     src/tktui_geom.c
+    src/tktui_font.c
     src/tktui_grid.c
     src/tktui_image.c
     src/tktui_imgfile.c

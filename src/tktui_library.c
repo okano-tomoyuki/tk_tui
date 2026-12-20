@@ -1552,7 +1552,7 @@ const char *const tuiLibraryScript[] = {
     "    frame $w.b",
     "    pack $w.b -side bottom -pady 1",
     "    set wrap [expr {max(20, min(60, [winfo screenwidth .] - 8))}]",
-    "    label $w.msg -text $o(-message) -wraplength $wrap -justify left -font bold",
+    "    label $w.msg -text $o(-message) -wraplength $wrap -justify left -font TkCaptionFont",
     "    pack $w.msg -side top -anchor w -padx 1 -pady {1 0}",
     "    if {$o(-detail) ne \"\"} {",
     "        label $w.detail -text $o(-detail) -wraplength $wrap -justify left",

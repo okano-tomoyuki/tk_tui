@@ -150,6 +150,11 @@ void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg
 /* 画像と文字の並べ方(-compound)。x,yは全体の左上から。 */
 typedef struct Compound { int w, h, image, ix, iy, text, tx, ty; } Compound;
 Compound TuiImage_Compound(TuiImage *img, int row, const char *compound, int tw, int th);
+Tcl_ObjCmdProc TuiFont_Cmd;
+int  TuiGet_Font(Tcl_Interp *interp, Tcl_Obj *o, int *attr);           /* 端末で表せる属性だけを取り出す */
+void TuiFont_Watch(const OptSet *set);                                 /* 名前付きフォントの変更を反映する対象にする */
+void TuiFont_Unwatch(const OptSet *set);
+void TuiFont_FreeAll(void);
 Tcl_ObjCmdProc TuiImage_Cmd, TuiImageCell_Cmd, TuiImageText_Cmd;
 
 /* ---------------------------------------------------------- ウィジェット */

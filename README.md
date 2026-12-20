@@ -25,7 +25,8 @@ Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。�
 - 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `menu` `menubutton`
 - 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `treeview`
 - 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
-- 未対応: `canvas` `font` `message`など
+- フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線(暗い文字)だけで、書体と大きさは変わらない
+- 未対応: `canvas` `message`など
 
 ## ビルド
 
