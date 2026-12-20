@@ -32,8 +32,8 @@ Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。�
 
 | 環境 | 必要なもの | 状況 |
 |---|---|---|
-| Linux (Ubuntu/Debian) | `sudo apt install build-essential pkg-config tcl-dev libncurses-dev` | 動作確認済み |
-| Windows (MSYS2 MINGW64) | gcc、make、pkgconf、tcl(CMakeを使うならcmakeも)。cursesは不要 | 動作確認済み |
+| Linux (Ubuntu/Debian) | `sudo apt install build-essential pkg-config tcl-dev` | 動作確認済み |
+| Windows (MSYS2 MINGW64) | gcc、make、pkgconf、tcl(CMakeを使うならcmakeも) | 動作確認済み |
 
 ```sh
 make && make test                                  # 出力先は build/make
@@ -42,6 +42,9 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 
 `make SAN=1 test`でAddressSanitizer付きのテストを実行します。pkg-configでのTclの名前が違う環境では、
 `make TCL_PC=tcl86`のように指定します。
+
+ncurses版のバックエンドも残してあります。表示に問題がある端末では、`libncurses-dev`を入れて`make CURSES=1`でビルドし、
+環境変数`TKTUI_BACKEND=curses`を付けて実行してください。
 
 ## 使い方
 
@@ -56,6 +59,9 @@ build/make/tuish example/canvas.tcl      # 時計と、ドラッグで動かせ�
 
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
 MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
+
+Linuxでは、xterm互換の端末(たいていの端末、tmux、Windows Terminalなど)で動きます。色数は自動で判別します。
+違う場合は、環境変数`TKTUI_COLORS`に`truecolor` `256` `16` `8` `0`のどれかを指定してください。
 
 Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。
 `ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
@@ -93,7 +99,7 @@ canvasの`winfo width`と`winfo height`もピクセル単位です。`winfo reqw
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに
-tktui(Linuxではcursesとlibmも)をリンクすれば、ソースを変えずにビルドできます。
+tktui(Linuxではlibmも)をリンクすれば、ソースを変えずにビルドできます。
 
 ## 構成
 
@@ -101,7 +107,7 @@ tktui(Linuxではcursesとlibmも)をリンクすれば、ソースを変えず�
 |---|---|
 | `src/*.c` | コア(ウィンドウ木、配置、イベント、描画) |
 | `src/widgets/` | ウィジェット |
-| `src/backend/` | 描画と入力。Linuxはcurses、WindowsはコンソールAPI |
+| `src/backend/` | 描画と入力。Linuxは端末の制御シーケンス、WindowsはコンソールAPI |
 | `src/platform/` | OS依存処理。ビルド時にどちらか一方を選ぶ |
 | `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
 | `test/` | 自動テスト、本物のTkとの比較(`test/compare`) |

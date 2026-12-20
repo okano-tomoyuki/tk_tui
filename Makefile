@@ -2,6 +2,7 @@
 #
 #   make            ライブラリとtuishをビルドする
 #   make test       自動テストを実行する
+#   make CURSES=1   cursesのバックエンドも組み込む(出力先はbuild/make-curses)
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
 # Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
@@ -31,14 +32,19 @@ ifeq ($(OS),Windows_NT)
   EXE      = .exe
 else
   PLATFORM = posix
-  SCREEN   = curses
+  SCREEN   = ansi
   EXE      =
-  CURSES_CFLAGS := $(shell $(PKGCONF) --cflags $(CURSES_PC))
+endif
+ifeq ($(CURSES),1)
+  BUILD  := $(BUILD)-curses
+  CURSES_SRC    := src/backend/backend_curses.c
+  CURSES_CFLAGS := -DTKTUI_WITH_CURSES $(shell $(PKGCONF) --cflags $(CURSES_PC))
   CURSES_LIBS   := $(shell $(PKGCONF) --libs $(CURSES_PC))
 endif
 
 SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
-      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c \
+      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c $(CURSES_SRC) \
+      src/backend/vtin.c src/backend/vtout.c \
       src/platform/platform_$(PLATFORM).c
 OBJ = $(SRC:%.c=$(BUILD)/%.o)
 LIB = $(BUILD)/libtktui.a

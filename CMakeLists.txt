@@ -6,6 +6,7 @@ project(tktui VERSION 0.1.0 LANGUAGES C)
 option(BUILD_SHARED_LIBS "Build tktui as a shared library" OFF)
 option(TKTUI_BUILD_TESTS "Enable the test suite" ON)
 option(TKTUI_BUILD_EXAMPLES "Build the C example" ON)
+option(TKTUI_WITH_CURSES "Also build the curses backend (POSIX only)" OFF)
 option(TKTUI_ENABLE_SANITIZERS "Build with AddressSanitizer/UndefinedBehaviorSanitizer" OFF)
 
 set(CMAKE_C_STANDARD 99)
@@ -23,7 +24,9 @@ if(WIN32)
     set(TKTUI_SCREEN console)
 else()
     set(TKTUI_PLATFORM posix)
-    set(TKTUI_SCREEN curses)
+    set(TKTUI_SCREEN ansi)
+endif()
+if(TKTUI_WITH_CURSES)
     set(CURSES_NEED_NCURSES TRUE)
     set(CURSES_NEED_WIDE TRUE)
     find_package(Curses REQUIRED)
@@ -62,22 +65,28 @@ add_library(tktui
     src/widgets/treeview.c
     src/backend/backend_${TKTUI_SCREEN}.c
     src/backend/backend_headless.c
+    src/backend/vtin.c
+    src/backend/vtout.c
     src/platform/platform_${TKTUI_PLATFORM}.c
 )
 target_include_directories(tktui
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         ${TCL_INCLUDE_PATH}
-    PRIVATE
-        ${CURSES_INCLUDE_DIRS}
 )
-target_link_libraries(tktui PUBLIC ${TCL_LIBRARY} PRIVATE ${CURSES_LIBRARIES})
+target_link_libraries(tktui PUBLIC ${TCL_LIBRARY})
 if(NOT WIN32)
     target_link_libraries(tktui PRIVATE m)
 endif()
-if(NOT WIN32 AND EXISTS "${CURSES_INCLUDE_PATH}/ncursesw/curses.h")
-    # ワイド文字版のヘッダがncursesw/の下にしか無い環境がある。
-    target_compile_definitions(tktui PRIVATE TKTUI_NCURSESW_SUBDIR)
+if(TKTUI_WITH_CURSES)
+    target_sources(tktui PRIVATE src/backend/backend_curses.c)
+    target_compile_definitions(tktui PRIVATE TKTUI_WITH_CURSES)
+    target_include_directories(tktui PRIVATE ${CURSES_INCLUDE_DIRS})
+    target_link_libraries(tktui PRIVATE ${CURSES_LIBRARIES})
+    if(EXISTS "${CURSES_INCLUDE_PATH}/ncursesw/curses.h")
+        # ワイド文字版のヘッダがncursesw/の下にしか無い環境がある。
+        target_compile_definitions(tktui PRIVATE TKTUI_NCURSESW_SUBDIR)
+    endif()
 endif()
 if(BUILD_SHARED_LIBS)
     target_compile_definitions(tktui PRIVATE TKTUI_BUILD_SHARED)

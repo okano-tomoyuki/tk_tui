@@ -7,10 +7,10 @@
  */
 #include <windows.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include "backend.h"
+#include "vtout.h"
 #include "../platform/platform.h"
 
 #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
@@ -27,114 +27,32 @@ static int qHead, qCount;
 
 /* ---------------------------------------------------------------- 出力 */
 
-static wchar_t *out;
-static size_t outLen, outCap;
-
-static void Append(const wchar_t *s, size_t n)
-{
-    if (outLen + n > outCap) {
-        size_t cap = outCap ? outCap * 2 : 4096;
-        wchar_t *p;
-        while (cap < outLen + n) cap *= 2;
-        p = (wchar_t *)realloc(out, cap * sizeof(wchar_t));
-        if (!p) return;
-        out = p;
-        outCap = cap;
-    }
-    memcpy(out + outLen, s, n * sizeof(wchar_t));
-    outLen += n;
-}
-
-static void AppendAscii(const char *s)
-{
-    for (; *s; s++) {
-        wchar_t c = (wchar_t)(unsigned char)*s;
-        Append(&c, 1);
-    }
-}
-
-static void AppendChar(unsigned int ch)
-{
-    wchar_t w[2];
-    if (ch > 0xFFFF) {
-        w[0] = (wchar_t)(0xD800 + ((ch - 0x10000) >> 10));
-        w[1] = (wchar_t)(0xDC00 + ((ch - 0x10000) & 0x3FF));
-        Append(w, 2);
-    } else {
-        w[0] = (wchar_t)ch;
-        Append(w, 1);
-    }
-}
-
+/* vtoutが作ったUTF-8の文字列を、UTF-16に直して書く。 */
 static void Send(void)
 {
-    size_t done = 0;
-    while (done < outLen) {
-        DWORD n, want = (DWORD)(outLen - done > 8192 ? 8192 : outLen - done);
-        if (!WriteConsoleW(hOut, out + done, want, &n, NULL) || n == 0) break;
-        done += n;
-    }
-    outLen = 0;
-}
-
-static void AppendColor(int rgb, int base)
-{
-    char buf[32];
-    if (rgb < 0) return;
-    sprintf(buf, ";%d;2;%d;%d;%d", base, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
-    AppendAscii(buf);
-}
-
-static void AppendStyle(const TuiCell *c)
-{
-    AppendAscii("\033[0");
-    if (c->attr & TUI_BOLD) AppendAscii(";1");
-    if (c->attr & TUI_DIM) AppendAscii(";2");
-    if (c->attr & TUI_ITALIC) AppendAscii(";3");
-    if (c->attr & TUI_UNDERLINE) AppendAscii(";4");
-    if (c->attr & TUI_REVERSE) AppendAscii(";7");
-    AppendColor(c->fg, 38);
-    AppendColor(c->bg, 48);
-    AppendAscii("m");
-}
-
-static void Put(int x, int y, const TuiCell *c, int n)
-{
-    const TuiCell *style = NULL;
-    int i, move = 1;
-    for (i = 0; i < n; i++) {
-        char buf[32];
-        if (c[i].width == 0) continue;
-        if (move) {
-            sprintf(buf, "\033[%d;%dH", y + 1, x + i + 1);
-            AppendAscii(buf);
-        }
-        if (!style || style->attr != c[i].attr || style->fg != c[i].fg || style->bg != c[i].bg) {
-            style = &c[i];
-            AppendStyle(style);
-        }
-        AppendChar(c[i].ch);
-        /* 文字幅の解釈が端末と違っても後ろがずれないよう、ASCII以外の後は位置を指定し直す。 */
-        move = c[i].ch >= 0x80;
+    wchar_t w[2048];
+    size_t n, i = 0;
+    const char *s = TuiVtOut_Take(&n);
+    while (i < n) {
+        size_t k = n - i > 2048 ? 2048 : n - i;
+        DWORD done, want;
+        wchar_t *p = w;
+        if (i + k < n) while (k > 1 && ((unsigned char)s[i + k] & 0xC0) == 0x80) k--;   /* 文字の途中で切らない */
+        want = (DWORD)MultiByteToWideChar(CP_UTF8, 0, s + i, (int)k, w, 2048);
+        while (want && WriteConsoleW(hOut, p, want, &done, NULL) && done) { p += done; want -= done; }
+        i += k;
     }
 }
 
 static void Flush(int cx, int cy)
 {
-    char buf[40];
-    AppendAscii("\033[0m");
-    if (cx >= 0) {
-        sprintf(buf, "\033[%d;%dH\033[?25h", cy + 1, cx + 1);
-        AppendAscii(buf);
-    } else {
-        AppendAscii("\033[?25l");
-    }
+    TuiVtOut_Flush(cx, cy);
     Send();
 }
 
 static void Beep_(void)
 {
-    AppendAscii("\a");
+    TuiVtOut_Add("\a");
     Send();
 }
 
@@ -160,20 +78,19 @@ static int Start(char *err, size_t errlen)
     buttons = 0;
     highSurrogate = 0;
     qHead = qCount = 0;
-    AppendAscii("\033[?1049h\033[2J");
+    TuiVtOut_Init(VT_TRUECOLOR, 1);
+    TuiVtOut_Add("\033[?1049h\033[2J");
     Send();
     return 0;
 }
 
 static void Stop(void)
 {
-    AppendAscii("\033[0m\033[?25h\033[?1049l");
+    TuiVtOut_Add("\033[0m\033[?25h\033[?1049l");
     Send();
     SetConsoleMode(hOut, oldOut);
     SetConsoleMode(hIn, oldIn | ENABLE_EXTENDED_FLAGS);
-    free(out);
-    out = NULL;
-    outCap = 0;
+    TuiVtOut_Free();
 }
 
 static void Size(int *w, int *h)
@@ -335,5 +252,5 @@ static int Poll(TuiInput *result)
 }
 
 const TuiBackend tuiConsoleBackend = {
-    "console", 1, Start, Stop, Size, Put, Flush, Poll, Beep_
+    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_
 };

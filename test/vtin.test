@@ -1,0 +1,64 @@
+# 端末から届くバイト列の解読
+
+proc keys {args} {
+    set ::r {}
+    frame .f -width 5 -height 5 -takefocus 1
+    pack .f -anchor nw
+    focus -force .f
+    bind .f <Key> {lappend ::r [string trim "[expr {%s & 1 ? "S-" : ""}][expr {%s & 4 ? "C-" : ""}][expr {%s & 8 ? "A-" : ""}]%K"]; break}
+    update
+    tktui::inject raw {*}$args
+    update
+    return $::r
+}
+
+test vtin-1.1 {文字} -body {
+    keys [encoding convertto utf-8 "aZ 1あ😀é"]
+} -cleanup cleanupWindows -match glob -result {a Z space 1 U3042 U1F600 U00E9}
+test vtin-1.2 {制御文字} -body {
+    keys "\r\t\x7f\b\x01\x1a\x00"
+} -cleanup cleanupWindows -result {Return Tab BackSpace BackSpace C-a C-z C-space}
+test vtin-1.3 {Escと、Alt+文字} -body {
+    keys "\x1b" "\x1ba" "\x1b\[" "\x1bO" "\x1b\x1b"  "\x1b\r"
+} -cleanup cleanupWindows -result {Escape A-a A-bracketleft A-O A-Escape A-Return}
+test vtin-1.4 {矢印など} -body {
+    keys "\x1b\[A\x1b\[B\x1b\[C\x1b\[D\x1b\[H\x1b\[F" "\x1bOA\x1bOB\x1bOH\x1bOF" "\x1b\[1~\x1b\[2~\x1b\[3~\x1b\[4~\x1b\[5~\x1b\[6~\x1b\[7~\x1b\[8~\x1b\[Z"
+} -cleanup cleanupWindows -result {Up Down Right Left Home End Up Down Home End Home Insert Delete End Prior Next Home End S-Tab}
+test vtin-1.5 {修飾キー} -body {
+    keys "\x1b\[1;2A\x1b\[1;5C\x1b\[1;3D\x1b\[1;6H\x1b\[3;5~\x1b\[6;5~" "\x1b\[3^\x1b\[3$\x1b\[3@\x1b\[a\x1bOc" "\x1b\x1b\[A"
+} -cleanup cleanupWindows -result {S-Up C-Right A-Left S-C-Home C-Delete C-Next C-Delete S-Delete S-C-Delete S-Up C-Right A-Up}
+test vtin-1.6 {ファンクションキー} -body {
+    keys "\x1bOP\x1bOS\x1b\[15~\x1b\[17~\x1b\[21~\x1b\[23~\x1b\[24~" "\x1b\[\[A\x1b\[\[E\x1b\[11~" "\x1b\[1;2P\x1b\[1;5S\x1b\[25~\x1b\[34~\x1b\[15;5~"
+} -cleanup cleanupWindows -result {F1 F4 F5 F6 F10 F11 F12 F1 F5 F1 S-F1 C-F4 S-F1 S-F8 C-F5}
+test vtin-1.7 {拡張の並び} -body {
+    keys "\x1b\[27;5;9~\x1b\[9;5u\x1b\[105;5u\x1b\[97;2u\x1b\[97:65;1:1u"
+} -cleanup cleanupWindows -result {C-Tab C-Tab C-i A a}
+test vtin-1.8 {知らない並びと壊れた並びは、後ろに影響しない} -body {
+    keys "\x1b\[?1;2c\x1b\[200~\x1b\[99z\x1b\[12;34R\x1b\[?2026;1\$y" "a" "\x1b\[5\x1b\[A" "\xe3\x81b" "\xff\xfe" "c" "\x1b\[1;\x01d" [string cat "\x1b\[" [string repeat 1 200] "~"] "e"
+} -cleanup cleanupWindows -match glob -result {a Up b c d *e}
+
+proc mouse {args} {
+    set ::r {}
+    frame .f -width 60 -height 20
+    pack .f -anchor nw
+    foreach {e n} {<Button> P%b <ButtonRelease> R%b <Motion> M <MouseWheel> W%D} {
+        bind .f $e "lappend ::r $n:%x,%y\[expr {%s & 1 ? {S} : {}}\]\[expr {%s & 4 ? {C} : {}}\]"
+    }
+    update
+    tktui::inject raw {*}$args
+    update
+    return $::r
+}
+test vtin-2.1 {ボタン、ドラッグ、移動、ホイール} -body {
+    mouse "\x1b\[<0;3;4M\x1b\[<32;5;4M\x1b\[<0;5;4m\x1b\[<35;9;2M\x1b\[<2;1;1M\x1b\[<2;1;1m\x1b\[<64;1;1M\x1b\[<65;1;1M"
+} -cleanup cleanupWindows -result {P1:2,3 M:4,3 R1:4,3 M:8,1 P3:0,0 R3:0,0 W120:0,0 W-120:0,0}
+test vtin-2.2 {修飾キーと、使わないボタン} -body {
+    mouse "\x1b\[<20;1;1M\x1b\[<4;1;1m\x1b\[<66;1;1M\x1b\[<128;1;1M"
+} -cleanup cleanupWindows -result {P1:0,0SC R1:0,0S}
+test vtin-2.3 {古い形式} -body {
+    mouse "\x1b\[M !!\x1b\[M#!!"
+} -cleanup cleanupWindows -result {P1:0,0 R1:0,0}
+
+rename keys {}
+rename mouse {}
+cleanupWindows

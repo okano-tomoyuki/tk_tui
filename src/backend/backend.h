@@ -57,7 +57,8 @@ typedef struct TuiBackend {
     void (*beep)(void);
 } TuiBackend;
 
-extern const TuiBackend tuiCursesBackend;     /* POSIXのみ */
+extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */
+extern const TuiBackend tuiCursesBackend;     /* TKTUI_WITH_CURSESを付けたときだけ */
 extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
 

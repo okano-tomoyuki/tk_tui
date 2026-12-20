@@ -7,6 +7,8 @@
 #ifndef TKTUI_PLATFORM_H
 #define TKTUI_PLATFORM_H
 
+#include <stddef.h>
+
 /* 標準入出力が端末なら真。 */
 int TuiPlatform_IsTerminal(void);
 
@@ -15,9 +17,28 @@ int TuiPlatform_TermSize(int *w, int *h);
 
 /*
  * 端末から入力があるか画面サイズが変わったとき、Tclのイベントループからready()を呼ぶ。
- * cursesのシグナルハンドラより優先させるため、バックエンド起動前に呼ぶこと。
+ * バックエンドの起動前に呼ぶこと(cursesが、自分でシグナルを扱わないようにするため)。
  */
 int  TuiPlatform_WatchInput(void (*ready)(void));
 void TuiPlatform_UnwatchInput(void);
+
+/* ---- ここから下はPOSIXだけ(backend_ansi.cが使う) ---- */
+
+/*
+ * 端末を1文字ずつ読める状態にし、enterを送る。終わるときはleaveを送って元に戻す。
+ * 異常終了や一時停止の前にも元に戻すので、leaveは閉じるまで有効な文字列であること。
+ */
+int  TuiPlatform_OpenTerminal(const char *enter, const char *leave);   /* 成功で1 */
+void TuiPlatform_CloseTerminal(void);
+
+/* 1バイト読む。waitミリ秒まで待つ。読めたら1、無ければ0、端末が閉じられていれば-1。 */
+int  TuiPlatform_ReadTerminal(unsigned char *b, int wait);
+void TuiPlatform_WriteTerminal(const char *s, size_t n);
+
+/* 前回呼んだ後に、一時停止から戻っていれば1。画面は描き直しが要る。 */
+int  TuiPlatform_TerminalResumed(void);
+
+/* 端末の文字コードがUTF-8とみなせれば1。 */
+int  TuiPlatform_IsUtf8(void);
 
 #endif

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "tktui_int.h"
+#include "backend/vtin.h"
 
 #define ASSOC_KEY "tktui"
 
@@ -659,13 +660,14 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 /*
  * tktui::inject key keysym|文字 ?mods?
  * tktui::inject press|release button x y / motion x y / wheel delta x y / resize
+ * tktui::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
  * バックエンドから届いたのと同じ経路で入力を流す。
  */
 static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const kinds[] = {"key", "press", "release", "motion", "wheel", "resize", NULL};
+    static const char *const kinds[] = {"key", "press", "release", "motion", "wheel", "resize", "raw", NULL};
     static const TuiInputType types[] = {TUI_IN_KEY, TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION,
-                                         TUI_IN_WHEEL, TUI_IN_RESIZE};
+                                         TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
     App *app = (App *)cd;
     TuiInput in;
     int k, v[3] = {0, 0, 0}, i, need;
@@ -675,6 +677,20 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         return TCL_ERROR;
     }
     if (Tcl_GetIndexFromObj(interp, objv[1], kinds, "kind", 0, &k) != TCL_OK) return TCL_ERROR;
+    if (strcmp(kinds[k], "raw") == 0) {
+        if (TuiApp_Screen(app, interp) != TCL_OK) return TCL_ERROR;
+        for (i = 2; i < objc; i++) {
+            Tcl_Size n;
+            const unsigned char *b = Tcl_GetByteArrayFromObj(objv[i], &n);
+            for (; n > 0; n--) {
+                TuiVtIn_Feed(*b++);
+                while (app->root && TuiVtIn_Next(&in)) TuiEvent_Input(app, &in);
+            }
+            if (TuiVtIn_Waiting()) TuiVtIn_Timeout();
+            while (app->root && TuiVtIn_Next(&in)) TuiEvent_Input(app, &in);
+        }
+        return TCL_OK;
+    }
     memset(&in, 0, sizeof in);
     in.type = types[k];
     if (in.type == TUI_IN_KEY) {
