@@ -180,14 +180,15 @@ static void Arrange(Win *w)
 static void PlaceTop(Win *w, int sw, int sh)
 {
     Top *t = w->top;
-    int m = TuiWin_HasDecoration(w) ? 1 : 0, x, y, ww, hh;
+    int m = TuiWin_HasDecoration(w) ? 1 : 0, mb = t->bar ? 1 : 0, x, y, ww, hh;
 
     if (t->withdrawn) {
         SetGeometry(w, 0, 0, 0, 0, 0);
         return;
     }
     if (w == w->app->root) {
-        SetGeometry(w, 0, 0, sw, sh, 1);
+        SetGeometry(w, 0, mb, sw, sh > mb ? sh - mb : 1, 1);
+        if (mb) SetGeometry(t->bar, 0, -1, sw, 1, 1);
         return;
     }
     ww = t->userW ? t->userW : w->reqW;
@@ -195,7 +196,7 @@ static void PlaceTop(Win *w, int sw, int sh)
     if (ww < t->minW) ww = t->minW;
     if (hh < t->minH) hh = t->minH;
     if (ww > sw - 2 * m) ww = sw - 2 * m;
-    if (hh > sh - 2 * m) hh = sh - 2 * m;
+    if (hh > sh - 2 * m - mb) hh = sh - 2 * m - mb;
     if (ww < 1) ww = 1;
     if (hh < 1) hh = 1;
     if (t->hasPos) {
@@ -207,7 +208,8 @@ static void PlaceTop(Win *w, int sw, int sh)
         x = (sw - ww) / 2;
         y = (sh - hh) / 2;
     }
-    SetGeometry(w, x, y, ww, hh, 1);
+    SetGeometry(w, x, y + mb, ww, hh, 1);
+    if (mb) SetGeometry(t->bar, 0, -1, ww, 1, 1);
 }
 
 static void ClearMeasured(Win *w)
@@ -240,6 +242,8 @@ void TuiGeom_Update(App *app)
     Win *w;
     int sw, sh;
 
+    TuiMenu_SyncBars(app);
+    if (!app->root) return;
     app->layoutDirty = 0;
     ClearMeasured(app->root);
     TuiGeom_Measure(app->root);

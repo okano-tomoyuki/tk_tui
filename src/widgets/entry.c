@@ -658,11 +658,11 @@ static void Destroy(Win *w)
 
 #define CLASS(cmd, cls, specs, kind) \
     {cmd, cls, specs, sizeof(Entry), kind, Init, Configured, Measure, Display, Command, Destroy, Focused, \
-     Scrolled, NULL}
+     Scrolled, NULL, NULL}
 
 const WidgetClass tuiEntryClasses[] = {
     CLASS("entry", "Entry", entrySpecs, KIND_ENTRY),
     CLASS("ttk::entry", "TEntry", ttkEntrySpecs, KIND_ENTRY),
     CLASS("ttk::combobox", "TCombobox", comboboxSpecs, KIND_COMBOBOX),
-    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

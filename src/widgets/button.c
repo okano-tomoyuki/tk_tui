@@ -1,8 +1,9 @@
-/* button.c -- label / button / checkbutton / radiobutton と、それぞれのttk版 */
+/* button.c -- label / button / menubutton / checkbutton / radiobutton と、それぞれのttk版 */
 #include <string.h>
 #include "../tktui_int.h"
 
-enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO };
+enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU };
+#define IS_BUTTON(k) ((k) == KIND_BUTTON || (k) == KIND_MENU)
 
 typedef struct Button {
     const char *text, *textvar, *command, *variable, *value, *onvalue, *offvalue, *padding;
@@ -90,6 +91,16 @@ static const OptSpec radioSpecs[] = {
     {"-variable", "variable", "Variable", "selectedButton", OPT_STRING, OFF(variable)},
     END
 };
+#define MENU_OPTS \
+    {"-direction", "direction", "Direction", "below", OPT_STRING, -1}, \
+    {"-menu", "menu", "Menu", "", OPT_STRING, -1}
+
+static const OptSpec menubuttonSpecs[] = {
+    CLASSIC_OPTS("center", "flat", "1", ""), MENU_OPTS,
+    {"-indicatoron", "indicatorOn", "IndicatorOn", "0", OPT_BOOL, -1},
+    END
+};
+static const OptSpec ttkMenubuttonSpecs[] = { TTK_OPTS("ttk::takefocus"), MENU_OPTS, END };
 static const OptSpec ttkLabelSpecs[] = {
     TTK_OPTS("0"),
     {"-anchor", "anchor", "Anchor", "w", OPT_ANCHOR, OFF(anchor)},
@@ -134,8 +145,8 @@ static void Init(Win *w)
     b->underline = -1;
     b->fg = b->bg = b->activeFg = b->activeBg = b->disabledFg = TUI_DEFAULT_COLOR;
     /* ttkに無いオプションは、ここで決めた値がそのまま使われる。 */
-    b->anchor = w->wc->kind == KIND_BUTTON ? ANCHOR_CENTER : ANCHOR_W;
-    b->relief = w->wc->kind == KIND_BUTTON ? RELIEF_RAISED : RELIEF_FLAT;
+    b->anchor = IS_BUTTON(w->wc->kind) ? ANCHOR_CENTER : ANCHOR_W;
+    b->relief = IS_BUTTON(w->wc->kind) ? RELIEF_RAISED : RELIEF_FLAT;
     b->justify = JUSTIFY_LEFT;
     b->bd = 1;
 }
@@ -191,7 +202,7 @@ static int Configured(Tcl_Interp *interp, Win *w)
 /* 文字列の外側に確保する幅と高さ(枠・括弧・余白)。 */
 static void Margins(const Win *w, const Button *b, int *mx, int *my)
 {
-    int box = w->wc->kind != KIND_BUTTON && b->bd > 0 && b->relief != RELIEF_FLAT;
+    int box = !IS_BUTTON(w->wc->kind) && b->bd > 0 && b->relief != RELIEF_FLAT;
     int px = 0, py = 0;
     if (*b->padding) {
         /* ラベル類の-paddingは左右・上下それぞれ最初の値を使う。 */
@@ -215,7 +226,7 @@ static void Margins(const Win *w, const Button *b, int *mx, int *my)
             Tcl_Free((char *)v);
         }
     }
-    *mx = b->padx + px + (w->wc->kind == KIND_BUTTON ? 2 : box);
+    *mx = b->padx + px + (IS_BUTTON(w->wc->kind) ? 2 : box);
     *my = b->pady + py + box;
 }
 
@@ -237,7 +248,7 @@ static void Measure(Win *w)
     else if (b->width < 0 && tw < -b->width) tw = -b->width;   /* ttk: 負値は最小幅 */
     if (b->height > 0) th = b->height;
     Margins(w, b, &mx, &my);
-    w->ownW = tw + IndicatorWidth(w) + 2 * mx;
+    w->ownW = tw + IndicatorWidth(w) + 2 * mx + (w->wc->kind == KIND_MENU ? 2 : 0);
     w->ownH = th + 2 * my;
 }
 
@@ -259,12 +270,12 @@ static void Display(Win *w, Draw *d)
         }
     }
     if ((w->state & ST_FOCUS) && kind != KIND_LABEL) reverse = 1;
-    if (kind == KIND_BUTTON && reverse) { attr |= TUI_REVERSE; fill = TUI_REVERSE; }
+    if (IS_BUTTON(kind) && reverse) { attr |= TUI_REVERSE; fill = TUI_REVERSE; }
 
     TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, fill);
     Margins(w, b, &mx, &my);
     if (b->relief != RELIEF_FLAT && b->bd > 0) {
-        if (kind != KIND_BUTTON || (w->h >= 3 && w->w >= 4)) {
+        if (!IS_BUTTON(kind) || (w->h >= 3 && w->w >= 4)) {
             TuiDraw_Box(d, 0, 0, w->w, w->h, b->relief, fg, bg, fill);
         } else if (w->w >= 2) {
             TuiDraw_Char(d, 0, w->h / 2, '[', fg, bg, attr);
@@ -273,7 +284,8 @@ static void Display(Win *w, Draw *d)
     }
     TuiText_Layout(&tl, b->text, b->wrap);
     count = tl.count > 0 ? tl.count : 1;
-    TuiAnchor_Place(b->anchor, w->w - 2 * mx, w->h - 2 * my, tl.width + ind, count, &x, &y);
+    if (kind == KIND_MENU) TuiDraw_Char(d, w->w - mx - 1, w->h / 2, 'v', fg, bg, attr & ~TUI_UNDERLINE);
+    TuiAnchor_Place(b->anchor, w->w - 2 * mx - (kind == KIND_MENU ? 2 : 0), w->h - 2 * my, tl.width + ind, count, &x, &y);
     x += mx;
     y += my;
     /* 入り切らないときは先頭を見せる。 */
@@ -336,7 +348,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 
     if (IsTtk(w) && (strcmp(s, "state") == 0 || strcmp(s, "instate") == 0))
         return TuiState_Command(interp, w, objc, objv);
-    if (kind == KIND_LABEL) return TCL_CONTINUE;
+    if (kind == KIND_LABEL || kind == KIND_MENU) return TCL_CONTINUE;
     if (objc != 1) {
         Tcl_WrongNumArgs(interp, 1, objv, NULL);
         return TCL_ERROR;
@@ -364,16 +376,18 @@ static void Destroy(Win *w)
 }
 
 #define CLASS(cmd, cls, specs, kind) \
-    {cmd, cls, specs, sizeof(Button), kind, Init, Configured, Measure, Display, Command, Destroy, NULL, NULL, NULL}
+    {cmd, cls, specs, sizeof(Button), kind, Init, Configured, Measure, Display, Command, Destroy, NULL, NULL, NULL, NULL}
 
 const WidgetClass tuiButtonClasses[] = {
     CLASS("label", "Label", labelSpecs, KIND_LABEL),
     CLASS("button", "Button", buttonSpecs, KIND_BUTTON),
     CLASS("checkbutton", "Checkbutton", checkSpecs, KIND_CHECK),
     CLASS("radiobutton", "Radiobutton", radioSpecs, KIND_RADIO),
+    CLASS("menubutton", "Menubutton", menubuttonSpecs, KIND_MENU),
+    CLASS("ttk::menubutton", "TMenubutton", ttkMenubuttonSpecs, KIND_MENU),
     CLASS("ttk::label", "TLabel", ttkLabelSpecs, KIND_LABEL),
     CLASS("ttk::button", "TButton", ttkButtonSpecs, KIND_BUTTON),
     CLASS("ttk::checkbutton", "TCheckbutton", ttkCheckSpecs, KIND_CHECK),
     CLASS("ttk::radiobutton", "TRadiobutton", ttkRadioSpecs, KIND_RADIO),
-    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

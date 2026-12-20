@@ -83,7 +83,8 @@ bad:
 static int GeometryResult(Tcl_Interp *interp, Win *w)
 {
     int m = TuiWin_HasDecoration(w) ? 1 : 0;
-    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", w->w, w->h, w->x - m, w->y - m));
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%dx%d+%d+%d", w->w, w->h, w->x - m,
+                                           w->y - m - (w->top->bar != NULL)));
     return TCL_OK;
 }
 

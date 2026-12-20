@@ -22,9 +22,9 @@ pack .l .e .b
 
 Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
 
-- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `listbox` `scrollbar`
-- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `scrollbar` `separator`
-- 未対応: `text` `menu` `canvas` `image` `font` `ttk::treeview` `ttk::notebook`など
+- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `listbox` `scrollbar` `text` `menu` `menubutton`
+- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `menubutton` `scrollbar` `separator`
+- 未対応: `canvas` `image` `font` `ttk::treeview` `ttk::notebook`など
 
 ## ビルド
 
@@ -52,7 +52,8 @@ build/make/tuish example/widgets.tcl
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
 MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
 
-Tabで移動、SpaceかEnterで実行、Ctrl+Cで手前の窓を閉じます。マウスも使えます。
+Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。`text`の中ではTabが文字として入るため、
+Ctrl+Tabで移動します。マウスも使えます。
 
 Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
 既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに

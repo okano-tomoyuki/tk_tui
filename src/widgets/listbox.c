@@ -488,6 +488,6 @@ static void Release(Win *w)
 
 const WidgetClass tuiListboxClasses[] = {
     {"listbox", "Listbox", specs, sizeof(Listbox), 0, Init, Configured, Measure, Display, Command,
-     Destroy, NULL, Scrolled, Release},
-    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+     Destroy, NULL, Scrolled, Release, NULL},
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

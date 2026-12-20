@@ -14,6 +14,17 @@ void TuiEvent_Simple(Win *w, EvType type)
     TuiBind_Dispatch(w, &ev);
 }
 
+void TuiEvent_Virtual(Win *w, const char *name)
+{
+    Ev ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = EV_VIRTUAL;
+    strncpy(ev.name, name, sizeof ev.name - 1);
+    ev.rootX = w->app->ptrX;
+    ev.rootY = w->app->ptrY;
+    TuiBind_Dispatch(w, &ev);
+}
+
 /* ------------------------------------------------------------ フォーカス */
 
 static void ChangeFocus(App *app, Win *w)
@@ -238,10 +249,10 @@ static void Mouse(App *app, const TuiInput *in)
         if (title) {
             if (in->button != 1) return;
             if (closeBox) TuiWm_Close(w);
-            else if (in->y == w->y - 1) {
+            else if (in->y == w->y - 1 - (w->top->bar != NULL)) {
                 app->dragTop = w;
                 app->dragX = in->x - (w->x - 1);
-                app->dragY = in->y - (w->y - 1);
+                app->dragY = 0;
             }
             return;
         }

@@ -182,7 +182,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 }
 
 #define CLASS(cmd, cls, specs, kind) \
-    {cmd, cls, specs, sizeof(Frame), kind, Init, Configured, Measure, Display, Command, NULL, NULL, NULL, NULL}
+    {cmd, cls, specs, sizeof(Frame), kind, Init, Configured, Measure, Display, Command, NULL, NULL, NULL, NULL, NULL}
 
 const WidgetClass tuiFrameClasses[] = {
     CLASS("frame", "Frame", frameSpecs, KIND_FRAME),
@@ -191,5 +191,5 @@ const WidgetClass tuiFrameClasses[] = {
     CLASS("ttk::frame", "TFrame", ttkFrameSpecs, KIND_FRAME),
     CLASS("ttk::labelframe", "TLabelframe", ttkLabelframeSpecs, KIND_LABELFRAME),
     CLASS("ttk::separator", "TSeparator", separatorSpecs, KIND_SEPARATOR),
-    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

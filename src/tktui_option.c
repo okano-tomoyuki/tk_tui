@@ -193,7 +193,7 @@ static int FontAttr(const char *s)
     return a;
 }
 
-static int Parse(Tcl_Interp *interp, Win *w, const OptSpec *sp, Tcl_Obj *val)
+static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_Obj *val)
 {
     static const struct { const char *name; unsigned bits; } states[] = {
         {"normal", 0}, {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"readonly", ST_READONLY}
@@ -205,18 +205,18 @@ static int Parse(Tcl_Interp *interp, Win *w, const OptSpec *sp, Tcl_Obj *val)
     if (sp->type == OPT_STATE) {
         for (i = 0; i < 4; i++)
             if (strcmp(s, states[i].name) == 0) {
-                w->state = (w->state & ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY)) | states[i].bits;
+                *set->state = (*set->state & ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY)) | states[i].bits;
                 return TCL_OK;
             }
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf(
+        if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf(
             "bad state \"%s\": must be active, disabled, normal, or readonly", s));
         return TCL_ERROR;
     }
     if (sp->type == OPT_STRING) {
-        if (sp->offset >= 0) *(const char **)(void *)((char *)w->rec + sp->offset) = s;
+        if (sp->offset >= 0) *(const char **)(void *)((char *)set->rec + sp->offset) = s;
         return TCL_OK;
     }
-    ip = sp->offset >= 0 ? (int *)(void *)((char *)w->rec + sp->offset) : &tmp;
+    ip = sp->offset >= 0 ? (int *)(void *)((char *)set->rec + sp->offset) : &tmp;
     switch (sp->type) {
     case OPT_PIXELS:
         if (!*s) { *ip = 0; return TCL_OK; }
@@ -225,6 +225,12 @@ static int Parse(Tcl_Interp *interp, Win *w, const OptSpec *sp, Tcl_Obj *val)
         if (!*s) { *ip = 0; return TCL_OK; }
         return Tcl_GetIntFromObj(interp, val, ip);
     case OPT_BOOL:    return Tcl_GetBooleanFromObj(interp, val, ip);
+    case OPT_BOOLUNSET:
+        if (!*s) { *ip = -1; return TCL_OK; }
+        return Tcl_GetBooleanFromObj(interp, val, ip);
+    case OPT_JUSTIFYUNSET:
+        if (!*s) { *ip = -1; return TCL_OK; }
+        return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
     case OPT_COLOR:   return TuiGet_Color(interp, s, ip);
     case OPT_ANCHOR:  return TuiGet_Anchor(interp, val, ip);
     case OPT_JUSTIFY: return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
@@ -264,25 +270,26 @@ static int Lookup(Tcl_Interp *interp, const OptSpec *sp, const char *name, int f
     return hit;
 }
 
-static void SetObj(Win *w, int i, Tcl_Obj *val)
+static void SetObj(OptSet *set, int i, Tcl_Obj *val)
 {
     Tcl_IncrRefCount(val);
-    if (w->opts[i]) Tcl_DecrRefCount(w->opts[i]);
-    w->opts[i] = val;
+    if (set->opts[i]) Tcl_DecrRefCount(set->opts[i]);
+    set->opts[i] = val;
 }
 
 /* 途中で失敗したら全オプションを元に戻す。 */
-static int Apply(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+static int Apply(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                 int created, OptApplied *applied, void *cd)
 {
-    const OptSpec *sp = w->wc->specs;
+    const OptSpec *sp = set->specs;
     int n = Count(sp), i, code = TCL_OK;
-    Tcl_Obj **savedOpts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)n);
-    char *savedRec = (char *)ckalloc(w->wc->recSize);
-    unsigned savedState = w->state;
+    Tcl_Obj **savedOpts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)(n + 1));
+    char *savedRec = (char *)ckalloc(set->recSize);
+    unsigned savedState = *set->state;
 
-    memcpy(savedRec, w->rec, w->wc->recSize);
+    memcpy(savedRec, set->rec, set->recSize);
     for (i = 0; i < n; i++)
-        if ((savedOpts[i] = w->opts[i]) != NULL) Tcl_IncrRefCount(savedOpts[i]);
+        if ((savedOpts[i] = set->opts[i]) != NULL) Tcl_IncrRefCount(savedOpts[i]);
 
     for (i = 0; i < objc && code == TCL_OK; i += 2) {
         int k = Lookup(interp, sp, Tcl_GetString(objv[i]), 1);
@@ -292,108 +299,183 @@ static int Apply(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
             code = TCL_ERROR;
             break;
         }
-        if (strcmp(sp[k].name, "-class") == 0 && w->cmd) {
+        if (strcmp(sp[k].name, "-class") == 0 && created) {
             Tcl_SetObjResult(interp, Tcl_NewStringObj(
                 "can't modify -class option after widget is created", -1));
             code = TCL_ERROR;
             break;
         }
-        code = Parse(interp, w, &sp[k], objv[i + 1]);
-        if (code == TCL_OK) SetObj(w, k, objv[i + 1]);
+        code = Parse(interp, set, &sp[k], objv[i + 1]);
+        if (code == TCL_OK) SetObj(set, k, objv[i + 1]);
     }
-    if (code == TCL_OK && w->wc->configured) code = w->wc->configured(interp, w);
+    if (code == TCL_OK && applied) code = applied(interp, cd);
     if (code != TCL_OK) {
-        memcpy(w->rec, savedRec, w->wc->recSize);
-        w->state = savedState;
+        memcpy(set->rec, savedRec, set->recSize);
+        *set->state = savedState;
         for (i = 0; i < n; i++)
-            if (savedOpts[i]) SetObj(w, i, savedOpts[i]);
+            if (savedOpts[i]) SetObj(set, i, savedOpts[i]);
     }
     for (i = 0; i < n; i++)
         if (savedOpts[i]) Tcl_DecrRefCount(savedOpts[i]);
     ckfree((char *)savedOpts);
     ckfree(savedRec);
-    if (code == TCL_OK) {
-        if (w->wc->measure) w->wc->measure(w);
-        TuiApp_Relayout(w->app);
-    }
     return code;
 }
 
-int TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+int TuiSet_Init(Tcl_Interp *interp, OptSet *set)
 {
-    const OptSpec *sp = w->wc->specs;
+    const OptSpec *sp = set->specs;
     int i, n = Count(sp);
 
-    w->opts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)(n + 1));
-    memset(w->opts, 0, sizeof(Tcl_Obj *) * (size_t)(n + 1));
+    set->opts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)(n + 1));
+    memset(set->opts, 0, sizeof(Tcl_Obj *) * (size_t)(n + 1));
     for (i = 0; i < n; i++) {
         if (sp[i].type == OPT_SYNONYM) continue;
-        SetObj(w, i, Tcl_NewStringObj(sp[i].def, -1));
-        if (Parse(interp, w, &sp[i], w->opts[i]) != TCL_OK) return TCL_ERROR;
+        SetObj(set, i, Tcl_NewStringObj(sp[i].def, -1));
+        if (Parse(interp, set, &sp[i], set->opts[i]) != TCL_OK) return TCL_ERROR;
     }
-    return Apply(interp, w, objc, objv);
+    return TCL_OK;
 }
 
-void TuiOpt_Free(Win *w)
+void TuiSet_Free(OptSet *set)
 {
     int i, n;
-    if (!w->opts) return;
-    n = Count(w->wc->specs);
+    if (!set->opts) return;
+    n = Count(set->specs);
     for (i = 0; i < n; i++)
-        if (w->opts[i]) Tcl_DecrRefCount(w->opts[i]);
-    ckfree((char *)w->opts);
-    w->opts = NULL;
+        if (set->opts[i]) Tcl_DecrRefCount(set->opts[i]);
+    ckfree((char *)set->opts);
+    set->opts = NULL;
 }
 
-static Tcl_Obj *Describe(Win *w, int i)
+static Tcl_Obj *Describe(const OptSet *set, int i)
 {
-    const OptSpec *sp = &w->wc->specs[i];
+    const OptSpec *sp = &set->specs[i];
     Tcl_Obj *v[5];
     v[0] = Tcl_NewStringObj(sp->name, -1);
     v[1] = Tcl_NewStringObj(sp->dbName, -1);
     if (sp->type == OPT_SYNONYM) return Tcl_NewListObj(2, v);
     v[2] = Tcl_NewStringObj(sp->dbClass, -1);
     v[3] = Tcl_NewStringObj(sp->def, -1);
-    v[4] = w->opts[i];
+    v[4] = set->opts[i];
     return Tcl_NewListObj(5, v);
 }
 
-int TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+static int Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                     int created, OptApplied *applied, void *cd, int *changed)
 {
     int i;
+    *changed = 0;
     if (objc == 0) {
         Tcl_Obj *all = Tcl_NewListObj(0, NULL);
-        for (i = 0; w->wc->specs[i].name; i++)
-            Tcl_ListObjAppendElement(NULL, all, Describe(w, i));
+        for (i = 0; set->specs[i].name; i++)
+            Tcl_ListObjAppendElement(NULL, all, Describe(set, i));
         Tcl_SetObjResult(interp, all);
         return TCL_OK;
     }
     if (objc == 1) {
-        i = Lookup(interp, w->wc->specs, Tcl_GetString(objv[0]), 1);
+        i = Lookup(interp, set->specs, Tcl_GetString(objv[0]), 1);
         if (i < 0) return TCL_ERROR;
-        Tcl_SetObjResult(interp, Describe(w, i));
+        Tcl_SetObjResult(interp, Describe(set, i));
         return TCL_OK;
     }
-    return Apply(interp, w, objc, objv);
+    *changed = 1;
+    return Apply(interp, set, objc, objv, created, applied, cd);
+}
+
+int TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                     OptApplied *applied, void *cd, int *changed)
+{
+    return Configure(interp, set, objc, objv, 0, applied, cd, changed);
+}
+
+int TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name)
+{
+    int i = Lookup(interp, set->specs, Tcl_GetString(name), 1);
+    if (i < 0) return TCL_ERROR;
+    Tcl_SetObjResult(interp, set->opts[i]);
+    return TCL_OK;
+}
+
+void TuiSet_Override(OptSet *set, const char *name, const char *value)
+{
+    int i;
+    for (i = 0; set->specs[i].name; i++)
+        if (strcmp(set->specs[i].name, name) == 0) {
+            SetObj(set, i, Tcl_NewStringObj(value, -1));
+            Parse(NULL, set, &set->specs[i], set->opts[i]);
+            return;
+        }
+}
+
+/* ---------------------------------------------------- ウィジェット向けの窓口 */
+
+static OptSet WinSet(Win *w)
+{
+    OptSet set;
+    set.specs = w->wc->specs;
+    set.recSize = w->wc->recSize;
+    set.rec = w->rec;
+    set.opts = w->opts;
+    set.state = &w->state;
+    return set;
+}
+
+static int WinApplied(Tcl_Interp *interp, void *cd)
+{
+    Win *w = (Win *)cd;
+    return w->wc->configured ? w->wc->configured(interp, w) : TCL_OK;
+}
+
+static void WinChanged(Win *w)
+{
+    if (w->wc->measure) w->wc->measure(w);
+    TuiApp_Relayout(w->app);
+}
+
+int TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    OptSet set = WinSet(w);
+    int code = TuiSet_Init(interp, &set);
+    w->opts = set.opts;
+    if (code == TCL_OK) code = Apply(interp, &set, objc, objv, 0, WinApplied, w);
+    if (code == TCL_OK) WinChanged(w);
+    return code;
+}
+
+int TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    OptSet set = WinSet(w);
+    int changed, code = Configure(interp, &set, objc, objv, w->cmd != NULL, WinApplied, w, &changed);
+    if (code == TCL_OK && changed) WinChanged(w);
+    return code;
 }
 
 int TuiOpt_Cget(Tcl_Interp *interp, Win *w, Tcl_Obj *name)
 {
-    int i = Lookup(interp, w->wc->specs, Tcl_GetString(name), 1);
-    if (i < 0) return TCL_ERROR;
-    Tcl_SetObjResult(interp, w->opts[i]);
-    return TCL_OK;
+    OptSet set = WinSet(w);
+    return TuiSet_Cget(interp, &set, name);
 }
 
 void TuiOpt_Override(Win *w, const char *name, const char *value)
 {
+    OptSet set = WinSet(w);
+    TuiSet_Override(&set, name, value);
+}
+
+const char *TuiOpt_Get(Win *w, const char *name)
+{
     int i;
-    for (i = 0; w->wc->specs[i].name; i++)
-        if (strcmp(w->wc->specs[i].name, name) == 0) {
-            SetObj(w, i, Tcl_NewStringObj(value, -1));
-            Parse(w->app->interp, w, &w->wc->specs[i], w->opts[i]);
-            return;
-        }
+    for (i = 0; w->opts && w->wc->specs[i].name; i++)
+        if (strcmp(w->wc->specs[i].name, name) == 0) return Tcl_GetString(w->opts[i]);
+    return NULL;
+}
+
+void TuiOpt_Free(Win *w)
+{
+    OptSet set = WinSet(w);
+    TuiSet_Free(&set);
+    w->opts = NULL;
 }
 
 /* ttkの state / instate サブコマンド。objv[0]がサブコマンド名。 */

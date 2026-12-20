@@ -62,6 +62,7 @@ void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg
 typedef enum OptType {
     OPT_STRING, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
     OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
+    OPT_BOOLUNSET, OPT_JUSTIFYUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
     OPT_SYNONYM   /* dbNameが別名の指す先 */
 } OptType;
 
@@ -86,10 +87,30 @@ enum { RELIEF_FLAT, RELIEF_GROOVE, RELIEF_RAISED, RELIEF_RIDGE, RELIEF_SOLID, RE
 #define ST_ALTERNATE 0x40
 #define ST_INVALID   0x80
 
+/* オプションの値一式。ウィジェットのほか、メニュー項目とテキストのタグにも使う。 */
+typedef struct OptSet {
+    const OptSpec *specs;
+    size_t recSize;
+    void *rec;
+    Tcl_Obj **opts;
+    unsigned *state;          /* OPT_STATEの書き込み先 */
+} OptSet;
+
+/* 変更後に呼ばれる。失敗を返すと、値は変更前に戻る。 */
+typedef int OptApplied(Tcl_Interp *interp, void *cd);
+
+int  TuiSet_Init(Tcl_Interp *interp, OptSet *set);                 /* 既定値を入れる */
+int  TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
+                      OptApplied *applied, void *cd, int *changed);
+int  TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name);
+void TuiSet_Override(OptSet *set, const char *name, const char *value);
+void TuiSet_Free(OptSet *set);
+
 int  TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
 int  TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
 int  TuiOpt_Cget(Tcl_Interp *interp, Win *w, Tcl_Obj *name);
 void TuiOpt_Override(Win *w, const char *name, const char *value);  /* 検証なしの内部更新 */
+const char *TuiOpt_Get(Win *w, const char *name);                  /* 無ければNULL */
 void TuiOpt_Free(Win *w);
 
 int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
@@ -101,6 +122,8 @@ extern const char *const tuiAnchorNames[];
 void TuiAnchor_Place(int anchor, int availW, int availH, int w, int h, int *x, int *y);
 
 /* ---------------------------------------------------------- ウィジェット */
+
+struct Ev;
 
 typedef struct WidgetClass {
     const char *cmdName;      /* 作成コマンド名 */
@@ -117,6 +140,7 @@ typedef struct WidgetClass {
     void (*focused)(Win *w, int in);
     void (*scrolled)(Win *w);                         /* 表示範囲を通知する。tktui_scroll.c参照 */
     void (*release)(Win *w);                          /* recの解放直前。スクリプトは実行できない */
+    void (*event)(Win *w, struct Ev *ev);             /* バインディングより先に呼ばれる */
 } WidgetClass;
 
 extern const WidgetClass tuiFrameClasses[];
@@ -124,6 +148,8 @@ extern const WidgetClass tuiButtonClasses[];
 extern const WidgetClass tuiEntryClasses[];
 extern const WidgetClass tuiListboxClasses[];
 extern const WidgetClass tuiScrollbarClasses[];
+extern const WidgetClass tuiMenuClasses[];
+extern const WidgetClass tuiTextClasses[];
 
 /* ---------------------------------------------------- ジオメトリ管理情報 */
 
@@ -166,6 +192,7 @@ typedef struct Top {          /* トップレベル固有の情報 */
     int minW, minH;
     Tcl_HashTable protocols;  /* 名前 -> Tcl_Obj* */
     Win *transient;
+    Win *bar;                 /* メニューバー。内容の領域のすぐ上の1行を占める */
 } Top;
 
 struct Win {
@@ -235,6 +262,9 @@ void TuiWin_RootPos(Win *w, int *x, int *y);
 Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose);
 void TuiWin_Restack(Win *w, Win *ref, int above);
 int  TuiWin_HasDecoration(Win *w);
+Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
+                   int objc, Tcl_Obj *const objv[]);
+void TuiMenu_SyncBars(App *app);                     /* トップレベルの-menuに合わせて作り直す */
 
 /* 変数リンク: -textvariable / -variable */
 typedef struct VarLink {
@@ -293,6 +323,7 @@ typedef struct Ev {
 } Ev;
 
 void TuiBind_Dispatch(Win *w, Ev *ev);               /* bindtagsに沿って実行 */
+void TuiBind_Fire(Win *w, struct Ev *ev, Tcl_Obj *tags);   /* 指定したタグの束縛だけを実行 */
 void TuiBind_DeleteTag(App *app, const char *tag);
 void TuiBind_FreeAll(App *app);
 const char *TuiKeysym_FromChar(unsigned int cp, char *buf); /* bufは16バイト以上 */
@@ -300,6 +331,7 @@ unsigned int TuiKeysym_ToChar(const char *sym);
 Tcl_ObjCmdProc TuiBind_Cmd, TuiBindtags_Cmd, TuiEvent_Cmd;
 
 void TuiEvent_Simple(Win *w, EvType type);
+void TuiEvent_Virtual(Win *w, const char *name);
 void TuiEvent_Input(App *app, const TuiInput *in);
 void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods);
 void TuiFocus_Set(App *app, Win *w);

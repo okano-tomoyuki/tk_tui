@@ -45,7 +45,9 @@ add_library(tktui
     src/widgets/entry.c
     src/widgets/frame.c
     src/widgets/listbox.c
+    src/widgets/menu.c
     src/widgets/scrollbar.c
+    src/widgets/text.c
     src/backend/backend_${TKTUI_SCREEN}.c
     src/backend/backend_headless.c
     src/platform/platform_${TKTUI_PLATFORM}.c

@@ -1,0 +1,299 @@
+# メニュー、メニューバー、メニューボタン
+
+# 画面の上に、ファイル・Viewの2つを持つメニューバーを作る。
+proc menuSetup {} {
+    set ::log {}
+    set ::wrap 0
+    set ::size m
+    menu .m
+    foreach {name label} {f ファイル v View} {
+        menu .m.$name -tearoff 0
+        .m add cascade -label $label -underline 0 -menu .m.$name
+    }
+    menu .m.f.r -tearoff 0
+    .m.f.r add command -label a.txt -command {lappend ::log a}
+    .m.f add command -label 開く -accelerator Ctrl+O -command {lappend ::log open}
+    .m.f add cascade -label 最近 -menu .m.f.r
+    .m.f add separator
+    .m.f add command -label 無効 -state disabled -command {lappend ::log disabled}
+    .m.f add command -label Quit -underline 0 -command {lappend ::log quit}
+    .m.v add checkbutton -label Wrap -variable wrap -command {lappend ::log wrap$::wrap}
+    .m.v add radiobutton -label S -variable size -value s
+    .m.v add radiobutton -label M -variable size -value m
+    . configure -menu .m
+    pack [entry .e]
+    focus .e
+    update
+}
+proc menuCleanup {} {
+    . configure -menu {}
+    cleanupWindows
+    unset -nocomplain ::log ::wrap ::size
+}
+proc posted {} {set ::tk::Priv(menus)}
+
+# ---- 項目 ----
+
+test menu-1.1 {番号の指定} -setup {
+    menu .m -tearoff 0
+    foreach l {One Two Three} {.m add command -label $l}
+} -body {
+    list [.m index 1] [.m index end] [.m index last] [.m index T*] [.m index 99] [.m index none] [.m index active]
+} -cleanup cleanupWindows -result {1 2 2 1 2 none none}
+test menu-1.2 {tearoffは番号を1つ使うが表示しない} -setup {menu .m} -body {
+    .m add command -label One
+    list [.m type 0] [.m index One] [winfo reqheight .m]
+} -cleanup cleanupWindows -result {tearoff 1 3}
+test menu-1.3 {挿入・削除・種類} -setup {menu .m -tearoff 0} -body {
+    .m add command -label A
+    .m add separator
+    .m insert 1 checkbutton -label B -variable menuB
+    .m delete 0
+    list [.m type 0] [.m type 1] [.m index end] [.m entrycget 0 -label]
+} -cleanup {cleanupWindows; unset -nocomplain menuB} -result {checkbutton separator 1 B}
+test menu-1.4 {誤った使い方} -setup {menu .m -tearoff 0} -body {
+    list [catch {.m add foo} m] $m [catch {.m entrycget zz -label} m] $m \
+        [catch {.m add command -nosuch 1}] [.m index end]
+} -cleanup cleanupWindows -result {1 {bad menu entry type "foo": must be cascade, checkbutton, command, radiobutton, or separator} 1 {bad menu entry index "zz"} 1 none}
+test menu-1.5 {invokeは変数とコマンドを更新し、無効な項目は無視する} -setup menuSetup -body {
+    .m.v invoke 0
+    .m.v invoke S
+    .m.f invoke 無効
+    list $wrap $size $log
+} -cleanup menuCleanup -result {1 s wrap1}
+
+# ---- メニューバー ----
+
+test menu-2.1 {画面の1行目に表示され、内容は1行下がる} -setup menuSetup -body {
+    list [row 0] [winfo rooty .] [winfo rooty .e] [winfo height .]
+} -cleanup menuCleanup -result {{ ファイル  View} 1 1 23}
+test menu-2.2 {外すと元に戻る} -setup menuSetup -body {
+    . configure -menu {}
+    update
+    list [winfo rooty .] [winfo height .] [string match *View* [row 0]]
+} -cleanup menuCleanup -result {0 24 0}
+test menu-2.3 {後から付ける・項目を変える・元のメニューを破棄する} -body {
+    . configure -menu .later
+    update
+    set r [winfo rooty .]
+    menu .later -tearoff 0
+    .later add command -label One
+    update
+    lappend r [winfo rooty .] [row 0]
+    .later entryconfigure 0 -label Two
+    update
+    lappend r [row 0]
+    destroy .later
+    update
+    lappend r [winfo rooty .] [row 0]
+} -cleanup menuCleanup -result {0 1 { One} { Two} 0 {}}
+test menu-2.4 {トップレベルのメニューバー} -setup {
+    set log {}
+    menu .mm -tearoff 0
+    menu .mm.a -tearoff 0
+    .mm add cascade -label Alpha -menu .mm.a
+    .mm.a add command -label Run -command {lappend ::log run}
+    toplevel .t -menu .mm
+    pack [label .t.l -text body -width 20]
+    wm geometry .t +10+5
+    update
+} -body {
+    set y [winfo rooty .t]
+    set r [string match "*Alpha*" [row [expr {$y - 1}]]]
+    click [expr {[winfo rootx .t] + 2}] [expr {$y - 1}]
+    lappend r [lindex [posted] end]
+    click [expr {[winfo rootx .mm.a] + 2}] [expr {[winfo rooty .mm.a] + 1}]
+    lappend r $log [posted]
+} -cleanup menuCleanup -result {1 .mm.a run {}}
+
+# ---- マウス ----
+
+test menu-3.1 {クリックで開き、項目のクリックで実行して閉じる} -setup menuSetup -body {
+    click 2 0
+    set r [list [posted] [string match "*開く*Ctrl+O*" [row 2]]]
+    click 4 2
+    lappend r $log [posted] [grab current] [focus] [row 2]
+} -cleanup menuCleanup -result {{.#m .m.f} 1 open {} {} .e {}}
+test menu-3.2 {押したまま動かして離す} -setup menuSetup -body {
+    tktui::inject press 1 2 0
+    foreach {x y} {3 1 4 2 4 6} {tktui::inject motion $x $y; update}
+    tktui::inject release 1 4 6
+    update
+    list $log [posted]
+} -cleanup menuCleanup -result {quit {}}
+test menu-3.3 {外側を押すと閉じ、下のウィジェットには届かない} -setup menuSetup -body {
+    pack [button .b -text x -command {lappend ::log b}]
+    update
+    click 2 0
+    clickOn .b
+    set r [list [posted] $log]
+    clickOn .b
+    lappend r $log
+} -cleanup menuCleanup -result {{} {} b}
+test menu-3.4 {同じ項目を押すと閉じ、隣を押すと開き直す} -setup menuSetup -body {
+    click 2 0
+    click 12 0
+    set r [list [posted]]
+    click 12 0
+    lappend r [posted]
+} -cleanup menuCleanup -result {{.#m .m.v} {}}
+test menu-3.5 {無効な項目と区切りは開いたまま何も起きない} -setup menuSetup -body {
+    click 2 0
+    click 4 5
+    click 4 4
+    list $log [posted]
+} -cleanup menuCleanup -result {{} {.#m .m.f}}
+test menu-3.6 {下位メニュー} -setup menuSetup -body {
+    click 2 0
+    click 4 3
+    set r [list [posted]]
+    click [expr {[winfo rootx .m.f.r] + 2}] [expr {[winfo rooty .m.f.r] + 1}]
+    lappend r $log [posted]
+} -cleanup menuCleanup -result {{.#m .m.f .m.f.r} a {}}
+
+# ---- キー ----
+
+test menu-4.1 {F10、矢印、Enter} -setup menuSetup -body {
+    key F10
+    set r [list [posted]]
+    key Down Down Right
+    lappend r [posted] [.m.f.r index active]
+    key Return
+    lappend r $log [posted] [focus]
+} -cleanup menuCleanup -result {.#m {.#m .m.f .m.f.r} 0 a {} .e}
+test menu-4.2 {無効な項目と区切りを飛ばして回る} -setup menuSetup -body {
+    key F10 Down
+    set r {}
+    foreach k {Down Down Down Up} {key $k; lappend r [.m.f index active]}
+    set r
+} -cleanup menuCleanup -result {1 4 0 4}
+test menu-4.3 {左右で隣のメニューへ} -setup menuSetup -body {
+    key F10 Down Right
+    set r [list [posted]]
+    key Right
+    lappend r [posted]
+    key Left
+    lappend r [posted]
+} -cleanup menuCleanup -result {{.#m .m.v} {.#m .m.f} {.#m .m.v}}
+test menu-4.4 {Altと下線の文字} -setup menuSetup -body {
+    key {v Alt}
+    set r [list [posted]]
+    key space
+    lappend r $wrap $log [posted]
+} -cleanup menuCleanup -result {{.#m .m.v} 1 wrap1 {}}
+test menu-4.5 {メニューの中の下線の文字} -setup menuSetup -body {
+    key F10 Down q
+    list $log [posted]
+} -cleanup menuCleanup -result {quit {}}
+test menu-4.6 {Escapeは1段ずつ閉じる} -setup menuSetup -body {
+    key F10 Down Down Right
+    set r {}
+    foreach k {Escape Escape Escape} {key $k; lappend r [posted]}
+    lappend r [focus]
+} -cleanup menuCleanup -result {{.#m .m.f} .#m {} .e}
+test menu-4.7 {開いている間のCtrl+Cは、メニューだけを閉じる} -setup menuSetup -body {
+    key F10 Down {c Control}
+    list [posted] [winfo exists .] [focus]
+} -cleanup menuCleanup -result {{} 1 .e}
+
+# ---- tk_popup、破棄、グラブ ----
+
+test menu-5.1 {tk_popupは画面からはみ出さない} -setup menuSetup -body {
+    tk_popup .m.f 78 22
+    update
+    list [posted] [expr {[winfo rootx .m.f] + [winfo width .m.f] <= 80}] \
+        [expr {[winfo rooty .m.f] + [winfo height .m.f] <= 24}]
+} -cleanup menuCleanup -result {.m.f 1 1}
+test menu-5.2 {開いたまま破棄しても、グラブとフォーカスが戻る} -setup menuSetup -body {
+    tk_popup .m.f 5 5
+    update
+    destroy .m.f
+    update
+    key a
+    list [grab current] [focus] [.e get]
+} -cleanup menuCleanup -result {{} .e a}
+test menu-5.3 {メニューバーから開いたまま、全部を破棄する} -setup menuSetup -body {
+    key F10 Down
+    destroy .m
+    update
+    key a
+    list [grab current] [focus] [.e get] [winfo rooty .]
+} -cleanup menuCleanup -result {{} .e a 0}
+test menu-5.4 {項目のコマンドで、メニューと窓を破棄する} -setup menuSetup -body {
+    .m.f entryconfigure 0 -command {destroy .m .e; lappend ::log done}
+    key F10 Down Return
+    list $log [winfo children .] [grab current]
+} -cleanup menuCleanup -result {done {} {}}
+test menu-5.5 {モーダルな窓の中で開き、閉じた後もグラブが残る} -setup menuSetup -body {
+    toplevel .d
+    pack [entry .d.e]
+    update
+    grab .d
+    focus .d.e
+    update
+    tk_popup .m.v 5 5
+    update
+    key Escape
+    list [posted] [grab current] [focus]
+} -cleanup menuCleanup -result {{} .d .d.e}
+test menu-5.6 {-postcommandで中身を作る} -setup menuSetup -body {
+    .m.v configure -postcommand {.m.v delete 0 end; .m.v add command -label New -command {lappend ::log new}}
+    key F10 Right Down Return
+    set log
+} -cleanup menuCleanup -result new
+test menu-5.7 {-postcommandの中で破棄する} -setup menuSetup -body {
+    .m.v configure -postcommand {destroy .m.v}
+    key F10 Right Down
+    key Escape Escape
+    list [posted] [grab current] [focus]
+} -cleanup menuCleanup -result {{} {} .e}
+
+# ---- menubutton ----
+
+test menubutton-1.1 {クリックで下に開き、実行して閉じる} -setup {
+    set log {}
+    pack [menubutton .mb -text 色 -menu .mb.m]
+    menu .mb.m -tearoff 0
+    .mb.m add command -label 赤 -command {lappend ::log red}
+    update
+} -body {
+    clickOn .mb
+    set r [list [posted] [expr {[winfo rooty .mb.m] - [winfo rooty .mb]}]]
+    click [expr {[winfo rootx .mb.m] + 2}] [expr {[winfo rooty .mb.m] + 1}]
+    lappend r $log [posted]
+} -cleanup cleanupWindows -result {.mb.m 1 red {}}
+test menubutton-1.2 {もう一度押すと閉じる} -setup {
+    pack [menubutton .mb -text 色 -menu .mb.m]
+    menu .mb.m -tearoff 0
+    .mb.m add command -label 赤
+    update
+} -body {
+    clickOn .mb
+    clickOn .mb
+    posted
+} -cleanup cleanupWindows -result {}
+test menubutton-1.3 {下に入り切らなければ上に開く} -setup {
+    pack [menubutton .mb -text 色 -menu .mb.m] -side bottom
+    menu .mb.m -tearoff 0
+    .mb.m add command -label 赤
+    update
+} -body {
+    clickOn .mb
+    expr {[winfo rooty .mb.m] + [winfo height .mb.m] == [winfo rooty .mb]}
+} -cleanup cleanupWindows -result 1
+test menubutton-1.4 {無効なら開かない} -setup {
+    pack [menubutton .mb -text 色 -menu .mb.m -state disabled]
+    menu .mb.m
+    update
+} -body {
+    clickOn .mb
+    posted
+} -cleanup cleanupWindows -result {}
+test menubutton-1.5 {tk_optionMenu} -body {
+    set r [tk_optionMenu .o choice one two three]
+    pack .o
+    focus .o
+    update
+    key space Down Down Return
+    lappend r $choice [.o cget -text]
+} -cleanup {cleanupWindows; unset -nocomplain choice} -result {.o.menu three three}

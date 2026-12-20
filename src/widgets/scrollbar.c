@@ -160,10 +160,10 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 }
 
 #define CLASS(cmd, cls, specs) \
-    {cmd, cls, specs, sizeof(Scrollbar), 0, Init, Configured, Measure, Display, Command, NULL, NULL, NULL, NULL}
+    {cmd, cls, specs, sizeof(Scrollbar), 0, Init, Configured, Measure, Display, Command, NULL, NULL, NULL, NULL, NULL}
 
 const WidgetClass tuiScrollbarClasses[] = {
     CLASS("scrollbar", "Scrollbar", scrollbarSpecs),
     CLASS("ttk::scrollbar", "TScrollbar", ttkScrollbarSpecs),
-    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

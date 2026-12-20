@@ -4,6 +4,22 @@ package require Tk
 
 wm title . "tktui widgets"
 
+menu .menu
+menu .menu.file -tearoff 0
+.menu add cascade -label ファイル -underline 0 -menu .menu.file
+.menu.file add command -label 挨拶 -command {.buttons.hello invoke}
+.menu.file add command -label メモを消す -command {.body.memo.t delete 1.0 end}
+.menu.file add separator
+.menu.file add command -label 終了 -accelerator Ctrl+C -command {destroy .}
+menu .menu.view -tearoff 0
+.menu add cascade -label 表示 -menu .menu.view
+set wrap char
+foreach {mode label} {char 文字で折り返す word 単語で折り返す none 折り返さない} {
+    .menu.view add radiobutton -label $label -variable wrap -value $mode \
+        -command {.body.memo.t configure -wrap $wrap}
+}
+. configure -menu .menu
+
 label .title -text "tktui ウィジェット一覧" -bg navy -fg white -font {Helvetica 12 bold}
 pack .title -fill x
 
@@ -27,7 +43,7 @@ foreach s {S M L} {ttk::radiobutton .body.sel.r$s -text "サイズ $s" -variable
 pack .body.sel.c .body.sel.rS .body.sel.rM .body.sel.rL -anchor w -padx 1
 
 labelframe .body.list -text 一覧
-grid .body.list -row 1 -column 0 -columnspan 2 -sticky nsew
+grid .body.list -row 1 -column 0 -sticky nsew
 listbox .body.list.l -height 5 -yscrollcommand {.body.list.s set}
 scrollbar .body.list.s -command {.body.list.l yview}
 foreach city {札幌 仙台 東京 横浜 名古屋 京都 大阪 神戸 広島 福岡 那覇} {.body.list.l insert end $city}
@@ -36,6 +52,16 @@ ttk::combobox .body.list.c -textvariable color -values {赤 緑 青 黄} -state 
 pack .body.list.c -side right -anchor n -padx 1
 pack .body.list.s -side right -fill y
 pack .body.list.l -fill both -expand 1
+
+labelframe .body.memo -text メモ
+grid .body.memo -row 1 -column 1 -sticky nsew
+text .body.memo.t -width 20 -height 5 -undo 1 -wrap $wrap -yscrollcommand {.body.memo.s set}
+scrollbar .body.memo.s -command {.body.memo.t yview}
+pack .body.memo.s -side right -fill y
+pack .body.memo.t -fill both -expand 1
+.body.memo.t insert end "色や下線を付けられます。\n" {} "Ctrl+Z" key " で取り消し"
+.body.memo.t tag configure key -underline 1 -foreground blue
+
 grid rowconfigure .body 1 -weight 1
 
 grid columnconfigure .body 0 -weight 2
@@ -43,7 +69,7 @@ grid columnconfigure .body 1 -weight 1
 
 ttk::separator .sep
 pack .sep -fill x
-label .status -anchor w -text "Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"
+label .status -anchor w -text "F10: メニュー  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"
 pack .status -fill x -side bottom
 
 frame .buttons
@@ -55,6 +81,6 @@ button .buttons.quit -text 終了 -fg red -command {destroy .}
 pack .buttons.hello .buttons.quit -side left -padx 1
 
 bind . <Configure> {
-    if {"%W" eq "."} {.status configure -text "画面: %wx%h  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"}
+    if {"%W" eq "."} {.status configure -text "画面: %wx%h  F10: メニュー  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"}
 }
 focus .body.in.e1

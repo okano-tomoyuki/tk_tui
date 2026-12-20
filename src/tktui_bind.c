@@ -475,23 +475,18 @@ static Tcl_Obj *DefaultTags(Win *w)
     return l;
 }
 
-void TuiBind_Dispatch(Win *w, Ev *ev)
+/* tags(リスト)の順に束縛を実行する。 */
+void TuiBind_Fire(Win *w, Ev *ev, Tcl_Obj *tags)
 {
     App *app = w->app;
     Tcl_Interp *interp = app->interp;
-    Tcl_Obj *tags, **tv, *scripts[32];
+    Tcl_Obj **tv, *scripts[32];
     Tcl_Size nt, i;
     int n = 0, k, code;
     Tcl_InterpState saved;
 
     if (Tcl_InterpDeleted(interp)) return;
-    if (ev->type == EV_KEY || ev->type == EV_BUTTON || ev->type == EV_BUTTONREL) {
-        memmove(&history[1], &history[0], sizeof history - sizeof history[0]);
-        history[0] = *ev;
-        history[0].data = NULL;
-    }
     saved = Tcl_SaveInterpState(interp, TCL_OK);
-    tags = w->bindtags ? w->bindtags : DefaultTags(w);
     Tcl_IncrRefCount(tags);
     Tcl_ListObjGetElements(NULL, tags, &nt, &tv);
     /* 実行中に束縛が書き換わってもよいよう、先に全タグのスクリプトを確定させる。 */
@@ -525,6 +520,26 @@ void TuiBind_Dispatch(Win *w, Ev *ev)
     Tcl_Release(w);
     Tcl_Release(app);
     Tcl_Release(interp);
+}
+
+void TuiBind_Dispatch(Win *w, Ev *ev)
+{
+    Tcl_Obj *tags;
+    if (Tcl_InterpDeleted(w->app->interp)) return;
+    if (ev->type == EV_KEY || ev->type == EV_BUTTON || ev->type == EV_BUTTONREL) {
+        memmove(&history[1], &history[0], sizeof history - sizeof history[0]);
+        history[0] = *ev;
+        history[0].data = NULL;
+    }
+    Tcl_Preserve(w);
+    if (w->wc->event) w->wc->event(w, ev);
+    if (!(w->flags & WF_DEAD) || ev->type == EV_DESTROY) {
+        tags = w->bindtags ? w->bindtags : DefaultTags(w);
+        Tcl_IncrRefCount(tags);
+        TuiBind_Fire(w, ev, tags);
+        Tcl_DecrRefCount(tags);
+    }
+    Tcl_Release(w);
 }
 
 static void FreeList(Binding *b)

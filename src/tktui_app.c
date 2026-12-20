@@ -33,17 +33,18 @@ static void DrawWin(Win *w, Draw *d)
 static void DrawTop(App *app, Win *w, int sw, int sh)
 {
     Draw d;
+    int mb = w->top->bar ? 1 : 0;
     if (TuiWin_HasDecoration(w)) {
         Draw f;
         int attr = w == app->activeTop ? TUI_BOLD : TUI_DIM, tw = w->w + 2, room;
         const char *t = w->top->title ? w->top->title : w->name;
         f.ox = w->x - 1;
-        f.oy = w->y - 1;
+        f.oy = w->y - 1 - mb;
         f.x0 = f.ox > 0 ? f.ox : 0;
         f.y0 = f.oy > 0 ? f.oy : 0;
         f.x1 = f.ox + tw < sw ? f.ox + tw : sw;
-        f.y1 = f.oy + w->h + 2 < sh ? f.oy + w->h + 2 : sh;
-        TuiDraw_Box(&f, 0, 0, tw, w->h + 2, RELIEF_SOLID, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, attr);
+        f.y1 = f.oy + w->h + 2 + mb < sh ? f.oy + w->h + 2 + mb : sh;
+        TuiDraw_Box(&f, 0, 0, tw, w->h + 2 + mb, RELIEF_SOLID, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, attr);
         room = tw - 7;   /* 右端の"[x]"と角を除いた幅 */
         if (room > 2) {
             Draw td = f;
@@ -61,6 +62,11 @@ static void DrawTop(App *app, Win *w, int sw, int sh)
     d.x1 = w->x + w->w < sw ? w->x + w->w : sw;
     d.y1 = w->y + w->h < sh ? w->y + w->h : sh;
     DrawWin(w, &d);
+    if (mb && w->y - 1 >= 0 && w->y - 1 < sh) {
+        d.oy = d.y0 = w->y - 1;
+        d.y1 = w->y;
+        DrawWin(w->top->bar, &d);
+    }
 }
 
 static void OnTerminalReady(void)
@@ -195,21 +201,22 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose)
     if (onTitle) *onTitle = 0;
     if (onClose) *onClose = 0;
     for (w = app->firstTop; w; w = w->top->next) {
-        int m = TuiWin_HasDecoration(w) ? 1 : 0;
+        int m = TuiWin_HasDecoration(w) ? 1 : 0, mb = w->top->bar ? 1 : 0;
         if (!(w->flags & WF_MAPPED)) continue;
-        if (x >= w->x - m && x < w->x + w->w + m && y >= w->y - m && y < w->y + w->h + m) {
+        if (x >= w->x - m && x < w->x + w->w + m && y >= w->y - mb - m && y < w->y + w->h + m) {
             hit = w;
-            deco = x < w->x || x >= w->x + w->w || y < w->y || y >= w->y + w->h;
+            deco = x < w->x || x >= w->x + w->w || y < w->y - mb || y >= w->y + w->h;
         }
     }
     if (!hit) return NULL;
     if (deco) {
         if (onTitle) *onTitle = 1;
-        if (onClose) *onClose = y == hit->y - 1 && x >= hit->x + hit->w - 3 && x < hit->x + hit->w;
+        if (onClose) *onClose = y == hit->y - 1 - (hit->top->bar != NULL) && x >= hit->x + hit->w - 3 && x < hit->x + hit->w;
         return hit;
     }
     x -= hit->x;
     y -= hit->y;
+    if (y < 0) return hit->top->bar;
     for (;;) {
         Win *c, *found = NULL;
         for (c = hit->lastChild; c && !found; c = c->prev)
@@ -322,6 +329,7 @@ void TuiWin_Destroy(Win *w)
     for (t = app->firstTop; t; t = t->top->next) {
         if (t->top->focus == w) t->top->focus = NULL;
         if (t->top->transient == w) t->top->transient = NULL;
+        if (t->top->bar == w) t->top->bar = NULL;
     }
     if (w->flags & WF_TOPLEVEL) {
         Tcl_HashSearch s;
@@ -427,13 +435,14 @@ static char *Dup(const char *s)
     return (char *)memcpy(ckalloc(n), s, n);
 }
 
-static Win *CreateWin(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
-                      int objc, Tcl_Obj *const objv[])
+Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
+                   int objc, Tcl_Obj *const objv[])
 {
     const char *dot = strrchr(path, '.'), *cls = wc->className;
     Win *parent = NULL, *w;
     Tcl_HashEntry *e;
-    int isNew, i, isTop = strcmp(wc->cmdName, "toplevel") == 0;
+    int isNew, i, isMenu = strcmp(wc->cmdName, "menu") == 0;
+    int isTop = isMenu || strcmp(wc->cmdName, "toplevel") == 0;
 
     if (*path != '.' || !dot || (path[1] && !dot[1])) {
         Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad window path name \"%s\"", path));
@@ -485,6 +494,7 @@ static Win *CreateWin(Tcl_Interp *interp, App *app, const char *path, const Widg
         w->top = (Top *)ckalloc(sizeof(Top));
         memset(w->top, 0, sizeof(Top));
         w->top->resizableW = w->top->resizableH = 1;
+        w->top->withdrawn = w->top->override = isMenu;   /* postされるまで表示しない */
         Tcl_InitHashTable(&w->top->protocols, TCL_STRING_KEYS);
         w->flags |= WF_TOPLEVEL;
         w->mgr = MGR_WM;
@@ -520,7 +530,7 @@ static int CreateCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             "can't invoke \"%s\" command: application has been destroyed", ci->wc->cmdName));
         return TCL_ERROR;
     }
-    w = CreateWin(interp, ci->app, Tcl_GetString(objv[1]), ci->wc, objc - 2, objv + 2);
+    w = TuiWin_Create(interp, ci->app, Tcl_GetString(objv[1]), ci->wc, objc - 2, objv + 2);
     if (!w) return TCL_ERROR;
     Tcl_SetObjResult(interp, Tcl_NewStringObj(w->path, -1));
     return TCL_OK;
@@ -783,6 +793,8 @@ int Tktui_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiEntryClasses);
     RegisterWidgets(app, tuiListboxClasses);
     RegisterWidgets(app, tuiScrollbarClasses);
+    RegisterWidgets(app, tuiMenuClasses);
+    RegisterWidgets(app, tuiTextClasses);
 
     Tcl_SetVar(interp, "tk_version", TKTUI_TK_VERSION, TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "tk_patchLevel", TKTUI_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);
@@ -798,7 +810,7 @@ int Tktui_Init(Tcl_Interp *interp)
         /* "."はtoplevelクラスとして作る。 */
         const WidgetClass *wc = tuiFrameClasses;
         while (strcmp(wc->cmdName, "toplevel") != 0) wc++;
-        if (!CreateWin(interp, app, ".", wc, 0, NULL)) code = TCL_ERROR;
+        if (!TuiWin_Create(interp, app, ".", wc, 0, NULL)) code = TCL_ERROR;
     }
     if (code != TCL_OK) {
         if (current == app) current = NULL;
