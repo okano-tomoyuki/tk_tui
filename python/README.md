@@ -25,5 +25,5 @@ Requirements:
 - Python 3.8 or later with the standard `tkinter` and Tcl 8.6 (Debian/Ubuntu: `sudo apt install python3-tk`)
 - Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal (not mintty)
 
-Output from `print` is shown after the program leaves the screen. File and color choosers, `ttk.Style` settings and
-Pillow's `ImageTk` are not supported. Only one terminal `Tk()` can be open at a time.
+Output from `print` is shown after the program leaves the screen. `filedialog` and `messagebox` work; the color
+chooser, `ttk.Style` settings and Pillow's `ImageTk` are not supported. Only one terminal `Tk()` can be open at a time.

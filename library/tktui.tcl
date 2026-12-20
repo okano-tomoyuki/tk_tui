@@ -400,13 +400,18 @@ proc ::ttk::combobox::Post cb {
     foreach key {Escape Tab} {bind $w.f.l <$key> "[list ttk::combobox::Unpost $cb]; break"}
     bind $w.f.l <ButtonRelease-1> [list ttk::combobox::Choose $cb]
     bind $w <Button-1> [list ttk::combobox::Outside $cb %W %x %y]
+    set ::tk::Priv(comboGrab) [grab current]
     grab set $w
     focus $w.f.l
     $w.f.l see $current
 }
 
 proc ::ttk::combobox::Unpost cb {
-    destroy $cb.popdown
+    if {[winfo exists $cb.popdown]} {
+        destroy $cb.popdown
+        set grab $::tk::Priv(comboGrab)
+        if {$grab ne "" && [winfo exists $grab]} {catch {grab set $grab}}
+    }
     if {[winfo exists $cb]} {focus $cb}
 }
 
@@ -1516,17 +1521,42 @@ proc ::ttk::style {sub args} {
 
 # ------------------------------------------------------------ ダイアログ
 
-proc tk_messageBox args {
-    variable ::tk::Priv
-    array set o {
-        -default "" -detail "" -icon info -message "" -parent . -title "" -type ok -command ""
-    }
-    foreach {k v} $args {
+# $wを、閉じるまでほかの窓を操作できない窓として扱い、varに入った値を返す。途中で窓が消えたらcancelを返す。
+proc ::tk::Modal {w focus var cancel} {
+    upvar #0 $var result
+    set oldFocus [focus]
+    set oldGrab [grab current]
+    set result ""
+    bind $w <Destroy> "if {\[string equal %W [list $w]\]} {[list set $var $cancel]}"
+    grab set $w
+    focus $focus
+    tkwait variable $var
+    set value $result
+    if {![winfo exists .]} {return $cancel}
+    if {[winfo exists $w]} {destroy $w}
+    if {$oldGrab ne "" && [winfo exists $oldGrab]} {catch {grab set $oldGrab}}
+    if {$oldFocus ne "" && [winfo exists $oldFocus]} {focus $oldFocus}
+    return $value
+}
+
+# 「-名前 値」の並びをarrayVarに入れる。初めから入っているものだけを受け付ける。
+proc ::tk::ParseOptions {arrayVar argList} {
+    upvar 1 $arrayVar o
+    foreach {k v} $argList {
         if {![info exists o($k)]} {
             return -code error "bad option \"$k\": must be [join [lsort [array names o]] {, }]"
         }
         set o($k) $v
     }
+    if {[llength $argList] % 2} {return -code error "value for \"$k\" missing"}
+}
+
+proc tk_messageBox args {
+    variable ::tk::Priv
+    array set o {
+        -default "" -detail "" -icon info -message "" -parent . -title "" -type ok -command ""
+    }
+    ::tk::ParseOptions o $args
     array set types {
         ok {ok} okcancel {ok cancel} yesno {yes no} yesnocancel {yes no cancel}
         retrycancel {retry cancel} abortretryignore {abort retry ignore}
@@ -1565,19 +1595,425 @@ proc tk_messageBox args {
     }
     bind $w <Escape> [list set ::tk::Priv(dialog) $cancel]
 
-    set oldFocus [focus]
-    set oldGrab [grab current]
-    set Priv(dialog) ""
-    grab set $w
-    focus $w.b.$o(-default)
-    tkwait variable ::tk::Priv(dialog)
-    if {![winfo exists .]} {return $cancel}
-    set result $Priv(dialog)
-    destroy $w
-    if {$oldGrab ne "" && [winfo exists $oldGrab]} {catch {grab set $oldGrab}}
-    if {$oldFocus ne "" && [winfo exists $oldFocus]} {focus $oldFocus}
+    set result [::tk::Modal $w $w.b.$o(-default) ::tk::Priv(dialog) $cancel]
     if {$o(-command) ne ""} {uplevel #0 $o(-command) [list $result]}
     return $result
+}
+
+# ---------------------------------------------------------- ファイルの選択
+
+namespace eval ::tk::dialog::file {
+    variable showHiddenBtn 1      ;# 隠しファイルを表示するかを選ぶ欄を出すか
+    variable showHiddenVar 0      ;# 隠しファイルを表示するか
+    variable last                 ;# 最後に開いていた場所
+    array set last {file "" dir ""}
+}
+
+proc tk_getOpenFile args {::tk::dialog::file::Run open $args}
+proc tk_getSaveFile args {::tk::dialog::file::Run save $args}
+proc tk_chooseDirectory args {::tk::dialog::file::Run dir $args}
+
+# -filetypesの値を {名前 {パターン ...}} の並びに直す。同じ名前のものはまとめる。
+proc ::tk::dialog::file::Types list {
+    set types {}
+    foreach t $list {
+        if {[llength $t] < 2 || [llength $t] > 3} {
+            return -code error "bad file type \"$t\", should be \"typeName {extension ?extensions ...?} ?{macType ?macTypes ...?}?\""
+        }
+        set name [lindex $t 0]
+        if {![dict exists $types $name]} {dict set types $name {}}
+        foreach ext [lindex $t 1] {
+            regsub {^[.]} $ext "*." ext
+            if {$ext ne "" && $ext ni [dict get $types $name]} {dict lappend types $name $ext}
+        }
+    }
+    return $types
+}
+
+proc ::tk::dialog::file::Run {type argList} {
+    variable last
+    variable showHiddenBtn
+    set kind [expr {$type eq "dir" ? "dir" : "file"}]
+    array set o {-initialdir "" -parent . -title ""}
+    switch -- $type {
+        dir {array set o {-mustexist 0}}
+        open {array set o {-defaultextension "" -filetypes "" -initialfile "" -typevariable "" -multiple 0}}
+        save {array set o {-defaultextension "" -filetypes "" -initialfile "" -typevariable "" -confirmoverwrite 1}}
+    }
+    ::tk::ParseOptions o $argList
+    if {![winfo exists $o(-parent)]} {return -code error "bad window path name \"$o(-parent)\""}
+    foreach k {-mustexist -multiple -confirmoverwrite} {
+        if {[info exists o($k)] && ![string is boolean -strict $o($k)]} {
+            return -code error "expected boolean value but got \"$o($k)\""
+        }
+    }
+    if {$o(-title) eq ""} {
+        set o(-title) [dict get {open Open save "Save As" dir "Choose Directory"} $type]
+    }
+
+    set w [expr {$o(-parent) eq "." ? "" : $o(-parent)}].__tk_${kind}dialog
+    destroy $w
+    upvar #0 ::tk::dialog::file::State$w d
+    unset -nocomplain d
+    array set d [array get o]
+    array set d {path "" items {} shown {} chosen {} typed "" typedAt 0 filter *}
+    set d(type) $type
+    if {$type ne "dir"} {set d(types) [Types $o(-filetypes)]}
+
+    lassign [tktui::pixelcell] uw uh
+    set rows [expr {max(3, min(14, [winfo screenheight .] / $uh - 12))}]
+    set cols [expr {max(20, min(52, [winfo screenwidth .] / $uw - 32))}]
+    toplevel $w -class [expr {$type eq "dir" ? "TkChooseDir" : "TkFDialog"}] -padx 1u
+    wm title $w $o(-title)
+    wm protocol $w WM_DELETE_WINDOW [list ::tk::dialog::file::Cancel $w]
+    bind $w <Escape> [list ::tk::dialog::file::Cancel $w]
+
+    label $w.dirl -text Directory:
+    ttk::combobox $w.dir -state readonly
+    button $w.up -text Up -width 6 -command [list ::tk::dialog::file::Up $w]
+    frame $w.f
+    listbox $w.f.l -width $cols -height $rows -yscrollcommand [list $w.f.sb set] \
+        -selectmode [expr {$type eq "open" && $o(-multiple) ? "extended" : "browse"}]
+    ttk::scrollbar $w.f.sb -command [list $w.f.l yview]
+    pack $w.f.sb -side right -fill y
+    pack $w.f.l -side left -fill both -expand 1
+    label $w.entl -text [expr {$type eq "dir" ? "Selection:" : "File name:"}]
+    entry $w.ent
+    button $w.ok -text [expr {$type eq "save" ? "Save" : $type eq "dir" ? "Ok" : "Open"}] -width 6 \
+        -command [list ::tk::dialog::file::Ok $w]
+    button $w.cancel -text Cancel -width 6 -command [list ::tk::dialog::file::Cancel $w]
+    checkbutton $w.hidden -text "Show hidden" -variable ::tk::dialog::file::showHiddenVar \
+        -command [list ::tk::dialog::file::Refresh $w]
+
+    grid $w.dirl $w.dir $w.up -sticky ew -padx {0 1u}
+    grid $w.f - - -sticky nsew
+    grid $w.entl $w.ent $w.ok -sticky ew -padx {0 1u}
+    set row 3
+    if {$type ne "dir" && [dict size $d(types)]} {
+        label $w.typel -text "File type:"
+        ttk::combobox $w.type -state readonly
+        foreach {name patterns} $d(types) {lappend labels "$name ([join $patterns ,])"}
+        $w.type configure -values $labels
+        grid $w.typel -row $row -column 0 -sticky ew -padx {0 1u}
+        grid $w.type -row $row -column 1 -sticky ew -padx {0 1u}
+        set i 0
+        if {$o(-typevariable) ne ""} {
+            upvar #0 $o(-typevariable) chosen
+            if {[info exists chosen]} {set i [expr {max(0, [lsearch -exact [dict keys $d(types)] $chosen])}]}
+        }
+        $w.type current $i
+        bind $w.type <<ComboboxSelected>> [list ::tk::dialog::file::SetType $w]
+    } elseif {$showHiddenBtn} {
+        grid $w.hidden -row $row -column 1 -sticky w
+    }
+    grid $w.cancel -row $row -column 2 -sticky ew -padx {0 1u}
+    if {$showHiddenBtn && [winfo exists $w.type]} {grid $w.hidden -row [incr row] -column 1 -sticky w}
+    grid columnconfigure $w 1 -weight 1
+    grid rowconfigure $w 1 -weight 1
+
+    bind $w.dir <<ComboboxSelected>> "::tk::dialog::file::Go [list $w] \[%W get\]"
+    bind $w.f.l <<ListboxSelect>> [list ::tk::dialog::file::Browse $w]
+    bind $w.f.l <Double-Button-1> "[list ::tk::dialog::file::Invoke $w]; break"
+    bind $w.f.l <Return> "[list ::tk::dialog::file::Invoke $w]; break"
+    bind $w.f.l <BackSpace> "[list ::tk::dialog::file::Up $w]; break"
+    bind $w.f.l <Key> [list ::tk::dialog::file::TypeAhead $w %A]
+    bind $w.ent <Return> "[list ::tk::dialog::file::Accept $w]; break"
+    bind $w.ent <Down> "[list ::tk::dialog::file::ToList $w]; break"
+    bind $w.ent <Tab> "if {\[::tk::dialog::file::Complete [list $w]\]} break"
+    bind $w.ent <FocusIn> [list $w.f.l selection clear 0 end]
+
+    set dir $last($kind)
+    if {$o(-initialdir) ne "" && [file isdirectory $o(-initialdir)]} {set dir $o(-initialdir)}
+    if {$dir eq "" || ![Readable $dir]} {set dir [pwd]}
+    if {[winfo exists $w.type]} {SetType $w}
+    Show $w $dir
+    if {$type ne "dir"} {$w.ent insert 0 $o(-initialfile)}
+    $w.ent selection range 0 end
+    $w.ent icursor end
+
+    set result [::tk::Modal $w $w.ent ::tk::dialog::file::State${w}(result) {}]
+    if {$result ne "" && $type ne "dir" && $o(-typevariable) ne "" && [dict size $d(types)]} {
+        uplevel #0 [list set $o(-typevariable) $d(typeName)]
+    }
+    if {[info exists d(path)]} {set last($kind) $d(path)}
+    unset -nocomplain d
+    # 定数の空文字列は、リストとして使われているとPythonで()になる。新しい文字列を返す。
+    if {$result eq ""} {return [string trim " "]}
+    return $result
+}
+
+proc ::tk::dialog::file::Cancel w {set ::tk::dialog::file::State${w}(result) {}}
+proc ::tk::dialog::file::Finish {w value} {set ::tk::dialog::file::State${w}(result) $value}
+
+proc ::tk::dialog::file::Warn {w message} {
+    tk_messageBox -icon warning -parent $w -message $message
+    if {[winfo exists $w.ent]} {
+        $w.ent selection range 0 end
+        $w.ent icursor end
+    }
+}
+
+proc ::tk::dialog::file::Readable dir {
+    expr {![catch {file isdirectory $dir} is] && $is && [file readable $dir] && [file executable $dir]}
+}
+
+# 「~」で始まる名前のファイルは、ホームディレクトリと区別する。
+proc ::tk::dialog::file::Join {dir name} {
+    if {[string match ~* $name] && [file exists [file join $dir ./$name]]} {return [file join $dir ./$name]}
+    file join $dir $name
+}
+
+# 名前の一覧。隠しファイルは、設定されているときだけ含める。
+proc ::tk::dialog::file::Glob {dir types patterns} {
+    variable showHiddenVar
+    set found [glob -nocomplain -tails -directory $dir -types $types -- {*}$patterns]
+    if {$showHiddenVar} {
+        lappend found {*}[glob -nocomplain -tails -directory $dir -types [concat $types hidden] -- {*}$patterns]
+    }
+    # globは「~」で始まる名前を「./~」で返す。
+    foreach f $found {
+        if {[string match ./~* $f]} {set f [string range $f 2 end]}
+        if {$f ni {. ..}} {dict set names $f 1}
+    }
+    expr {[info exists names] ? [lsort -dictionary [dict keys $names]] : {}}
+}
+
+proc ::tk::dialog::file::Refresh {w {select ""}} {
+    upvar #0 ::tk::dialog::file::State$w d
+    set l $w.f.l
+    $l delete 0 end
+    set d(items) {}
+    set d(shown) ""
+    if {[file dirname $d(path)] ne $d(path)} {set d(items) ..}
+    set dirs [Glob $d(path) d *]
+    lappend d(items) {*}$dirs
+    set d(nDirs) [llength $d(items)]
+    foreach name $d(items) {$l insert end $name/}
+    if {$d(type) ne "dir"} {
+        foreach name $dirs {set isDir($name) 1}
+        foreach name [Glob $d(path) {f l b c p s} $d(filter)] {
+            if {[info exists isDir($name)]} continue
+            lappend d(items) $name
+            $l insert end $name
+        }
+    }
+    set i [expr {max(0, [lsearch -exact $d(items) $select])}]
+    $l activate $i
+    $l see $i
+}
+
+proc ::tk::dialog::file::Show {w dir} {
+    upvar #0 ::tk::dialog::file::State$w d
+    set from [file tail $d(path)]
+    set up [expr {$d(path) ne "" && [file dirname $d(path)] eq [file normalize $dir]}]
+    set d(path) [file normalize $dir]
+    set above [list $d(path)]
+    for {set p $d(path)} {[file dirname $p] ne $p} {lappend above $p} {set p [file dirname $p]}
+    foreach v [file volumes] {if {$v ni $above} {lappend above $v}}
+    $w.dir configure -values $above
+    $w.dir current 0
+    if {$d(type) eq "dir"} {
+        $w.ent delete 0 end
+        $w.ent insert 0 $d(path)
+        $w.ent icursor end
+    }
+    Refresh $w [expr {$up ? $from : ""}]
+}
+
+proc ::tk::dialog::file::Go {w dir} {
+    upvar #0 ::tk::dialog::file::State$w d
+    if {![Readable $dir]} {
+        Warn $w "Cannot change to the directory \"$dir\".\nPermission denied."
+        if {[winfo exists $w]} {$w.dir current 0}
+        return
+    }
+    if {$d(type) eq "open"} {$w.ent delete 0 end}
+    Show $w $dir
+}
+
+proc ::tk::dialog::file::Up w {
+    upvar #0 ::tk::dialog::file::State$w d
+    Go $w [file dirname $d(path)]
+}
+
+proc ::tk::dialog::file::SetType w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set d(typeName) [lindex [dict keys $d(types)] [$w.type current]]
+    set d(filter) [dict get $d(types) $d(typeName)]
+    if {![llength $d(filter)]} {set d(filter) *}
+    if {$d(path) ne ""} {Refresh $w}
+}
+
+# 拡張子を省いたときに補うもの。指定が無ければ、選んでいる種類の最初のもの。
+proc ::tk::dialog::file::Extension w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set ext $d(-defaultextension)
+    if {$ext eq "" && [info exists d(typeName)]} {
+        set ext [string trimleft [lsearch -inline -regexp $d(filter) {^\*\.\w+$}] *]
+    }
+    if {$ext ne "" && ![string match .* $ext]} {set ext .$ext}
+    return $ext
+}
+
+# 一覧で選んだものを入力欄に写す。
+proc ::tk::dialog::file::Browse w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set names {}
+    foreach i [$w.f.l curselection] {
+        if {$d(type) eq "dir"} {
+            lappend names [file normalize [Join $d(path) [lindex $d(items) $i]]]
+        } elseif {$i >= $d(nDirs)} {
+            lappend names [lindex $d(items) $i]
+        }
+    }
+    # 保存先を探している間は、入力した名前を消さない。
+    if {![llength $names] && $d(type) ne "open"} return
+    set d(chosen) $names
+    set d(shown) [expr {[llength $names] == 1 ? [lindex $names 0] : $names}]
+    $w.ent delete 0 end
+    $w.ent insert 0 $d(shown)
+    $w.ent icursor end
+}
+
+# 一覧で決定した。ディレクトリなら中へ移る。
+proc ::tk::dialog::file::Invoke w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set i [$w.f.l index active]
+    if {$i < 0 || $i >= [llength $d(items)]} return
+    if {$i < $d(nDirs)} {
+        Go $w [Join $d(path) [lindex $d(items) $i]]
+        return
+    }
+    if {$i ni [$w.f.l curselection]} {
+        $w.f.l selection clear 0 end
+        $w.f.l selection set $i
+    }
+    Browse $w
+    Accept $w
+}
+
+proc ::tk::dialog::file::Ok w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set sel [$w.f.l curselection]
+    if {$d(type) ne "dir" && [llength $sel] == 1 && [lindex $sel 0] < $d(nDirs)} {
+        Go $w [Join $d(path) [lindex $d(items) [lindex $sel 0]]]
+    } else {
+        Accept $w
+    }
+}
+
+# 入力欄の内容で決定する。
+proc ::tk::dialog::file::Accept w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set text [$w.ent get]
+    if {$text eq ""} return
+    set names [list $text]
+    if {$d(type) eq "open" && $d(-multiple)} {
+        if {$text eq $d(shown)} {
+            set names $d(chosen)
+        } elseif {[string is list $text] && ![file exists [Join $d(path) $text]]} {
+            set names $text
+        }
+    }
+    set result {}
+    foreach name $names {
+        if {[catch {file normalize [Join $d(path) $name]} p]} {
+            Warn $w "Invalid file name \"$name\"."
+            return
+        }
+        set parent [file dirname $p]
+        if {$d(type) eq "dir"} {
+            if {![file isdirectory $p] && ($d(-mustexist) || [file exists $p])} {
+                Warn $w "Directory \"$p\" does not exist."
+                return
+            }
+            lappend result $p
+            continue
+        }
+        if {[file isdirectory $p]} {
+            $w.ent delete 0 end
+            Go $w $p
+            return
+        }
+        if {![file isdirectory $parent]} {
+            Warn $w "Directory \"$parent\" does not exist."
+            return
+        }
+        if {[regexp {[*?]} $name] && ![file exists $p]} {
+            set d(filter) [list [file tail $p]]
+            $w.ent delete 0 end
+            Go $w $parent
+            return
+        }
+        if {[file extension $p] eq "" && !($d(type) eq "open" && [file exists $p])} {append p [Extension $w]}
+        if {$d(type) eq "open" && ![file exists $p]} {
+            Warn $w "File \"$p\" does not exist."
+            return
+        }
+        lappend result $p
+    }
+    if {$d(type) eq "save" && $d(-confirmoverwrite) && [file exists [lindex $result 0]]} {
+        if {[tk_messageBox -icon warning -type yesno -default no -parent $w -title $d(-title) -message \
+                "File \"[lindex $result 0]\" already exists.\nDo you want to overwrite it?"] ne "yes"} return
+    }
+    if {![winfo exists $w]} return
+    if {$d(type) ne "dir"} {set d(path) [file dirname [lindex $result 0]]}
+    Finish $w [expr {$d(type) eq "open" && $d(-multiple) ? $result : [lindex $result 0]}]
+}
+
+proc ::tk::dialog::file::ToList w {
+    focus $w.f.l
+    $w.f.l selection set active
+    Browse $w
+}
+
+# 一覧で文字を打つと、その文字で始まる項目へ移る。間を置かずに打てば、続きの文字とみなす。
+proc ::tk::dialog::file::TypeAhead {w char} {
+    upvar #0 ::tk::dialog::file::State$w d
+    if {$char eq "" || ![string is print -strict $char] || $char eq " "} return
+    set now [clock milliseconds]
+    set d(typed) [expr {$now - $d(typedAt) < 1000 ? "$d(typed)$char" : $char}]
+    set d(typedAt) $now
+    set n [string length $d(typed)]
+    set i 0
+    foreach name $d(items) {
+        if {[string equal -nocase -length $n $d(typed) $name]} {
+            ::tk::ListboxSelectOnly $w.f.l $i
+            $w.f.l selection anchor $i
+            $w.f.l activate $i
+            $w.f.l see $i
+            return
+        }
+        incr i
+    }
+}
+
+# 入力欄のTab。名前の続きを補う。偽を返したとき(補うものが無いとき)は、通常の移動になる。
+proc ::tk::dialog::file::Complete w {
+    upvar #0 ::tk::dialog::file::State$w d
+    set text [$w.ent get]
+    set tail [expr {[string match */ $text] ? "" : [file tail $text]}]
+    if {$tail eq "" || [$w.ent index insert] != [$w.ent index end] || [$w.ent selection present]} {return 0}
+    set head [string range $text 0 end-[string length $tail]]
+    if {[catch {file normalize [Join $d(path) $head]} dir] || ![Readable $dir]} {return 0}
+    set pattern [string map {\\ \\\\ * \\* ? \\? [ \\[ ] \\] \{ \\\{ \} \\\}} $tail]*
+    set dirs [Glob $dir d [list $pattern]]
+    set found $dirs
+    if {$d(type) ne "dir"} {lappend found {*}[Glob $dir {f l} [list $pattern]]}
+    set found [lsort -unique $found]
+    if {![llength $found]} {return 0}
+    set common [lindex $found 0]
+    foreach f $found {
+        while {![string equal -length [string length $common] $common $f]} {set common [string range $common 0 end-1]}
+    }
+    if {[llength $found] == 1 && $found in $dirs} {append common /}
+    # 候補が絞れないときは、続きを入力できるように留まる。
+    if {$common eq $tail} {return [expr {$tail ni $found}]}
+    if {$common eq ""} {return 0}
+    $w.ent delete 0 end
+    $w.ent insert 0 $head$common
+    $w.ent icursor end
+    return 1
 }
 
 # イベント処理中のエラー。標準エラー出力では画面が崩れるため、ダイアログで見せる。

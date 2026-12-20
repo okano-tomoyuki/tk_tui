@@ -215,6 +215,34 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual(out, "True\n42\n")
 
+    def test_filedialog(self):
+        out = gui("""
+            import os, tempfile
+            from tkinter import filedialog
+            d = os.path.realpath(tempfile.mkdtemp())
+            for f in ("a.txt", "日本.txt", "c.py"):
+                open(os.path.join(d, f), "w").close()
+            name = lambda p: (type(p).__name__, os.path.basename(p), os.path.samefile(os.path.dirname(p), d))
+            def keys(*names):
+                root.after(50, lambda: [inject("key", k) for k in names])
+            types = (("Text", "*.txt"), ("Python", (".py", ".pyw")))
+            var = tk.StringVar()
+            keys("a", "Return")
+            print(name(filedialog.askopenfilename(initialdir=d, filetypes=types, typevariable=var)), var.get())
+            keys("Escape")
+            print(repr(filedialog.askopenfilename(initialdir=d)))
+            keys("Down", "Down", "Return")
+            print([os.path.basename(p) for p in filedialog.askopenfilenames(initialdir=d)])
+            keys("n", "Return")
+            print(name(filedialog.asksaveasfilename(initialdir=d, defaultextension=".txt", parent=root)))
+            keys("Return")
+            print(os.path.samefile(filedialog.askdirectory(initialdir=d, mustexist=True), d))
+            for f in os.listdir(d):
+                os.remove(os.path.join(d, f))
+            os.rmdir(d)
+            """)
+        self.assertEqual(out, "('str', 'a.txt', True) Text\n''\n['a.txt']\n('str', 'n.txt', True)\nTrue\n")
+
     def test_canvas_and_treeview(self):
         out = gui("""
             c = tk.Canvas(root, width=160, height=64)

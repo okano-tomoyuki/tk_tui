@@ -3,8 +3,9 @@
     python3 example/customers.py                                  ウィンドウで表示
     python3 -m tktuiinter --pixels 8x16 example/customers.py      端末に表示
 """
+import csv
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 
 class App(tk.Tk):
@@ -19,7 +20,8 @@ class App(tk.Tk):
         side = tk.Frame(self, width=180, bg="#2c3e50")
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
-        for text, command in (("追加", self.add), ("削除", self.remove), ("終了", self.destroy)):
+        for text, command in (("追加", self.add), ("削除", self.remove), ("開く", self.load),
+                              ("保存", self.save), ("終了", self.destroy)):
             tk.Button(side, text=text, bg="#34495e", fg="white", command=command).pack(fill="x", padx=10, pady=5)
 
         main = ttk.Frame(self, padding=20)
@@ -60,6 +62,23 @@ class App(tk.Tk):
         chosen = self.list.selection()
         if chosen and messagebox.askyesno("削除", f"{len(chosen)}件を削除しますか"):
             self.list.delete(*chosen)
+
+    FILES = (("CSV", "*.csv"), ("すべて", "*"))
+
+    def load(self):
+        path = filedialog.askopenfilename(filetypes=self.FILES)
+        if path:
+            with open(path, newline="", encoding="utf-8") as f:
+                rows = [row for row in csv.reader(f) if len(row) == 3]
+            self.list.delete(*self.list.get_children())
+            for row in rows:
+                self.list.insert("", "end", values=row)
+
+    def save(self):
+        path = filedialog.asksaveasfilename(filetypes=self.FILES, initialfile="customers.csv")
+        if path:
+            with open(path, "w", newline="", encoding="utf-8") as f:
+                csv.writer(f).writerows(self.list.item(i, "values") for i in self.list.get_children())
 
     def show(self, event):
         self.detail.set(" / ".join("、".join(map(str, self.list.item(i, "values"))) for i in self.list.selection()))

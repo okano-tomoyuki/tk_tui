@@ -1,0 +1,175 @@
+# tk_getOpenFile、tk_getSaveFile、tk_chooseDirectory
+
+set fd [file normalize [makeDirectory fd]]
+file mkdir $fd/docs/inner "$fd/my dir" $fd/.secret
+foreach f {a.txt b.txt c.py README notes.TXT .hidden docs/d1.txt docs/d2.txt} {close [open $fd/$f w]}
+close [open "$fd/with space.txt" w]
+if {$tcl_platform(platform) eq "windows"} {
+    foreach f {.secret .hidden} {file attributes $fd/$f -hidden 1}
+}
+close [open $fd/日本.txt w]
+
+# ダイアログを開いた後にscriptを実行し、{戻り値 scriptの途中で記録したもの} を返す。
+proc dialog {script args} {
+    set ::log {}
+    after 10 [list apply {script {
+        update
+        set ::D [lindex [lsearch -all -inline [winfo children .] .__tk_*] 0]
+        if {[catch $script m]} {lappend ::log $m; catch {::tk::dialog::file::Cancel $::D}}
+    }} $script]
+    set ::watch [after 5000 {lappend ::log TIMEOUT; foreach w [winfo children .] {destroy $w}}]
+    set r [{*}$args]
+    after cancel $::watch
+    list $r {*}$::log
+}
+proc note args {lappend ::log {*}$args}
+proc items {} {.__tk_filedialog.f.l get 0 end}
+
+test filedialog-1.1 {一覧はディレクトリが先。隠しファイルは出さない} -body {
+    dialog {note [items] [$::D.dir get] [wm title $::D]; key Escape} tk_getOpenFile -initialdir $fd
+} -result [list {} {../ docs/ {my dir/} a.txt b.txt c.py notes.TXT README {with space.txt} 日本.txt} $fd Open]
+test filedialog-1.2 {隠しファイルの切り替え} -body {
+    dialog {$::D.hidden invoke; note [lrange [items] 0 4]; $::D.hidden invoke; note [llength [items]]; key Escape} \
+        tk_getOpenFile -initialdir $fd
+} -result {{} {../ .secret/ docs/ {my dir/} .hidden} 10}
+test filedialog-1.3 {名前を入力して開く} -body {
+    dialog {key a . t x t Return} tk_getOpenFile -initialdir $fd
+} -result [list $fd/a.txt]
+test filedialog-1.4 {一覧を矢印キーで選び、ディレクトリへ移る} -body {
+    dialog {
+        key Down Down; note [$::D.ent get]
+        key Return; note [$::D.dir get] [items]
+        key Down Down Return
+    } tk_getOpenFile -initialdir $fd
+} -result [list $fd/docs/d1.txt {} $fd/docs {../ inner/ d1.txt d2.txt}]
+test filedialog-1.5 {上へ移ると、元のディレクトリの位置に戻る} -body {
+    dialog {$::D.up invoke; note [$::D.dir get] [$::D.f.l get active]; key Escape} tk_getOpenFile -initialdir $fd/docs
+} -result [list {} $fd docs/]
+test filedialog-1.6 {マウス} -body {
+    dialog {
+        lassign [$::D.f.l bbox 4] x y
+        click [expr {[winfo rootx $::D.f.l] + $x}] [expr {[winfo rooty $::D.f.l] + $y}]
+        note [$::D.ent get]
+        clickOn $::D.ok
+    } tk_getOpenFile -initialdir $fd
+} -result [list $fd/b.txt b.txt]
+test filedialog-1.7 {無いファイルは開けない} -body {
+    dialog {
+        key z z
+        after 10 {update; note [$::D.__tk__messagebox.msg cget -text]; key Return
+            after 10 {note [winfo exists $::D]; key Escape}}
+        key Return
+    } tk_getOpenFile -initialdir $fd
+} -result [list {} "File \"$fd/zz\" does not exist." 1]
+test filedialog-1.8 {場所の一覧から選ぶ} -body {
+    dialog {$::D.dir current 1; event generate $::D.dir <<ComboboxSelected>>; note [$::D.dir get]; key Escape} \
+        tk_getOpenFile -initialdir $fd/docs/inner
+} -result [list {} $fd/docs]
+test filedialog-1.9 {文字を打って探す} -body {
+    dialog {focus $::D.f.l; key r; note [$::D.ent get]; after 1100; key w i; note [$::D.ent get]; key BackSpace; note [$::D.dir get]; key Escape} \
+        tk_getOpenFile -initialdir $fd
+} -result [list {} README {with space.txt} [file dirname $fd]]
+test filedialog-1.10 {Tabで補う。補えなければ次へ移る} -body {
+    dialog {
+        key d Tab; note [$::D.ent get]
+        key d Tab; note [$::D.ent get]
+        key 1 Tab; note [$::D.ent get]
+        key Tab; note [expr {[focus] eq "$::D.ent"}]; key Escape
+    } tk_getOpenFile -initialdir $fd
+} -result {{} docs/ docs/d docs/d1.txt 0}
+test filedialog-1.11 {パターンを入力すると絞り込む} -body {
+    dialog {key * . p y Return; note [items] [$::D.ent get]; key Escape} tk_getOpenFile -initialdir $fd
+} -result {{} {../ docs/ {my dir/} c.py} {}}
+test filedialog-1.12 {閉じる、途中で消える} -body {
+    list [dialog {tktui::close $::D} tk_getOpenFile] [dialog {destroy $::D} tk_getOpenFile] [grab current] \
+        [info vars ::tk::dialog::file::State*]
+} -result {{{}} {{}} {} {}}
+
+test filedialog-2.1 {-multiple} -body {
+    dialog {
+        focus $::D.f.l; $::D.f.l selection set 3 4; $::D.f.l selection set 8
+        event generate $::D.f.l <<ListboxSelect>>; note [$::D.ent get]
+        $::D.ok invoke
+    } tk_getOpenFile -initialdir $fd -multiple 1
+} -result [list [list $fd/a.txt $fd/b.txt "$fd/with space.txt"] {a.txt b.txt {with space.txt}}]
+test filedialog-2.2 {-multipleで1つ。空白を含む名前の入力} -body {
+    list [dialog {$::D.ent insert 0 "with space.txt"; key Return} tk_getOpenFile -initialdir $fd -multiple 1] \
+        [dialog {$::D.ent insert 0 "a.txt c.py"; key Return} tk_getOpenFile -initialdir $fd -multiple 1]
+} -result [list [list [list "$fd/with space.txt"]] [list [list $fd/a.txt $fd/c.py]]]
+
+set types {{Text {.txt .TXT}} {Python .py} {All *}}
+test filedialog-3.1 {-filetypes} -body {
+    dialog {
+        note [lrange [items] 3 end] [$::D.type cget -values]
+        $::D.type current 1; event generate $::D.type <<ComboboxSelected>>; note [lrange [items] 3 end]
+        key c Return
+    } tk_getOpenFile -initialdir $fd -filetypes $types -typevariable ::tv
+} -result [list $fd/c.py {a.txt b.txt notes.TXT {with space.txt} 日本.txt} {{Text (*.txt,*.TXT)} {Python (*.py)} {All (*)}} c.py]
+test filedialog-3.2 {-typevariable} -body {
+    set r $::tv
+    lappend r {*}[dialog {note [$::D.type get]; key Escape} tk_getOpenFile -filetypes $types -typevariable ::tv] $::tv
+} -cleanup {unset r} -result {Python {} {Python (*.py)} Python}
+test filedialog-3.3 {同じ名前の種類はまとめる} -body {
+    ::tk::dialog::file::Types {{A .a} {B {.b ""}} {A {.a .c}} {C *}}
+} -result {A {*.a *.c} B *.b C *}
+
+test filedialog-4.1 {保存: 拡張子を補う} -body {
+    list [dialog {key n e w Return} tk_getSaveFile -initialdir $fd -defaultextension .dat] \
+        [dialog {key n e w Return} tk_getSaveFile -initialdir $fd -defaultextension dat] \
+        [dialog {key n e w Return} tk_getSaveFile -initialdir $fd -filetypes $types] \
+        [dialog {key n e w . c Return} tk_getSaveFile -initialdir $fd -filetypes $types] \
+        [dialog {key n e w Return} tk_getSaveFile -initialdir $fd]
+} -result [list [list $fd/new.dat] [list $fd/new.dat] [list $fd/new.txt] [list $fd/new.c] [list $fd/new]]
+test filedialog-4.2 {保存: 上書きの確認} -body {
+    dialog {
+        note [$::D.ent get]
+        after 10 {update; note [winfo exists $::D.__tk__messagebox]; key Return
+            after 10 {note [winfo exists $::D]; after 10 {update; key Left Return}; key Return}}
+        key Return
+    } tk_getSaveFile -initialdir $fd -initialfile a.txt
+} -result [list $fd/a.txt a.txt 1 1]
+test filedialog-4.3 {保存: -confirmoverwrite 0} -body {
+    dialog {key Return} tk_getSaveFile -initialdir $fd -initialfile a.txt -confirmoverwrite 0
+} -result [list $fd/a.txt]
+test filedialog-4.4 {保存: 場所を移っても、入力した名前を残す} -body {
+    dialog {key n Down Down; note [$::D.ent get]; key Return; note [$::D.ent get]; $::D.ok invoke} tk_getSaveFile -initialdir $fd
+} -result [list $fd/docs/n n n]
+
+test filedialog-5.1 {tk_chooseDirectory} -body {
+    list [dialog {note [$::D.f.l get 0 end]; key Return} tk_chooseDirectory -initialdir $fd] \
+        [dialog {key Down Down; $::D.ok invoke} tk_chooseDirectory -initialdir $fd] \
+        [dialog {key Down Down Return; note [$::D.ent get]; $::D.ok invoke} tk_chooseDirectory -initialdir $fd]
+} -result [list [list $fd {../ docs/ {my dir/}}] [list $fd/docs] [list $fd/docs $fd/docs]]
+test filedialog-5.2 {無いディレクトリは、-mustexistのときだけ断る} -body {
+    list [dialog {key End / x Return} tk_chooseDirectory -initialdir $fd] \
+        [dialog {
+            after 10 {update; note [$::D.__tk__messagebox.msg cget -text]; key Return; after 10 {key Escape}}
+            key End / x Return
+        } tk_chooseDirectory -initialdir $fd -mustexist 1]
+} -result [list [list $fd/x] [list {} "Directory \"$fd/x\" does not exist."]]
+
+test filedialog-6.1 {前回の場所を覚える} -body {
+    dialog {key Return} tk_getSaveFile -initialdir $fd/docs -initialfile q
+    dialog {note [$::D.dir get]; key Escape} tk_getOpenFile
+} -result [list {} $fd/docs]
+test filedialog-6.2 {誤った指定} -body {
+    foreach a {{-foo 1} {-title} {-parent .none} {-filetypes {{a}}} {-multiple x}} {
+        catch {tk_getOpenFile {*}$a} m; lappend r $m
+    }
+    lappend r [catch {tk_getSaveFile -multiple 1}] [catch {tk_chooseDirectory -filetypes {}}]
+} -cleanup {unset r} -result {{bad option "-foo": must be -defaultextension, -filetypes, -initialdir, -initialfile, -multiple, -parent, -title, -typevariable} {value for "-title" missing} {bad window path name ".none"} {bad file type "a", should be "typeName {extension ?extensions ...?} ?{macType ?macTypes ...?}?"} {expected boolean value but got "x"} 1 1}
+test filedialog-6.3 {フォーカスとgrabを戻す。中でcomboboxを開いても、grabは続く} -body {
+    toplevel .t; entry .t.e; pack .t.e; grab set .t; focus .t.e; update
+    after 10 {update; set ::D .t.__tk_filedialog; ttk::combobox::Post $::D.dir; update; key Escape; set ::g [grab current]; key Escape}
+    tk_getOpenFile -parent .t
+    list $::g [focus] [grab current]
+} -cleanup cleanupWindows -result {.t.__tk_filedialog .t.e .t}
+test filedialog-6.4 {ピクセル換算をしても大きさは変わらない} -body {
+    proc shot {} {dialog {note [tktui::screen]; key Escape} tk_getOpenFile -initialdir $::fd}
+    set a [shot]; cleanupWindows; tktui::pixelcell 8 16
+    expr {[shot] eq $a}
+} -cleanup {cleanupWindows; tktui::pixelcell 1 1; rename shot {}} -result 1
+
+rename dialog {}; rename note {}; rename items {}
+removeDirectory fd
+unset -nocomplain ::log ::watch ::D ::g ::tv fd types
