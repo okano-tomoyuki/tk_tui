@@ -1,0 +1,107 @@
+# entry / ttk::entry
+
+proc entrySetup {args} {
+    pack [entry .e {*}$args] -anchor w
+    focus .e
+    update
+}
+
+test entry-1.1 {文字の入力と編集} -setup entrySetup -body {
+    key a b c Left X BackSpace Home Y End Z
+    list [.e get] [.e index insert]
+} -cleanup cleanupWindows -result {YabcZ 5}
+test entry-1.2 {記号と空白} -setup entrySetup -body {
+    key "\{" "\[" "\$" "\\" "\"" space % ";"
+    .e get
+} -cleanup cleanupWindows -result "\{\[\$\\\" %;"
+test entry-1.3 {日本語の入力とカーソル位置} -setup {entrySetup -width 10} -body {
+    key 日 本 Left 中
+    list [.e get] [.e index insert] [.e index @0] [.e index @3] [.e index end]
+} -cleanup cleanupWindows -result {日中本 2 0 1 3}
+test entry-1.4 {修飾付きのキーは入力されない} -setup entrySetup -body {
+    key a {b Alt} {g Control} Escape
+    .e get
+} -cleanup cleanupWindows -result a
+test entry-1.5 {長い内容はカーソルを追って横に動く} -setup {entrySetup -width 5} -body {
+    .e insert 0 abcdefgh
+    .e icursor end; update
+    set a [row 0]
+    .e icursor 0; update
+    list $a [row 0]
+} -cleanup cleanupWindows -result {efgh abcde}
+test entry-1.9 {末尾を消したら表示位置を戻す} -setup {entrySetup -width 5} -body {
+    .e insert 0 abcdefgh
+    .e icursor end; update
+    .e delete 3 end; update
+    row 0
+} -cleanup cleanupWindows -result abc
+test entry-1.6 {-show} -setup {entrySetup -show *} -body {
+    key a b; list [row 0] [.e get]
+} -cleanup cleanupWindows -result {** ab}
+test entry-1.7 {readonlyとdisabled} -setup entrySetup -body {
+    .e insert 0 abc
+    .e configure -state readonly
+    key x; .e insert 0 y; .e delete 0 end
+    .e get
+} -cleanup cleanupWindows -result abc
+test entry-1.8 {無効な位置の指定} -setup entrySetup -body {.e index foo} \
+    -cleanup cleanupWindows -returnCodes error -result {bad entry index "foo"}
+
+test entry-2.1 {選択と置き換え} -setup entrySetup -body {
+    .e insert 0 abcdef
+    .e icursor 1
+    key {Right Shift} {Right Shift}
+    set r [list [.e index sel.first] [.e index sel.last]]
+    key X
+    lappend r [.e get] [.e selection present]
+} -cleanup cleanupWindows -result {1 3 aXdef 0}
+test entry-2.2 {コピーと貼り付け} -setup entrySetup -body {
+    .e insert 0 abc
+    .e selection range 0 2
+    key {c Control}
+    .e selection clear; .e icursor end
+    key {v Control}
+    list [.e get] [clipboard get] [winfo exists .]
+} -cleanup cleanupWindows -result {abcab ab 1}
+test entry-2.3 {ドラッグで選択} -setup entrySetup -body {
+    .e insert 0 abcdef
+    tktui::inject press 1 1 0
+    tktui::inject motion 4 0
+    tktui::inject release 1 4 0
+    list [.e index sel.first] [.e index sel.last]
+} -cleanup cleanupWindows -result {1 4}
+
+test entry-3.1 {-textvariable} -setup {set ::v abc; entrySetup -textvariable ::v} -body {
+    key End d
+    set r [list $::v]
+    set ::v xyz
+    lappend r [.e get]
+} -cleanup {cleanupWindows; unset ::v} -result {abcd xyz}
+
+test entry-4.1 {キー入力の検証} -setup {
+    entrySetup -validate key -validatecommand {string is digit %P}
+} -body {
+    key 1 a 2
+    .e get
+} -cleanup cleanupWindows -result 12
+test entry-4.2 {置換文字} -setup {
+    entrySetup -validate key -validatecommand {lappend ::log [list %d %i %P %s %S %V]; expr 1}
+} -body {
+    set ::log {}
+    key a { }
+    .e delete 0
+    set ::log
+} -cleanup cleanupWindows -result {{1 0 a {} a key} {1 1 {a } a { } key} {0 0 { } {a } a key}}
+test entry-4.3 {フォーカス移動の検証} -setup {
+    entrySetup -validate focus -validatecommand {lappend ::log %V; expr 1}
+} -body {
+    set ::log {}
+    focus .; focus .e
+    set ::log
+} -cleanup cleanupWindows -result {focusout focusin}
+test entry-4.4 {検証の中で破棄する} -setup {
+    entrySetup -validate key -validatecommand {destroy .e; expr 1}
+} -body {
+    .e insert 0 x
+    winfo exists .e
+} -cleanup cleanupWindows -result 0

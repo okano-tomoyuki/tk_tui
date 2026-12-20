@@ -1,1 +1,74 @@
-# tk_tui
+# tktui
+
+Tcl/Tkのコマンド体系を保ったまま、端末の中で動くTk互換ライブラリです(開発初期)。
+X11やWaylandなどのGUI環境を必要としません。C99で書かれています。
+
+```tcl
+label .l -text "名前"
+entry .e -textvariable name
+button .b -text 挨拶 -command {tk_messageBox -message "こんにちは、$name さん"}
+pack .l .e .b
+```
+
+```
+                       ┌─ Info ───────────────[x]┐
+                       │                         │
+                       │  こんにちは、太郎 さん  │
+                       │                         │
+                       │       [   Ok   ]        │
+                       │                         │
+                       └─────────────────────────┘
+```
+
+Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
+
+- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `listbox` `scrollbar`
+- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `scrollbar` `separator`
+- 未対応: `text` `menu` `canvas` `image` `font` `ttk::treeview` `ttk::notebook`など
+
+## ビルド
+
+| 環境 | 必要なもの | 状況 |
+|---|---|---|
+| Linux (Ubuntu/Debian) | `sudo apt install build-essential pkg-config tcl-dev libncurses-dev` | 動作確認済み |
+| Windows (MSYS2 MINGW64) | gcc、make、pkgconf、tcl(CMakeを使うならcmakeも)。cursesは不要 | 動作確認済み |
+
+```sh
+make && make test                                  # 出力先は build/make
+cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build/cmake
+```
+
+`make SAN=1 test`でAddressSanitizer付きのテストを実行します。pkg-configでのTclの名前が違う環境では、
+`make TCL_PC=tcl86`のように指定します。
+
+## 使い方
+
+スクリプトは、`wish`の代わりに`tuish`で実行します。
+
+```sh
+build/make/tuish example/widgets.tcl
+```
+
+スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
+MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
+
+Tabで移動、SpaceかEnterで実行、Ctrl+Cで手前の窓を閉じます。マウスも使えます。
+
+Cからは`Tk_Init`の代わりに`Tktui_Init`を呼びます([example/hello.c](example/hello.c))。
+既存のコードは、`include/tktui_compat`をインクルードパスの先頭に置き、libtkの代わりに
+tktui(Linuxではcursesも)をリンクすれば、ソースを変えずにビルドできます。
+
+## 構成
+
+| 場所 | 内容 |
+|---|---|
+| `src/*.c` | コア(ウィンドウ木、配置、イベント、描画) |
+| `src/widgets/` | ウィジェット |
+| `src/backend/` | 描画と入力。Linuxはcurses、WindowsはコンソールAPI |
+| `src/platform/` | OS依存処理。ビルド時にどちらか一方を選ぶ |
+| `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
+| `test/` | 自動テスト、本物のTkとの比較(`test/compare`) |
+
+## ライセンス
+
+[MIT](LICENSE)。`src/tktui_grid.c`の一部はTkの実装に基づきます([Tkのライセンス](thirdparty/LICENSE-tk.txt))。

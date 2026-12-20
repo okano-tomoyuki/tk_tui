@@ -53,3 +53,9 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# Build output
+build/
+
+# 開発用の文書
+.idea/

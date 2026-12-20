@@ -1,0 +1,60 @@
+# 対応ウィジェットの一覧。  tuish example/widgets.tcl
+# 本物のTkでも動く: wish example/widgets.tcl
+package require Tk
+
+wm title . "tktui widgets"
+
+label .title -text "tktui ウィジェット一覧" -bg navy -fg white -font {Helvetica 12 bold}
+pack .title -fill x
+
+frame .body
+pack .body -fill both -expand 1 -padx 1 -pady 1
+
+labelframe .body.in -text 入力
+grid .body.in -row 0 -column 0 -sticky nsew
+label .body.in.l1 -text "名前"
+entry .body.in.e1 -textvariable name -width 24
+label .body.in.l2 -text "パスワード"
+entry .body.in.e2 -show * -width 24
+grid .body.in.l1 .body.in.e1 -sticky w -padx 1
+grid .body.in.l2 .body.in.e2 -sticky w -padx 1
+
+labelframe .body.sel -text 選択
+grid .body.sel -row 0 -column 1 -sticky nsew
+ttk::checkbutton .body.sel.c -text "通知する" -variable notify
+set size M
+foreach s {S M L} {ttk::radiobutton .body.sel.r$s -text "サイズ $s" -variable size -value $s}
+pack .body.sel.c .body.sel.rS .body.sel.rM .body.sel.rL -anchor w -padx 1
+
+labelframe .body.list -text 一覧
+grid .body.list -row 1 -column 0 -columnspan 2 -sticky nsew
+listbox .body.list.l -height 5 -yscrollcommand {.body.list.s set}
+scrollbar .body.list.s -command {.body.list.l yview}
+foreach city {札幌 仙台 東京 横浜 名古屋 京都 大阪 神戸 広島 福岡 那覇} {.body.list.l insert end $city}
+set color 緑
+ttk::combobox .body.list.c -textvariable color -values {赤 緑 青 黄} -state readonly -width 10
+pack .body.list.c -side right -anchor n -padx 1
+pack .body.list.s -side right -fill y
+pack .body.list.l -fill both -expand 1
+grid rowconfigure .body 1 -weight 1
+
+grid columnconfigure .body 0 -weight 2
+grid columnconfigure .body 1 -weight 1
+
+ttk::separator .sep
+pack .sep -fill x
+label .status -anchor w -text "Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"
+pack .status -fill x -side bottom
+
+frame .buttons
+pack .buttons -pady 1
+button .buttons.hello -text 挨拶 -command {
+    tk_messageBox -title 挨拶 -message "こんにちは、$name さん" -detail "サイズ: $size"
+}
+button .buttons.quit -text 終了 -fg red -command {destroy .}
+pack .buttons.hello .buttons.quit -side left -padx 1
+
+bind . <Configure> {
+    if {"%W" eq "."} {.status configure -text "画面: %wx%h  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"}
+}
+focus .body.in.e1

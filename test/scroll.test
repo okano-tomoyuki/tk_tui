@@ -1,0 +1,208 @@
+# scrollbar / listbox / ttk::combobox と、それらをつなぐスクロールの仕組み
+
+proc listSetup {args} {
+    listbox .l -height 5 -width 6 -bd 0 -yscrollcommand {.s set} {*}$args
+    scrollbar .s -command {.l yview}
+    pack .l -side left -anchor n
+    place .s -in .l -relx 1 -relheight 1 -width 1 -bordermode outside
+    for {set i 0} {$i < 20} {incr i} {.l insert end item$i}
+    focus .l
+    update
+}
+
+# ---- つながり ----
+
+test scroll-1.1 {表示範囲がスクロールバーへ伝わる} -setup listSetup -body {
+    set a [.s get]
+    .l yview 10; update
+    list $a [.s get]
+} -cleanup cleanupWindows -result {{0.0 0.25} {0.5 0.75}}
+test scroll-1.2 {項目の増減と大きさの変更も伝わる} -setup listSetup -body {
+    .l delete 10 end; update
+    set a [.s get]
+    .l configure -height 10; update
+    list $a [.s get]
+} -cleanup cleanupWindows -result {{0.0 0.5} {0.0 1.0}}
+test scroll-1.3 {変化が無ければ通知しない} -setup {
+    set ::n 0
+    listSetup
+    .l configure -yscrollcommand {incr ::n ;#}
+    update
+} -body {
+    set a $::n
+    .l yview 0; update; .l yview 3; update; .l yview 3; update
+    list $a $::n
+} -cleanup cleanupWindows -result {1 2}
+test scroll-1.4 {通知先のエラーはバックグラウンドエラーになる} -setup listSetup -body {
+    .l configure -yscrollcommand {nosuch}; update
+    set r $::bgErrors
+    set ::bgErrors {}
+    set r
+} -cleanup cleanupWindows -match glob -result {*invalid command name*nosuch*}
+test scroll-1.5 {通知の中でウィジェットを破棄しても安全} -setup listSetup -body {
+    .l configure -xscrollcommand {set ::x} -yscrollcommand {destroy .l ;#}; update
+    winfo exists .l
+} -cleanup cleanupWindows -result 0
+test scroll-1.6 {entryの-xscrollcommandとxview} -setup {
+    pack [entry .e -width 6 -xscrollcommand {set ::r}]
+    proc setr args {set ::r $args}
+    .e configure -xscrollcommand setr
+} -body {
+    .e insert 0 0123456789; .e icursor 0; update
+    set a $::r
+    .e xview moveto 0.5; update
+    list $a $::r [.e xview]
+} -cleanup cleanupWindows -match glob -result {{0.0 0.6} {0.4 1.0} {0.4 1.0}}
+
+test scroll-1.7 {通知のたびに位置が変わり続けても、ほかのイベントを処理できる} -setup listSetup -body {
+    .l configure -yscrollcommand {.l yview [expr {![.l nearest 0]}] ;#}
+    set ::done 0
+    after 20 {set ::done 1}
+    vwait ::done
+    set ::done
+} -cleanup cleanupWindows -result 1
+
+# ---- scrollbar ----
+
+test scrollbar-1.1 {矢印の無い溝とつまみの操作} -setup listSetup -body {
+    set x [winfo rootx .s]
+    click $x 4; set a [.l nearest 0]
+    click $x 0; set b [.l nearest 0]
+    list $a $b
+} -cleanup cleanupWindows -result {3 0}
+test scrollbar-1.2 {つまみのドラッグ} -setup listSetup -body {
+    set x [winfo rootx .s]
+    tktui::inject press 1 $x 0
+    tktui::inject motion $x 2
+    tktui::inject release 1 $x 2
+    update
+    .l nearest 0
+} -cleanup cleanupWindows -result 8
+test scrollbar-1.3 {ホイール} -setup listSetup -body {
+    tktui::inject wheel -120 [winfo rootx .s] 1; update
+    set a [.l nearest 0]
+    tktui::inject wheel 120 1 1; update
+    list $a [.l nearest 0]
+} -cleanup cleanupWindows -result {3 0}
+test scrollbar-1.4 {identify} -setup listSetup -body {
+    .l yview 8; update
+    list [.s identify 0 0] [.s identify 0 2] [.s identify 0 4] [.s identify 5 0]
+} -cleanup cleanupWindows -result {trough1 slider trough2 {}}
+test scrollbar-1.5 {ttk::scrollbarと不正な向き} -body {
+    pack [ttk::scrollbar .s -orient horizontal]
+    list [.s get] [catch {.s configure -orient foo} m] $m
+} -cleanup cleanupWindows -result {{0.0 1.0} 1 {bad orientation "foo": must be vertical or horizontal}}
+
+# ---- listbox ----
+
+test listbox-1.1 {表示とキーでの移動} -setup listSetup -body {
+    set ::ev {}
+    bind .l <<ListboxSelect>> {lappend ::ev [%W curselection]}
+    key Down Down End
+    list $::ev [.l index active] [string range [row 4] 0 5]
+} -cleanup cleanupWindows -result {{1 2 19} 19 item19}
+test listbox-1.2 {クリックで選択し、選択行は反転する} -setup listSetup -body {
+    click 1 3
+    list [.l curselection] [expr {"reverse" in [attrs 0 3]}] [expr {"reverse" in [attrs 0 2]}]
+} -cleanup cleanupWindows -result {3 1 0}
+test listbox-1.3 {multiple} -setup {listSetup -selectmode multiple} -body {
+    click 1 1; click 1 3; click 1 1; key Down space
+    .l curselection
+} -cleanup cleanupWindows -result {2 3}
+test listbox-1.4 {extended} -setup {listSetup -selectmode extended} -body {
+    click 1 1
+    key {Down Shift} {Down Shift}
+    set a [.l curselection]
+    tktui::inject press 1 1 0; tktui::inject motion 1 2; tktui::inject release 1 1 2; update
+    list $a [.l curselection]
+} -cleanup cleanupWindows -result {{1 2 3} {0 1 2}}
+test listbox-1.5 {-listvariable} -body {
+    set ::lv {a b c}
+    pack [listbox .l -listvariable ::lv]
+    .l insert end d
+    set a $::lv
+    set ::lv {x {y z}}
+    list $a [.l size] [.l get 1]
+} -cleanup cleanupWindows -result {{a b c d} 2 {y z}}
+test listbox-1.6 {リストでない値は元に戻す} -body {
+    set ::lv {a b}
+    pack [listbox .l -listvariable ::lv]
+    catch {set ::lv "\{"}
+    list $::lv [.l size]
+} -cleanup cleanupWindows -result {{a b} 2}
+test listbox-1.7 {disabledでは変わらない} -setup {listSetup -state disabled} -body {
+    click 1 1; key Down; .l insert end x
+    list [.l curselection] [.l size]
+} -cleanup cleanupWindows -result {{} 0}
+test listbox-1.8 {itemconfigure} -setup listSetup -body {
+    .l itemconfigure 1 -background #ff0000
+    list [.l itemcget 1 -background] [.l itemcget 0 -background] [catch {.l itemconfigure 99 -bg red}]
+} -cleanup cleanupWindows -result {{#ff0000} {} 1}
+test listbox-1.9 {全角文字の横スクロール} -setup {
+    pack [listbox .l -width 4 -height 1 -bd 0] -anchor w
+} -body {
+    .l insert end 日本語文; update
+    set a [row 0]
+    .l xview 2; update
+    list $a [row 0] [.l xview]
+} -cleanup cleanupWindows -result {日本 本語 {0.25 0.75}}
+
+# ---- ttk::combobox ----
+
+proc comboSetup {args} {
+    set ::v {}
+    pack [ttk::combobox .c -textvariable ::v -width 8 -values {red green blue} {*}$args] -anchor w
+    set ::ev {}
+    bind .c <<ComboboxSelected>> {lappend ::ev [%W get]}
+    focus .c
+    update
+}
+test combobox-1.1 {キーで選ぶ} -setup comboSetup -body {
+    key Down; set a [winfo exists .c.popdown]
+    key Down Return
+    list $a $::v [.c current] $::ev [winfo exists .c.popdown] [focus]
+} -cleanup cleanupWindows -result {1 green 1 green 0 .c}
+test combobox-1.2 {マウスで選ぶ} -setup comboSetup -body {
+    click [expr {[winfo width .c] - 2}] 0
+    clickOn .c.popdown.f.l
+    list $::v $::ev [winfo exists .c.popdown]
+} -cleanup cleanupWindows -result {green green 0}
+test combobox-1.3 {外側のクリックとEscapeで閉じる} -setup comboSetup -body {
+    key Down; click 40 15; set a [winfo exists .c.popdown]
+    key Down Down Escape
+    list $a [winfo exists .c.popdown] $::v $::ev [grab current]
+} -cleanup cleanupWindows -result {0 0 {} {} {}}
+test combobox-1.4 {入力できる。readonlyでは入力できずspaceで開く} -setup comboSetup -body {
+    key a space b; set a $::v
+    .c configure -state readonly
+    key x space
+    list $a $::v [winfo exists .c.popdown]
+} -cleanup cleanupWindows -result {{a b} {a b} 1}
+test combobox-1.5 {setとcurrent} -setup comboSetup -body {
+    .c current 2; set a $::v
+    .c set other
+    list $a $::v [.c current] [catch {.c current 5} m] $m $::ev
+} -cleanup cleanupWindows -result {blue other -1 1 {Index 5 out of range} {}}
+test combobox-1.6 {画面の下端では上に開く} -setup {
+    place [ttk::combobox .c -values {a b c}] -x 0 -y 22; update
+} -body {
+    ttk::combobox::Post .c; update
+    expr {[winfo rooty .c.popdown] + [winfo height .c.popdown]}
+} -cleanup cleanupWindows -result 22
+test combobox-1.7 {開いたまま破棄しても安全} -setup comboSetup -body {
+    key Down; destroy .c; update
+    list [winfo children .] [grab current]
+} -cleanup cleanupWindows -result {{} {}}
+test combobox-1.8 {-postcommandで候補を差し替える} -setup {
+    comboSetup -postcommand {.c configure -values {p q}}
+} -body {key Down Down Return; set ::v} -cleanup cleanupWindows -result q
+test combobox-1.9 {Ctrl+Cは一覧だけを閉じ、次で窓を閉じる} -setup {
+    comboSetup -state readonly
+    set ::closed 0
+    wm protocol . WM_DELETE_WINDOW {incr ::closed}
+} -body {
+    key Down {c Control}
+    set a [list [winfo exists .c.popdown] [focus] $::closed]
+    key Down Return {c Control}
+    list $a $::closed
+} -cleanup {wm protocol . WM_DELETE_WINDOW {}; cleanupWindows} -result {{0 .c 0} 1}

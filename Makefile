@@ -1,0 +1,71 @@
+# tktui -- 使い方は README.md を参照
+#
+#   make            ライブラリとtuishをビルドする
+#   make test       自動テストを実行する
+#   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
+#
+# Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
+
+CC      ?= cc
+AR      ?= ar
+PKGCONF ?= pkg-config
+TCL_PC  ?= tcl
+CURSES_PC ?= ncursesw
+
+CFLAGS  ?= -O2 -g
+WARN     = -std=c99 -pedantic -Wall -Wextra
+BUILD   ?= build/make
+
+ifeq ($(SAN),1)
+  BUILD  := $(BUILD)-san
+  CFLAGS += -O1 -fsanitize=address,undefined -fno-omit-frame-pointer
+  LDFLAGS += -fsanitize=address,undefined
+endif
+
+TCL_CFLAGS    := $(shell $(PKGCONF) --cflags $(TCL_PC))
+TCL_LIBS      := $(shell $(PKGCONF) --libs $(TCL_PC))
+
+ifeq ($(OS),Windows_NT)
+  PLATFORM = win32
+  SCREEN   = console
+  EXE      = .exe
+else
+  PLATFORM = posix
+  SCREEN   = curses
+  EXE      =
+  CURSES_CFLAGS := $(shell $(PKGCONF) --cflags $(CURSES_PC))
+  CURSES_LIBS   := $(shell $(PKGCONF) --libs $(CURSES_PC))
+endif
+
+SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
+      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c \
+      src/platform/platform_$(PLATFORM).c
+OBJ = $(SRC:%.c=$(BUILD)/%.o)
+LIB = $(BUILD)/libtktui.a
+TUISH = $(BUILD)/tuish$(EXE)
+
+all: $(LIB) $(TUISH) $(BUILD)/hello$(EXE)
+
+$(LIB): $(OBJ)
+	rm -f $@
+	$(AR) rcs $@ $^
+
+$(TUISH): $(BUILD)/app/tuish.o $(LIB)
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS)
+
+$(BUILD)/hello$(EXE): $(BUILD)/example/hello.o $(LIB)
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS)
+
+$(BUILD)/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(WARN) $(CFLAGS) -Iinclude $(TCL_CFLAGS) $(CURSES_CFLAGS) -MMD -MP -c -o $@ $<
+
+test: $(TUISH)
+	TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl
+
+clean:
+	rm -rf $(BUILD)
+
+-include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
+
+.PHONY: all test clean

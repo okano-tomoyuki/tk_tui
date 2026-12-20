@@ -1,0 +1,379 @@
+/* button.c -- label / button / checkbutton / radiobutton と、それぞれのttk版 */
+#include <string.h>
+#include "../tktui_int.h"
+
+enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO };
+
+typedef struct Button {
+    const char *text, *textvar, *command, *variable, *value, *onvalue, *offvalue, *padding;
+    int width, height, padx, pady, bd, relief, anchor, justify, wrap, underline, attr;
+    int fg, bg, activeFg, activeBg, disabledFg;
+    VarLink textLink, varLink;
+} Button;
+
+#define OFF(f) ((int)offsetof(Button, f))
+#define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
+
+#define CLASSIC_OPTS(anchorDef, reliefDef, bdDef, focusDef) \
+    {"-activebackground", "activeBackground", "Foreground", "default", OPT_COLOR, OFF(activeBg)}, \
+    {"-activeforeground", "activeForeground", "Background", "default", OPT_COLOR, OFF(activeFg)}, \
+    {"-anchor", "anchor", "Anchor", anchorDef, OPT_ANCHOR, OFF(anchor)}, \
+    {"-background", "background", "Background", "default", OPT_COLOR, OFF(bg)}, \
+    {"-bd", "-borderwidth", "", "", OPT_SYNONYM, -1}, \
+    {"-bg", "-background", "", "", OPT_SYNONYM, -1}, \
+    {"-bitmap", "bitmap", "Bitmap", "", OPT_STRING, -1}, \
+    {"-borderwidth", "borderWidth", "BorderWidth", bdDef, OPT_PIXELS, OFF(bd)}, \
+    {"-compound", "compound", "Compound", "none", OPT_STRING, -1}, \
+    {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
+    {"-disabledforeground", "disabledForeground", "DisabledForeground", "default", OPT_COLOR, OFF(disabledFg)}, \
+    {"-fg", "-foreground", "", "", OPT_SYNONYM, -1}, \
+    {"-font", "font", "Font", "TkDefaultFont", OPT_FONT, OFF(attr)}, \
+    {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)}, \
+    {"-height", "height", "Height", "0", OPT_INT, OFF(height)}, \
+    {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1}, \
+    {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1}, \
+    {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1}, \
+    {"-image", "image", "Image", "", OPT_STRING, -1}, \
+    {"-justify", "justify", "Justify", "center", OPT_JUSTIFY, OFF(justify)}, \
+    {"-padx", "padX", "Pad", "0", OPT_PIXELS, OFF(padx)}, \
+    {"-pady", "padY", "Pad", "0", OPT_PIXELS, OFF(pady)}, \
+    {"-relief", "relief", "Relief", reliefDef, OPT_RELIEF, OFF(relief)}, \
+    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-takefocus", "takeFocus", "TakeFocus", focusDef, OPT_STRING, -1}, \
+    {"-text", "text", "Text", "", OPT_STRING, OFF(text)}, \
+    {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \
+    {"-underline", "underline", "Underline", "-1", OPT_INT, OFF(underline)}, \
+    {"-width", "width", "Width", "0", OPT_INT, OFF(width)}, \
+    {"-wraplength", "wrapLength", "WrapLength", "0", OPT_PIXELS, OFF(wrap)}
+
+#define CLASSIC_COMMAND \
+    {"-command", "command", "Command", "", OPT_STRING, OFF(command)}, \
+    {"-default", "default", "Default", "disabled", OPT_STRING, -1}, \
+    {"-overrelief", "overRelief", "OverRelief", "", OPT_STRING, -1}, \
+    {"-repeatdelay", "repeatDelay", "RepeatDelay", "0", OPT_INT, -1}, \
+    {"-repeatinterval", "repeatInterval", "RepeatInterval", "0", OPT_INT, -1}
+
+#define CLASSIC_SELECT \
+    {"-indicatoron", "indicatorOn", "IndicatorOn", "1", OPT_BOOL, -1}, \
+    {"-offrelief", "offRelief", "OffRelief", "raised", OPT_STRING, -1}, \
+    {"-selectcolor", "selectColor", "Background", "default", OPT_COLOR, -1}, \
+    {"-selectimage", "selectImage", "SelectImage", "", OPT_STRING, -1}, \
+    {"-tristateimage", "tristateImage", "TristateImage", "", OPT_STRING, -1}, \
+    {"-tristatevalue", "tristateValue", "TristateValue", "", OPT_STRING, -1}
+
+#define TTK_OPTS(focusDef) \
+    {"-class", "", "", "", OPT_STRING, -1}, \
+    {"-compound", "compound", "Compound", "none", OPT_STRING, -1}, \
+    {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
+    {"-image", "image", "Image", "", OPT_STRING, -1}, \
+    {"-padding", "padding", "Pad", "", OPT_STRING, OFF(padding)}, \
+    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-style", "style", "Style", "", OPT_STRING, -1}, \
+    {"-takefocus", "takeFocus", "TakeFocus", focusDef, OPT_STRING, -1}, \
+    {"-text", "text", "Text", "", OPT_STRING, OFF(text)}, \
+    {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \
+    {"-underline", "underline", "Underline", "-1", OPT_INT, OFF(underline)}, \
+    {"-width", "width", "Width", "", OPT_INT, OFF(width)}
+
+static const OptSpec labelSpecs[] = { CLASSIC_OPTS("center", "flat", "1", "0"), END };
+static const OptSpec buttonSpecs[] = { CLASSIC_OPTS("center", "raised", "1", ""), CLASSIC_COMMAND, END };
+static const OptSpec checkSpecs[] = {
+    CLASSIC_OPTS("center", "flat", "1", ""), CLASSIC_COMMAND, CLASSIC_SELECT,
+    {"-offvalue", "offValue", "Value", "0", OPT_STRING, OFF(offvalue)},
+    {"-onvalue", "onValue", "Value", "1", OPT_STRING, OFF(onvalue)},
+    {"-variable", "variable", "Variable", "", OPT_STRING, OFF(variable)},
+    END
+};
+static const OptSpec radioSpecs[] = {
+    CLASSIC_OPTS("center", "flat", "1", ""), CLASSIC_COMMAND, CLASSIC_SELECT,
+    {"-value", "value", "Value", "", OPT_STRING, OFF(value)},
+    {"-variable", "variable", "Variable", "selectedButton", OPT_STRING, OFF(variable)},
+    END
+};
+static const OptSpec ttkLabelSpecs[] = {
+    TTK_OPTS("0"),
+    {"-anchor", "anchor", "Anchor", "w", OPT_ANCHOR, OFF(anchor)},
+    {"-background", "frameColor", "FrameColor", "default", OPT_COLOR, OFF(bg)},
+    {"-borderwidth", "borderWidth", "BorderWidth", "1", OPT_PIXELS, OFF(bd)},
+    {"-font", "font", "Font", "", OPT_FONT, OFF(attr)},
+    {"-foreground", "textColor", "TextColor", "default", OPT_COLOR, OFF(fg)},
+    {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)},
+    {"-relief", "relief", "Relief", "flat", OPT_RELIEF, OFF(relief)},
+    {"-wraplength", "wrapLength", "WrapLength", "0", OPT_PIXELS, OFF(wrap)},
+    END
+};
+static const OptSpec ttkButtonSpecs[] = {
+    TTK_OPTS("ttk::takefocus"),
+    {"-command", "command", "Command", "", OPT_STRING, OFF(command)},
+    {"-default", "default", "Default", "normal", OPT_STRING, -1},
+    END
+};
+static const OptSpec ttkCheckSpecs[] = {
+    TTK_OPTS("ttk::takefocus"),
+    {"-command", "command", "Command", "", OPT_STRING, OFF(command)},
+    {"-offvalue", "offValue", "OffValue", "0", OPT_STRING, OFF(offvalue)},
+    {"-onvalue", "onValue", "OnValue", "1", OPT_STRING, OFF(onvalue)},
+    {"-variable", "variable", "Variable", "", OPT_STRING, OFF(variable)},
+    END
+};
+static const OptSpec ttkRadioSpecs[] = {
+    TTK_OPTS("ttk::takefocus"),
+    {"-command", "command", "Command", "", OPT_STRING, OFF(command)},
+    {"-value", "Value", "Value", "1", OPT_STRING, OFF(value)},
+    {"-variable", "variable", "Variable", "::selectedButton", OPT_STRING, OFF(variable)},
+    END
+};
+
+static int IsTtk(const Win *w) { return strncmp(w->wc->cmdName, "ttk::", 5) == 0; }
+
+static void Init(Win *w)
+{
+    Button *b = (Button *)w->rec;
+    b->text = b->textvar = b->command = b->variable = b->value = "";
+    b->onvalue = b->offvalue = b->padding = "";
+    b->underline = -1;
+    b->fg = b->bg = b->activeFg = b->activeBg = b->disabledFg = TUI_DEFAULT_COLOR;
+    /* ttkに無いオプションは、ここで決めた値がそのまま使われる。 */
+    b->anchor = w->wc->kind == KIND_BUTTON ? ANCHOR_CENTER : ANCHOR_W;
+    b->relief = w->wc->kind == KIND_BUTTON ? RELIEF_RAISED : RELIEF_FLAT;
+    b->justify = JUSTIFY_LEFT;
+    b->bd = 1;
+}
+
+static void UpdateText(Win *w, const char *value)
+{
+    if (!value) {   /* 変数が消えたら、今の表示内容で作り直す */
+        Button *b = (Button *)w->rec;
+        Tcl_SetVar(w->app->interp, b->textLink.name, b->text, TCL_GLOBAL_ONLY);
+        return;
+    }
+    TuiOpt_Override(w, "-text", value);
+    w->wc->measure(w);
+    TuiApp_Relayout(w->app);
+}
+
+static void UpdateSelected(Win *w, const char *value)
+{
+    Button *b = (Button *)w->rec;
+    const char *on = w->wc->kind == KIND_CHECK ? b->onvalue : b->value;
+    w->state &= ~(unsigned)(ST_SELECTED | ST_ALTERNATE);
+    if (!value) w->state |= IsTtk(w) ? ST_ALTERNATE : 0;
+    else if (strcmp(value, on) == 0) w->state |= ST_SELECTED;
+    TuiApp_Redraw(w->app);
+}
+
+static int Configured(Tcl_Interp *interp, Win *w)
+{
+    Button *b = (Button *)w->rec;
+    const char *v;
+
+    TuiVar_Link(&b->textLink, w, b->textvar, UpdateText);
+    if (*b->textvar) {
+        v = Tcl_GetVar(interp, b->textvar, TCL_GLOBAL_ONLY);
+        if (v) TuiOpt_Override(w, "-text", v);
+        else if (TuiVar_Set(&b->textLink, b->text) != TCL_OK) return TCL_ERROR;
+    }
+    if (w->wc->kind == KIND_CHECK || w->wc->kind == KIND_RADIO) {
+        if (w->wc->kind == KIND_CHECK && !*b->variable)
+            TuiOpt_Override(w, "-variable", IsTtk(w) ? w->path : w->name);
+        TuiVar_Link(&b->varLink, w, b->variable, UpdateSelected);
+        v = Tcl_GetVar(interp, b->variable, TCL_GLOBAL_ONLY);
+        if (!v && !IsTtk(w)) {
+            if (TuiVar_Set(&b->varLink, w->wc->kind == KIND_CHECK ? b->offvalue : "") != TCL_OK)
+                return TCL_ERROR;
+            v = Tcl_GetVar(interp, b->variable, TCL_GLOBAL_ONLY);
+        }
+        UpdateSelected(w, v);
+    }
+    return TCL_OK;
+}
+
+/* 文字列の外側に確保する幅と高さ(枠・括弧・余白)。 */
+static void Margins(const Win *w, const Button *b, int *mx, int *my)
+{
+    int box = w->wc->kind != KIND_BUTTON && b->bd > 0 && b->relief != RELIEF_FLAT;
+    int px = 0, py = 0;
+    if (*b->padding) {
+        /* ラベル類の-paddingは左右・上下それぞれ最初の値を使う。 */
+        Tcl_Size n;
+        const char **v;
+        if (Tcl_SplitList(NULL, b->padding, &n, &v) == TCL_OK) {
+            Tcl_Obj *o;
+            if (n > 0) {
+                o = Tcl_NewStringObj(v[0], -1);
+                Tcl_IncrRefCount(o);
+                if (TuiGet_Pixels(NULL, o, &px) != TCL_OK) px = 0;
+                Tcl_DecrRefCount(o);
+                py = px;
+            }
+            if (n > 1) {
+                o = Tcl_NewStringObj(v[1], -1);
+                Tcl_IncrRefCount(o);
+                if (TuiGet_Pixels(NULL, o, &py) != TCL_OK) py = 0;
+                Tcl_DecrRefCount(o);
+            }
+            Tcl_Free((char *)v);
+        }
+    }
+    *mx = b->padx + px + (w->wc->kind == KIND_BUTTON ? 2 : box);
+    *my = b->pady + py + box;
+}
+
+static int IndicatorWidth(const Win *w)
+{
+    return w->wc->kind == KIND_CHECK || w->wc->kind == KIND_RADIO ? 4 : 0;
+}
+
+static void Measure(Win *w)
+{
+    Button *b = (Button *)w->rec;
+    TextLayout tl;
+    int tw, th, mx, my;
+    TuiText_Layout(&tl, b->text, b->wrap);
+    tw = tl.width;
+    th = tl.count > 0 ? tl.count : 1;
+    TuiText_Free(&tl);
+    if (b->width > 0) tw = b->width;
+    else if (b->width < 0 && tw < -b->width) tw = -b->width;   /* ttk: 負値は最小幅 */
+    if (b->height > 0) th = b->height;
+    Margins(w, b, &mx, &my);
+    w->ownW = tw + IndicatorWidth(w) + 2 * mx;
+    w->ownH = th + 2 * my;
+}
+
+static void Display(Win *w, Draw *d)
+{
+    Button *b = (Button *)w->rec;
+    int kind = w->wc->kind, ind = IndicatorWidth(w), fg = b->fg, bg = b->bg, attr = b->attr;
+    int fill = 0, mx, my, x, y, i, count, reverse = 0;
+    TextLayout tl;
+
+    if (w->state & ST_DISABLED) {
+        if (b->disabledFg >= 0) fg = b->disabledFg; else attr |= TUI_DIM;
+    } else if (w->state & (ST_ACTIVE | ST_PRESSED)) {
+        if (b->activeFg >= 0 || b->activeBg >= 0) {
+            if (b->activeFg >= 0) fg = b->activeFg;
+            if (b->activeBg >= 0) bg = b->activeBg;
+        } else if (kind != KIND_LABEL) {
+            reverse = 1;
+        }
+    }
+    if ((w->state & ST_FOCUS) && kind != KIND_LABEL) reverse = 1;
+    if (kind == KIND_BUTTON && reverse) { attr |= TUI_REVERSE; fill = TUI_REVERSE; }
+
+    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, fill);
+    Margins(w, b, &mx, &my);
+    if (b->relief != RELIEF_FLAT && b->bd > 0) {
+        if (kind != KIND_BUTTON || (w->h >= 3 && w->w >= 4)) {
+            TuiDraw_Box(d, 0, 0, w->w, w->h, b->relief, fg, bg, fill);
+        } else if (w->w >= 2) {
+            TuiDraw_Char(d, 0, w->h / 2, '[', fg, bg, attr);
+            TuiDraw_Char(d, w->w - 1, w->h / 2, ']', fg, bg, attr);
+        }
+    }
+    TuiText_Layout(&tl, b->text, b->wrap);
+    count = tl.count > 0 ? tl.count : 1;
+    TuiAnchor_Place(b->anchor, w->w - 2 * mx, w->h - 2 * my, tl.width + ind, count, &x, &y);
+    x += mx;
+    y += my;
+    /* 入り切らないときは先頭を見せる。 */
+    if (x < mx && w->w - 2 * mx < tl.width + ind) x = mx;
+    if (y < my) y = my;
+    if (ind) {
+        const char *mark;
+        if (kind == KIND_CHECK)
+            mark = w->state & ST_ALTERNATE ? "[-]" : w->state & ST_SELECTED ? "[x]" : "[ ]";
+        else
+            mark = w->state & ST_ALTERNATE ? "(-)" : w->state & ST_SELECTED ? "(*)" : "( )";
+        TuiDraw_Text(d, x, y, mark, 3, fg, bg, attr & ~TUI_UNDERLINE);
+        x += ind;
+        if (reverse) attr |= TUI_REVERSE;
+    }
+    for (i = 0; i < tl.count; i++) {
+        const TextLine *ln = &tl.lines[i];
+        int lx = b->justify == JUSTIFY_LEFT ? 0
+               : b->justify == JUSTIFY_RIGHT ? tl.width - ln->width : (tl.width - ln->width) / 2;
+        TuiDraw_Text(d, x + lx, y + i, ln->s, ln->bytes, fg, bg, attr);
+        if (b->underline >= 0) {
+            const char *u = TuiUtf_At(b->text, b->underline);
+            if (*u && u >= ln->s && u < ln->s + ln->bytes) {
+                unsigned int cp;
+                TuiUtf_Next(u, b->text + strlen(b->text), &cp);
+                TuiDraw_Char(d, x + lx + TuiUtf_Width(ln->s, (int)(u - ln->s)), y + i, cp, fg, bg,
+                             attr | TUI_UNDERLINE);
+            }
+        }
+    }
+    TuiText_Free(&tl);
+}
+
+static int Invoke(Tcl_Interp *interp, Win *w)
+{
+    Button *b = (Button *)w->rec;
+    Tcl_Obj *cmd;
+    int code;
+
+    if (w->state & ST_DISABLED) return TCL_OK;
+    if (w->wc->kind == KIND_CHECK) {
+        if (TuiVar_Set(&b->varLink, w->state & ST_SELECTED ? b->offvalue : b->onvalue) != TCL_OK)
+            return TCL_ERROR;
+    } else if (w->wc->kind == KIND_RADIO) {
+        if (TuiVar_Set(&b->varLink, b->value) != TCL_OK) return TCL_ERROR;
+    }
+    if ((w->flags & WF_DEAD) || !*b->command) return TCL_OK;
+    cmd = Tcl_NewStringObj(b->command, -1);
+    Tcl_IncrRefCount(cmd);
+    code = Tcl_EvalObjEx(interp, cmd, TCL_EVAL_GLOBAL);
+    Tcl_DecrRefCount(cmd);
+    return code;
+}
+
+static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    Button *b = (Button *)w->rec;
+    const char *s = Tcl_GetString(objv[0]);
+    int kind = w->wc->kind;
+
+    if (IsTtk(w) && (strcmp(s, "state") == 0 || strcmp(s, "instate") == 0))
+        return TuiState_Command(interp, w, objc, objv);
+    if (kind == KIND_LABEL) return TCL_CONTINUE;
+    if (objc != 1) {
+        Tcl_WrongNumArgs(interp, 1, objv, NULL);
+        return TCL_ERROR;
+    }
+    if (strcmp(s, "invoke") == 0) return Invoke(interp, w);
+    if (IsTtk(w)) return TCL_CONTINUE;
+    if (strcmp(s, "flash") == 0) return TCL_OK;
+    if (kind == KIND_BUTTON) return TCL_CONTINUE;
+    if (strcmp(s, "select") == 0)
+        return TuiVar_Set(&b->varLink, kind == KIND_CHECK ? b->onvalue : b->value);
+    if (strcmp(s, "deselect") == 0) {
+        if (kind == KIND_CHECK) return TuiVar_Set(&b->varLink, b->offvalue);
+        return w->state & ST_SELECTED ? TuiVar_Set(&b->varLink, "") : TCL_OK;
+    }
+    if (kind == KIND_CHECK && strcmp(s, "toggle") == 0)
+        return TuiVar_Set(&b->varLink, w->state & ST_SELECTED ? b->offvalue : b->onvalue);
+    return TCL_CONTINUE;
+}
+
+static void Destroy(Win *w)
+{
+    Button *b = (Button *)w->rec;
+    TuiVar_Unlink(&b->textLink);
+    TuiVar_Unlink(&b->varLink);
+}
+
+#define CLASS(cmd, cls, specs, kind) \
+    {cmd, cls, specs, sizeof(Button), kind, Init, Configured, Measure, Display, Command, Destroy, NULL, NULL, NULL}
+
+const WidgetClass tuiButtonClasses[] = {
+    CLASS("label", "Label", labelSpecs, KIND_LABEL),
+    CLASS("button", "Button", buttonSpecs, KIND_BUTTON),
+    CLASS("checkbutton", "Checkbutton", checkSpecs, KIND_CHECK),
+    CLASS("radiobutton", "Radiobutton", radioSpecs, KIND_RADIO),
+    CLASS("ttk::label", "TLabel", ttkLabelSpecs, KIND_LABEL),
+    CLASS("ttk::button", "TButton", ttkButtonSpecs, KIND_BUTTON),
+    CLASS("ttk::checkbutton", "TCheckbutton", ttkCheckSpecs, KIND_CHECK),
+    CLASS("ttk::radiobutton", "TRadiobutton", ttkRadioSpecs, KIND_RADIO),
+    {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
+};

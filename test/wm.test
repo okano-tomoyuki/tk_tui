@@ -1,0 +1,165 @@
+# トップレベル、winfo、レイアウトの基本、ダイアログ
+
+test wm-1.1 {"."は全画面} -body {
+    wm geometry . 400x500
+    update
+    list [winfo geometry .] [wm geometry .] [winfo screenwidth .]
+} -result {80x24+0+0 80x24+0+0 80}
+test wm-1.2 {トップレベルは枠と題名を持つ} -body {
+    toplevel .t; wm title .t Hi; wm geometry .t 12x2+3+4; update
+    list [row 4] [row 5] [row 7] [winfo rootx .t] [winfo rooty .t] [wm geometry .t]
+} -cleanup cleanupWindows -result {{   ┌─ Hi ────[x]┐} {   │            │} {   └────────────┘} 4 5 12x2+3+4}
+test wm-1.3 {位置の指定が無ければ中央} -body {
+    toplevel .t -width 20 -height 4; update
+    winfo geometry .t
+} -cleanup cleanupWindows -result 20x4+30+10
+test wm-1.4 {画面からはみ出す大きさは収める} -body {
+    toplevel .t -width 500 -height 500; update
+    winfo geometry .t
+} -cleanup cleanupWindows -result 78x22+1+1
+test wm-1.5 {右下基準の位置} -body {
+    toplevel .t; wm geometry .t 10x2-0-0; update
+    winfo geometry .t
+} -cleanup cleanupWindows -result 10x2+69+21
+test wm-1.6 {overrideredirectは枠なし} -body {
+    toplevel .t -width 5 -height 2; wm overrideredirect .t 1; wm geometry .t +7+8; update
+    list [winfo geometry .t] [string trim [row 7]]
+} -cleanup cleanupWindows -result {5x2+7+8 {}}
+test wm-1.7 {withdrawとdeiconify} -body {
+    toplevel .t; update
+    set r [list [wm state .t] [winfo viewable .t]]
+    wm withdraw .t; update
+    lappend r [wm state .t] [winfo viewable .t] [focus]
+    wm deiconify .t; update
+    lappend r [winfo viewable .t] [focus]
+} -cleanup cleanupWindows -result {normal 1 withdrawn 0 . 1 .t}
+test wm-1.8 {閉じるボタンとプロトコル} -body {
+    toplevel .t; wm geometry .t 10x2+0+0
+    wm protocol .t WM_DELETE_WINDOW {set ::closed 1}
+    update
+    click 9 0
+    set r [list $::closed [winfo exists .t]]
+    wm protocol .t WM_DELETE_WINDOW {}
+    click 9 0
+    lappend r [winfo exists .t]
+} -cleanup cleanupWindows -result {1 1 0}
+test wm-1.9 {題名部分のドラッグで移動} -body {
+    toplevel .t; wm geometry .t 10x2+0+0; update
+    tktui::inject press 1 3 0
+    tktui::inject motion 13 5
+    tktui::inject release 1 13 5
+    update
+    wm geometry .t
+} -cleanup cleanupWindows -result 10x2+10+5
+test wm-1.10 {不正なgeometry} -body {wm geometry . foo} -returnCodes error \
+    -result {bad geometry specifier "foo"}
+test wm-1.11 {クリックした窓が前面に出る} -body {
+    foreach w {.a .b} {toplevel $w; wm geometry $w 10x4+0+0; update}
+    wm geometry .a +5+2; update
+    set r [list [wm stackorder .]]
+    click 15 5
+    lappend r [wm stackorder .] [focus]
+} -cleanup cleanupWindows -result {{. .a .b} {. .b .a} .a}
+
+test stack-1.1 {raiseとlower} -body {
+    foreach w {a b} {place [label .$w -text $w] -x 0 -y 0}
+    update; set r [row 0]
+    raise .a; update; lappend r [row 0]
+    lower .a; update; lappend r [row 0]
+    raise .a .b; update; lappend r [row 0]
+    lappend r [winfo children .]
+} -cleanup cleanupWindows -result {b a b a {.b .a}}
+
+test geom-1.1 {packとgridの混在はエラー} -body {
+    frame .a; frame .b
+    pack .a
+    grid .b
+} -cleanup cleanupWindows -returnCodes error \
+  -result {cannot use geometry manager grid inside . which already has slaves managed by pack}
+test geom-1.2 {pack info} -body {
+    pack [frame .a] -side left -padx {1 2} -fill x
+    pack info .a
+} -cleanup cleanupWindows \
+  -result {-in . -anchor center -expand 0 -fill x -ipadx 0 -ipady 0 -padx {1 2} -pady 0 -side left}
+test geom-1.3 {pack -beforeで順序を変える} -body {
+    pack [frame .a] [frame .b] [frame .c]
+    pack .c -before .a
+    pack slaves .
+} -cleanup cleanupWindows -result {.c .a .b}
+test geom-1.4 {-in で兄弟の中に置く} -body {
+    pack [frame .f -width 10 -height 3] -anchor w
+    pack propagate .f 0
+    label .l -text x
+    pack .l -in .f -side bottom -anchor e
+    update
+    winfo geometry .l
+} -cleanup cleanupWindows -result 1x1+9+2
+test geom-1.5 {自分の中には置けない} -body {
+    frame .a; frame .b
+    pack .a -in .b
+    pack .b -in .a
+} -cleanup cleanupWindows -returnCodes error -match glob -result {can't pack .b inside*}
+test geom-1.6 {forgetで隠れる} -body {
+    pack [label .l -text x]; update
+    pack forget .l; update
+    list [winfo ismapped .l] [winfo manager .l] [row 0]
+} -cleanup cleanupWindows -result {0 {} {}}
+test geom-1.7 {配置前でもreqwidthが分かる} -body {
+    label .l -text abcde
+    winfo reqwidth .l
+} -cleanup cleanupWindows -result 5
+test grid-1.1 {行の省略形} -body {
+    foreach w {a b c d} {frame .$w}
+    grid .a - .b
+    grid x .c ^
+    grid .d -columnspan 3
+    set r {}
+    foreach w {a b c d} {
+        set i [grid info .$w]
+        lappend r [lmap k {-row -column -rowspan -columnspan} {dict get $i $k}]
+    }
+    lappend r [grid size .]
+} -cleanup cleanupWindows -result {{0 0 1 2} {0 2 2 1} {1 1 1 1} {2 0 1 3} {3 3}}
+test grid-1.2 {columnconfigureの取得と一括指定} -body {
+    foreach w {a b} {frame .$w}
+    grid .a .b
+    grid columnconfigure . all -weight 1
+    grid columnconfigure . {0 1} -minsize 4
+    list [grid columnconfigure . 1] [grid columnconfigure . 0 -weight]
+} -cleanup cleanupWindows -result {{-minsize 4 -pad 0 -uniform {} -weight 1} 1}
+
+test winfo-1.1 {基本の問い合わせ} -body {
+    frame .f; label .f.l
+    list [winfo children .] [winfo parent .f.l] [winfo name .f.l] [winfo toplevel .f.l] [winfo class .f.l]
+} -cleanup cleanupWindows -result {.f .f l . Label}
+test winfo-1.2 {containing} -body {
+    pack [frame .f -width 10 -height 3] -anchor w
+    update
+    list [winfo containing 1 1] [winfo containing 20 1] [winfo containing 200 1]
+} -cleanup cleanupWindows -result {.f . {}}
+
+test msgbox-1.1 {キーボードで選ぶ} -body {
+    pack [entry .e]; focus .e; update
+    after 10 {update; set ::shown [string trim [lindex [tktui::screen] 10]]; key Tab Return}
+    list [tk_messageBox -message "Sure?" -type yesno] [focus] [grab current] \
+        [string match *Sure?* $::shown]
+} -cleanup cleanupWindows -result {no .e {} 1}
+test msgbox-1.2 {Escapeは取り消し} -body {
+    after 10 {update; key Escape}
+    tk_messageBox -message x -type okcancel
+} -cleanup cleanupWindows -result cancel
+test msgbox-1.3 {本文が長くてもボタンは隠れない} -body {
+    after 10 {update; set ::shown [winfo viewable .__tk__messagebox.b.ok]; key Return}
+    tk_messageBox -message [string repeat "line\n" 50]
+    set ::shown
+} -cleanup cleanupWindows -result 1
+test tkwait-1.1 {ウィンドウの破棄を待つ} -body {
+    toplevel .t
+    after 10 {destroy .t}
+    tkwait window .t
+    winfo exists .t
+} -result 0
+
+test package-1.1 {Tkとして要求できる} -body {
+    list [package require Tk] [expr {$tk_version eq "8.6"}] [tk windowingsystem]
+} -result {8.6.0 1 tui}

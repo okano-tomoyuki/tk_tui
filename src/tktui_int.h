@@ -1,0 +1,314 @@
+/*
+ * tktui_int.h -- コア内部で共有する型と関数
+ *
+ * 座標の単位は全て文字セル。Tkで「ピクセル」だった値はそのままセル数と読む。
+ */
+#ifndef TKTUI_INT_H
+#define TKTUI_INT_H
+
+#include <stddef.h>
+#include <tcl.h>
+#include "../include/tktui.h"
+#include "backend/backend.h"
+
+/* Tcl 9ではリスト長等がTcl_Size(ptrdiff_t)になった。8.6ではintのまま扱う。 */
+#ifndef TCL_SIZE_MAX
+typedef int Tcl_Size;
+#endif
+
+#define TUI_UNUSED(x) ((void)(x))
+
+typedef struct App App;
+typedef struct Win Win;
+
+/* ---------------------------------------------------------------- 文字列 */
+
+int  TuiUtf_Next(const char *s, const char *end, unsigned int *cp); /* 進んだバイト数 */
+int  TuiUtf_Encode(unsigned int cp, char *buf);                     /* bufは5バイト以上 */
+int  TuiUtf_Count(const char *s);                                   /* コードポイント数 */
+const char *TuiUtf_At(const char *s, int index);
+int  TuiUtf_CharWidth(unsigned int cp);                             /* 0, 1, 2 */
+int  TuiUtf_Width(const char *s, int bytes);                        /* 表示幅 */
+
+typedef struct TextLine { const char *s; int bytes, width; } TextLine;
+typedef struct TextLayout { TextLine *lines; int count, width; } TextLayout;
+void TuiText_Layout(TextLayout *tl, const char *s, int wrap);       /* wrap<=0で折り返し無し */
+void TuiText_Free(TextLayout *tl);
+
+/* ------------------------------------------------------------------ 描画 */
+
+/* ox,oyはウィンドウ左上の画面座標、x0..y1はクリップ範囲(画面座標、x1,y1は範囲外)。 */
+typedef struct Draw { int ox, oy, x0, y0, x1, y1; } Draw;
+
+int  TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void));     /* 起動済みなら何もしない */
+int  TuiScreen_Started(void);
+void TuiScreen_Stop(void);
+void TuiScreen_Size(int *w, int *h);
+void TuiScreen_Begin(void);                                         /* 1フレームの描画開始 */
+void TuiScreen_End(void);                                           /* 差分だけを送出 */
+void TuiScreen_SetCursor(int x, int y);                             /* 画面座標 */
+void TuiScreen_Resized(void);
+void TuiScreen_Beep(void);
+int  TuiScreen_Poll(TuiInput *in);
+const TuiCell *TuiScreen_Cell(int x, int y);                        /* 最後に送出した内容 */
+
+void TuiDraw_Fill(Draw *d, int x, int y, int w, int h, int fg, int bg, int attr);
+int  TuiDraw_Text(Draw *d, int x, int y, const char *s, int bytes, int fg, int bg, int attr);
+void TuiDraw_Char(Draw *d, int x, int y, unsigned int ch, int fg, int bg, int attr);
+void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg, int attr);
+
+/* ------------------------------------------------------------ オプション */
+
+typedef enum OptType {
+    OPT_STRING, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
+    OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
+    OPT_SYNONYM   /* dbNameが別名の指す先 */
+} OptType;
+
+/* offset < 0 のオプションは値を保持するだけで、端末では効果を持たない。 */
+typedef struct OptSpec {
+    const char *name, *dbName, *dbClass, *def;
+    OptType type;
+    int offset;
+} OptSpec;
+
+enum { ANCHOR_N, ANCHOR_NE, ANCHOR_E, ANCHOR_SE, ANCHOR_S, ANCHOR_SW, ANCHOR_W, ANCHOR_NW, ANCHOR_CENTER };
+enum { JUSTIFY_LEFT, JUSTIFY_RIGHT, JUSTIFY_CENTER };
+enum { RELIEF_FLAT, RELIEF_GROOVE, RELIEF_RAISED, RELIEF_RIDGE, RELIEF_SOLID, RELIEF_SUNKEN };
+
+/* ウィジェット状態。ttkの状態ビットに合わせ、classicの-stateもここへ写す。 */
+#define ST_ACTIVE    0x01
+#define ST_DISABLED  0x02
+#define ST_FOCUS     0x04
+#define ST_PRESSED   0x08
+#define ST_SELECTED  0x10
+#define ST_READONLY  0x20
+#define ST_ALTERNATE 0x40
+#define ST_INVALID   0x80
+
+int  TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
+int  TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
+int  TuiOpt_Cget(Tcl_Interp *interp, Win *w, Tcl_Obj *name);
+void TuiOpt_Override(Win *w, const char *name, const char *value);  /* 検証なしの内部更新 */
+void TuiOpt_Free(Win *w);
+
+int  TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
+int  TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, int *a, int *b);
+int  TuiGet_Color(Tcl_Interp *interp, const char *s, int *out);
+int  TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out);
+int  TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
+extern const char *const tuiAnchorNames[];
+void TuiAnchor_Place(int anchor, int availW, int availH, int w, int h, int *x, int *y);
+
+/* ---------------------------------------------------------- ウィジェット */
+
+typedef struct WidgetClass {
+    const char *cmdName;      /* 作成コマンド名 */
+    const char *className;    /* Tkのクラス名(バインドタグ) */
+    const OptSpec *specs;
+    size_t recSize;
+    int  kind;                /* 同じ実装を共有するクラスの区別用 */
+    void (*init)(Win *w);
+    int  (*configured)(Tcl_Interp *interp, Win *w);   /* 失敗時は値が巻き戻される */
+    void (*measure)(Win *w);                          /* ownW / ownH を更新する */
+    void (*display)(Win *w, Draw *d);
+    int  (*command)(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
+    void (*destroy)(Win *w);
+    void (*focused)(Win *w, int in);
+    void (*scrolled)(Win *w);                         /* 表示範囲を通知する。tktui_scroll.c参照 */
+    void (*release)(Win *w);                          /* recの解放直前。スクリプトは実行できない */
+} WidgetClass;
+
+extern const WidgetClass tuiFrameClasses[];
+extern const WidgetClass tuiButtonClasses[];
+extern const WidgetClass tuiEntryClasses[];
+extern const WidgetClass tuiListboxClasses[];
+extern const WidgetClass tuiScrollbarClasses[];
+
+/* ---------------------------------------------------- ジオメトリ管理情報 */
+
+typedef enum Manager { MGR_NONE, MGR_PACK, MGR_GRID, MGR_PLACE, MGR_WM } Manager;
+
+#define STICK_N 1
+#define STICK_E 2
+#define STICK_S 4
+#define STICK_W 8
+
+typedef struct GeomInfo {
+    int ipadx, ipady, padL, padR, padT, padB;     /* pack, grid */
+    int side, anchor, expand, fillx, filly;       /* pack (anchorはplaceも使う) */
+    int row, col, rowspan, colspan, sticky;       /* grid */
+    int x, y, width, height, hasW, hasH, hasRelW, hasRelH, outside;  /* place */
+    double relx, rely, relw, relh;
+} GeomInfo;
+
+typedef struct Track { int minsize, weight, pad; char *uniform; } Track;
+
+/* -------------------------------------------------------- ウィンドウ本体 */
+
+#define WF_MAPPED     0x001
+#define WF_DEAD       0x002
+#define WF_NOPROP     0x004   /* propagate 0 */
+#define WF_CONFIGURED 0x008   /* <Configure>の配送待ち */
+#define WF_MAPCHANGE  0x010   /* <Map>/<Unmap>の配送待ち */
+#define WF_TOPLEVEL   0x020
+#define WF_MEASURED   0x040
+#define WF_SCROLL     0x080   /* -[xy]scrollcommandの実行待ち */
+#define WF_SCROLLNOW  0x100   /* 今回の更新で実行する分 */
+
+typedef struct Top {          /* トップレベル固有の情報 */
+    Win *next;                /* 重なり順。先頭が最背面 */
+    Win *focus;
+    char *title;
+    int withdrawn, override, resizableW, resizableH;
+    int userW, userH;         /* 0なら要求サイズに従う */
+    int hasPos, posX, posY, fromRight, fromBottom;
+    int minW, minH;
+    Tcl_HashTable protocols;  /* 名前 -> Tcl_Obj* */
+    Win *transient;
+} Top;
+
+struct Win {
+    App *app;
+    char *path;
+    const char *name;         /* path内の最後の要素 */
+    char *className;
+    const WidgetClass *wc;
+    void *rec;
+    Tcl_Obj **opts;
+    Tcl_Command cmd;
+    Tcl_Obj *bindtags;        /* NULLなら既定 */
+    unsigned flags, state;
+
+    Win *parent, *firstChild, *lastChild, *next, *prev;  /* 重なり順(先頭が最背面) */
+    int x, y, w, h;           /* 親の左上からの位置と大きさ */
+    int ownW, ownH;           /* ウィジェット自身の要求サイズ */
+    int reqW, reqH;           /* 子の配置を加味した要求サイズ */
+    int inL, inT, inR, inB;   /* 枠線等の内側余白 */
+    int minReqW;              /* 子を持っていても確保する幅(labelframeの見出し用) */
+
+    Manager mgr;
+    GeomInfo *gi;
+    Win *master, *firstSlave, *nextSlave;
+    Track *cols, *rows;
+    int nCols, nRows, gridAnchor;
+
+    Top *top;
+};
+
+struct App {
+    Tcl_Interp *interp;
+    Win *root;
+    Tcl_HashTable windows;    /* path -> Win* */
+    Tcl_HashTable bindings;   /* tag -> Binding* */
+    Tcl_HashTable virtuals;   /* <<名前>> -> Tcl_Obj*(物理イベントのリスト) */
+    Win *firstTop;
+    Win *activeTop;
+    Win *focus;
+    Win *grab;
+    int grabGlobal;
+    Win *pressWin;            /* ボタンを押したウィンドウ(離すまで入力を独占) */
+    Win *pointerWin;
+    Win *dragTop;
+    int dragX, dragY;
+    int ptrX, ptrY;
+    unsigned buttons;
+    int clickCount, clickX, clickY, clickButton;
+    Tcl_Time clickTime;
+    int layoutDirty, drawDirty, scrollDirty, idlePending;
+    char *appName;
+};
+
+App *TuiApp_Get(Tcl_Interp *interp);
+App *TuiApp_Current(void);
+void TuiApp_Relayout(App *app);
+void TuiApp_Redraw(App *app);
+int  TuiApp_Screen(App *app, Tcl_Interp *interp);    /* 画面の使用を始める */
+
+Win *TuiWin_Find(App *app, const char *path);
+Win *TuiWin_FromObj(Tcl_Interp *interp, App *app, Tcl_Obj *obj); /* 無ければエラー設定 */
+void TuiWin_Destroy(Win *w);
+Win *TuiWin_Top(Win *w);
+int  TuiWin_Viewable(Win *w);
+int  TuiWin_Contains(Win *anc, Win *w);              /* ancがw自身または祖先なら真 */
+void TuiWin_RootPos(Win *w, int *x, int *y);
+Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose);
+void TuiWin_Restack(Win *w, Win *ref, int above);
+int  TuiWin_HasDecoration(Win *w);
+
+/* 変数リンク: -textvariable / -variable */
+typedef struct VarLink {
+    Win *w;
+    char *name;
+    void (*changed)(Win *w, const char *value);      /* 変数が消えたときはvalue==NULL */
+} VarLink;
+void TuiVar_Link(VarLink *vl, Win *w, const char *name, void (*changed)(Win *, const char *));
+void TuiVar_Unlink(VarLink *vl);
+int  TuiVar_Set(VarLink *vl, const char *value);
+
+/* ------------------------------------------------------------ レイアウト */
+
+void TuiPack_Request(Win *m, int *w, int *h);
+void TuiPack_Arrange(Win *m);
+void TuiGrid_Request(Win *m, int *w, int *h);
+void TuiGrid_Arrange(Win *m);
+void TuiPlace_Arrange(Win *m);
+void TuiGrid_FreeMaster(Win *m);
+int  TuiGeom_Manage(Tcl_Interp *interp, Win *w, Win *master, Manager mgr);
+void TuiGeom_Forget(Win *w);
+void TuiGeom_SetSlave(Win *s, int x, int y, int w, int h);  /* x,yはmaster基準 */
+int  TuiGeom_CheckMaster(Tcl_Interp *interp, Win *w, Win *master);
+void TuiGeom_InsertSlave(Win *w, Win *master, Win *ref, int after);
+int  TuiGeom_HasSlaves(Win *m, Manager mgr);
+void TuiGeom_Measure(Win *w);
+void TuiGeom_MeasureAll(App *app);
+void TuiGeom_Update(App *app);
+void TuiGeom_PadObj(Tcl_Obj *list, const char *name, int a, int b);
+Tcl_ObjCmdProc TuiPack_Cmd, TuiGrid_Cmd, TuiPlace_Cmd;
+
+/* ------------------------------------------------------------ スクロール */
+
+void TuiScroll_Changed(Win *w);                      /* 表示範囲が変わったことを伝える */
+void TuiScroll_Flush(App *app);
+void TuiScroll_Report(Win *w, const char *cmd, int from, int visible, int total, double last[2]);
+Tcl_Obj *TuiScroll_Fractions(int from, int visible, int total);
+int  TuiScroll_Parse(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[],
+                     int from, int visible, int total, int *out);
+
+/* -------------------------------------------------------------- イベント */
+
+typedef enum EvType {
+    EV_NONE, EV_KEY, EV_KEYREL, EV_BUTTON, EV_BUTTONREL, EV_MOTION, EV_ENTER, EV_LEAVE,
+    EV_FOCUSIN, EV_FOCUSOUT, EV_CONFIGURE, EV_MAP, EV_UNMAP, EV_DESTROY, EV_EXPOSE,
+    EV_VISIBILITY, EV_WHEEL, EV_ACTIVATE, EV_DEACTIVATE, EV_VIRTUAL
+} EvType;
+
+typedef struct Ev {
+    EvType type;
+    char name[32];            /* KEY: keysym、VIRTUAL: <<>>の中身 */
+    unsigned int ch, state;
+    int button, count, delta;
+    int rootX, rootY;
+    const char *data;         /* VIRTUAL: %d */
+} Ev;
+
+void TuiBind_Dispatch(Win *w, Ev *ev);               /* bindtagsに沿って実行 */
+void TuiBind_DeleteTag(App *app, const char *tag);
+void TuiBind_FreeAll(App *app);
+const char *TuiKeysym_FromChar(unsigned int cp, char *buf); /* bufは16バイト以上 */
+unsigned int TuiKeysym_ToChar(const char *sym);
+Tcl_ObjCmdProc TuiBind_Cmd, TuiBindtags_Cmd, TuiEvent_Cmd;
+
+void TuiEvent_Simple(Win *w, EvType type);
+void TuiEvent_Input(App *app, const TuiInput *in);
+void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods);
+void TuiFocus_Set(App *app, Win *w);
+void TuiFocus_Activate(App *app, Win *top);          /* topがNULLなら最前面を選ぶ */
+void TuiFocus_Forget(App *app, Win *w);
+void TuiWm_Close(Win *top);                          /* WM_DELETE_WINDOW */
+Tcl_ObjCmdProc TuiFocus_Cmd, TuiGrab_Cmd, TuiWm_Cmd, TuiWinfo_Cmd, TuiTk_Cmd,
+               TuiTkwait_Cmd, TuiRaise_Cmd, TuiLower_Cmd, TuiBell_Cmd, TuiDestroy_Cmd;
+
+extern const char *const tuiLibraryScript[];         /* NULL終端の行配列 */
+
+#endif

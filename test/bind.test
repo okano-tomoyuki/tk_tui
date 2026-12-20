@@ -1,0 +1,168 @@
+# bind / event / focus / grab
+
+proc bindSetup {} {
+    pack [frame .f -width 20 -height 5] -anchor w
+    focus .f
+    set ::log {}
+    update
+}
+
+test bind-1.1 {一覧は正規化した形で返る} -setup bindSetup -body {
+    bind .f <Return> a
+    set r [bind .f]
+    bind .f <Return> {}
+    bind .f x b
+    lappend r {*}[bind .f]
+    bind .f x {}
+    bind .f <1> c
+    lappend r {*}[bind .f] [bind .f <Button-1>]
+} -cleanup cleanupWindows -result {<Key-Return> x <Button-1> c}
+test bind-1.2 {+で追記} -setup bindSetup -body {
+    bind .f a {lappend ::log 1}
+    bind .f a {+lappend ::log 2}
+    key a
+    set ::log
+} -cleanup cleanupWindows -result {1 2}
+test bind-1.3 {不正なパターン} -body {
+    list [catch {bind . <Foo> x} m] $m [catch {bind . <Button-9> x} m] $m [catch {bind . <a x} m] $m
+} -result {1 {bad event type or keysym "Foo"} 1 {bad button number "9"} 1 {missing ">" in binding}}
+test bind-1.4 {ウィンドウを破棄すると束縛も消える} -body {
+    frame .f; bind .f a x; destroy .f; frame .f
+    bind .f
+} -cleanup cleanupWindows -result {}
+
+test bind-2.1 {最も限定的なものだけが選ばれる} -setup bindSetup -body {
+    bind .f <Key> {lappend ::log any}
+    bind .f <Key-a> {lappend ::log a}
+    bind .f <Control-a> {lappend ::log C-a}
+    key a b {a Control} {a Alt}
+    set ::log
+} -cleanup cleanupWindows -result {a any C-a a}
+test bind-2.2 {並びの照合} -setup bindSetup -body {
+    bind .f <Control-x><Control-s> {lappend ::log save}
+    bind .f <Control-s> {lappend ::log search}
+    key {s Control} {x Control} {s Control} {x Control} a {s Control}
+    set ::log
+} -cleanup cleanupWindows -result {search save search}
+test bind-2.3 {ダブルクリック} -setup bindSetup -body {
+    bind .f <Button-1> {lappend ::log 1}
+    bind .f <Double-Button-1> {lappend ::log 2}
+    click 3 3; click 3 3; click 5 3
+    set ::log
+} -cleanup cleanupWindows -result {1 2 1}
+test bind-2.4 {bindtagsの順とbreak} -setup bindSetup -body {
+    bind Frame a {lappend ::log class}
+    bind . a {lappend ::log top}
+    bind .f a {lappend ::log self}
+    key a
+    bind .f a {lappend ::log self; break}
+    key a
+    list $::log [bindtags .f]
+} -cleanup {bind Frame a {}; cleanupWindows} -result {{self class top self} {.f Frame . all}}
+test bind-2.5 {bindtagsの差し替え} -setup bindSetup -body {
+    bind My a {lappend ::log my}
+    bind .f a {lappend ::log self}
+    bindtags .f {My .f}
+    key a
+    set ::log
+} -cleanup {bind My a {}; cleanupWindows} -result {my self}
+
+test bind-3.1 {キーの置換} -setup bindSetup -body {
+    bind .f <Key> {lappend ::log [list %K %A %s %W]}
+    key a space Up "\{" {a Control}
+    set ::log
+} -cleanup cleanupWindows -result [list {a a 0 .f} {space { } 0 .f} {Up {} 0 .f} [list braceleft \{ 0 .f] [list a \x01 4 .f]]
+test bind-3.2 {マウスの座標} -setup bindSetup -body {
+    pack [frame .g -width 10 -height 3] -anchor w
+    update
+    bind .g <Button-1> {lappend ::log %x %y %X %Y %b %K}
+    bind .g <MouseWheel> {lappend ::log %D}
+    click 4 6
+    tktui::inject wheel -120 4 6
+    set ::log
+} -cleanup cleanupWindows -result {4 1 4 6 1 ?? -120}
+test bind-3.3 {押している間は範囲外でも届く} -setup bindSetup -body {
+    bind .f <B1-Motion> {lappend ::log %x,%y}
+    bind .f <ButtonRelease-1> {lappend ::log up}
+    tktui::inject press 1 2 2
+    tktui::inject motion 30 9
+    tktui::inject release 1 30 9
+    tktui::inject motion 3 3
+    set ::log
+} -cleanup cleanupWindows -result {30,9 up}
+test bind-3.4 {Enter/Leave} -setup bindSetup -body {
+    bind .f <Enter> {lappend ::log in}
+    bind .f <Leave> {lappend ::log out}
+    tktui::inject motion 50 20
+    set ::log {}
+    tktui::inject motion 1 1; tktui::inject motion 2 1; tktui::inject motion 50 20
+    set ::log
+} -cleanup cleanupWindows -result {in out}
+test bind-3.5 {<Configure>} -setup bindSetup -body {
+    bind .f <Configure> {lappend ::log %wx%h}
+    .f configure -width 30; update; update
+    set ::log
+} -cleanup cleanupWindows -result 30x5
+
+test event-1.1 {仮想イベント} -setup bindSetup -body {
+    event add <<My>> <Control-y> <F5>
+    bind .f <<My>> {lappend ::log %d.}
+    key {y Control} F5
+    event generate .f <<My>> -data hello
+    list $::log [lsort [event info <<My>>]]
+} -cleanup {event delete <<My>>; cleanupWindows} -result {{??. ??. hello.} {<Control-Key-y> <Key-F5>}}
+test event-1.2 {物理イベントの生成} -setup bindSetup -body {
+    bind .f <Button-3> {lappend ::log %x,%y}
+    bind .f <Key-q> {lappend ::log q}
+    event generate .f <Button-3> -x 2 -y 1
+    event generate .f <Key> -keysym q
+    event generate .f q
+    set ::log
+} -cleanup cleanupWindows -result {2,1 q q}
+test event-1.3 {束縛内のエラーはbgerrorへ渡る} -setup bindSetup -body {
+    bind .f a {error oops}
+    key a
+    set r $::bgErrors
+    set ::bgErrors {}
+    set r
+} -cleanup cleanupWindows -result oops
+
+test focus-1.1 {Tabでの移動順と対象外} -body {
+    pack [entry .a] [label .l -text x] [button .b] [button .c -state disabled] [ttk::entry .d]
+    update
+    set r {}
+    foreach k {Tab Tab Tab Tab {Tab Shift} {Tab Shift}} {key $k; lappend r [focus]}
+    set r
+} -cleanup cleanupWindows -result {.a .b .d .a .d .b}
+test focus-1.2 {-takefocus 0} -body {
+    pack [entry .a] [entry .b -takefocus 0] [entry .c]
+    update
+    key Tab Tab
+    focus
+} -cleanup cleanupWindows -result .c
+test focus-1.3 {トップレベルを閉じると元に戻る} -body {
+    pack [entry .a]; focus .a; update
+    toplevel .t; pack [entry .t.e]; update
+    set r [focus]
+    focus .t.e
+    lappend r [focus]
+    destroy .t
+    lappend r [focus]
+} -cleanup cleanupWindows -result {.t .t.e .a}
+test focus-1.4 {フォーカス中のウィジェットを破棄する} -body {
+    pack [entry .a]; focus .a
+    destroy .a
+    key x
+    focus
+} -cleanup cleanupWindows -result .
+
+test grab-1.1 {範囲外のクリックは届かない} -body {
+    set ::n 0
+    pack [button .b -command {incr ::n}]
+    toplevel .t; wm geometry .t 10x3+0+10; update
+    grab set .t
+    set r [list [grab current] [grab status .t]]
+    clickOn .b; lappend r $::n
+    grab release .t
+    clickOn .b; lappend r $::n [grab current]
+} -cleanup cleanupWindows -result {.t local 0 1 {}}

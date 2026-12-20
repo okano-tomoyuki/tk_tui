@@ -1,0 +1,189 @@
+# ウィジェットの作成・設定・破棄
+
+test create-1.1 {作成コマンドはパスを返す} -body {frame .f} -cleanup cleanupWindows -result .f
+test create-1.2 {親が無い} -body {frame .a.b} -returnCodes error -result {bad window path name ".a.b"}
+test create-1.3 {名前の重複} -setup {frame .f} -body {frame .f} -cleanup cleanupWindows \
+    -returnCodes error -result {window name "f" already exists in parent}
+test create-1.4 {大文字で始まる名前} -body {frame .F} -returnCodes error \
+    -result {window name starts with an upper-case letter: "F"}
+test create-1.5 {作成に失敗したウィンドウは残らない} -body {
+    list [catch {label .l -nosuch 1} m] $m [winfo exists .l] [info commands .l]
+} -result {1 {unknown option "-nosuch"} 0 {}}
+
+test config-1.1 {cgetと別名・省略形} -setup {label .l -bg red -text hi} -body {
+    list [.l cget -background] [.l cget -bg] [.l cget -backg] [.l configure -bg]
+} -cleanup cleanupWindows -result {red red red {-background background Background default red}}
+test config-1.2 {途中で失敗したら全て元に戻る} -setup {label .l -text a -width 5} -body {
+    list [catch {.l configure -text b -width 9 -anchor bad} m] $m [.l cget -text] [.l cget -width] \
+        [winfo reqwidth .l]
+} -cleanup cleanupWindows -result {1 {bad anchor "bad": must be n, ne, e, se, s, sw, w, nw, or center} a 5 5}
+test config-1.3 {値の不足} -setup {label .l} -body {.l configure -text a -width} \
+    -cleanup cleanupWindows -returnCodes error -result {value for "-width" missing}
+test config-1.4 {configureだけで全オプションの一覧} -setup {button .b} -body {
+    expr {[llength [.b configure]] > 20}
+} -cleanup cleanupWindows -result 1
+test config-1.5 {-classは後から変えられない} -setup {frame .f -class Foo} -body {
+    list [winfo class .f] [catch {.f configure -class Bar}]
+} -cleanup cleanupWindows -result {Foo 1}
+
+test destroy-1.1 {子孫とコマンドも消える} -body {
+    frame .f; button .f.b
+    destroy .f
+    list [winfo exists .f.b] [info commands .f*]
+} -result {0 {}}
+test destroy-1.2 {コマンドの削除でウィンドウも消える} -body {
+    frame .f
+    rename .f {}
+    winfo exists .f
+} -result 0
+test destroy-1.3 {<Destroy>は子から順に届く} -body {
+    set ::log {}
+    frame .f; frame .f.g
+    foreach w {.f .f.g} {bind $w <Destroy> {lappend ::log %W}}
+    destroy .f
+    set ::log
+} -result {.f.g .f}
+test destroy-1.4 {自分自身を破棄するコマンド} -body {
+    button .b -command {destroy .b}
+    .b invoke
+    winfo exists .b
+} -result 0
+test destroy-1.5 {<Destroy>の中で親を破棄する} -body {
+    frame .f; frame .f.g
+    bind .f.g <Destroy> {destroy .f}
+    destroy .f.g
+    winfo exists .f
+} -result 0
+test destroy-1.6 {クリックで自分を含むトップレベルを破棄する} -body {
+    toplevel .t
+    pack [button .t.b -text x -command {destroy .t}]
+    clickOn .t.b
+    list [winfo exists .t] [focus]
+} -cleanup cleanupWindows -result {0 .}
+
+test label-1.1 {-textvariableとの連動} -body {
+    set ::v one
+    pack [label .l -textvariable ::v]
+    update; set a [string trim [row 0]]
+    set ::v three; update
+    list $a [string trim [row 0]] [.l cget -text] [winfo width .l]
+} -cleanup {cleanupWindows; unset ::v} -result {one three three 5}
+test label-1.2 {変数をunsetしても連動は続く} -body {
+    set ::v one
+    label .l -textvariable ::v
+    unset ::v
+    set r [list $::v]
+    set ::v two
+    lappend r [.l cget -text]
+} -cleanup {cleanupWindows; unset ::v} -result {one two}
+test label-1.3 {-reliefで枠が付く} -body {
+    pack [label .l -text x -relief solid -bd 1] -anchor w
+    update
+    list [row 0] [row 1] [row 2]
+} -cleanup cleanupWindows -result {┌─┐ │x│ └─┘}
+
+test button-1.1 {1行のボタンは括弧で囲む} -body {
+    pack [button .b -text OK] -anchor w
+    update
+    row 0
+} -cleanup cleanupWindows -result {[ OK ]}
+test button-1.2 {高さがあれば枠で囲む} -body {
+    place [button .b -text OK] -x 0 -y 0 -width 8 -height 3
+    update
+    list [row 0] [row 1] [row 2]
+} -cleanup cleanupWindows -result {┌──────┐ {│  OK  │} └──────┘}
+test button-1.3 {クリックで実行される} -body {
+    set ::n 0
+    pack [button .b -text OK -command {incr ::n}]
+    clickOn .b; clickOn .b
+    list $::n [focus] [.b cget -state]
+} -cleanup cleanupWindows -result {2 .b normal}
+test button-1.4 {外で離すと実行されない} -body {
+    set ::n 0
+    pack [button .b -text OK -command {incr ::n}]
+    update
+    tktui::inject press 1 [winfo rootx .b] 0
+    set a [.b cget -state]
+    tktui::inject motion 0 10
+    set b [.b cget -state]
+    tktui::inject release 1 0 10
+    list $::n $a $b
+} -cleanup cleanupWindows -result {0 active normal}
+test button-1.5 {無効なボタン} -body {
+    set ::n 0
+    pack [button .b -text OK -command {incr ::n} -state disabled]
+    clickOn .b
+    .b invoke
+    list $::n [attrs [expr {[winfo x .b] + 2}] 0]
+} -cleanup cleanupWindows -result {0 dim}
+test button-1.6 {spaceとReturnで実行} -body {
+    set ::n 0
+    pack [button .b -command {incr ::n}]
+    focus .b
+    key space Return
+    set ::n
+} -cleanup cleanupWindows -result 2
+test button-1.7 {invokeは-commandの結果を返す} -body {
+    button .b -command {expr {6*7}}
+    .b invoke
+} -cleanup cleanupWindows -result 42
+test button-1.8 {-underline} -body {
+    pack [button .b -text Quit -underline 0] -anchor w
+    update
+    list [attrs 2 0] [attrs 3 0]
+} -cleanup cleanupWindows -result {underline {}}
+
+test check-1.1 {classic: 変数はoffvalueで作られる} -body {
+    unset -nocomplain ::cv
+    pack [checkbutton .c -text A -variable ::cv -onvalue yes -offvalue no] -anchor w
+    update
+    set r [list $::cv [row 0]]
+    clickOn .c
+    lappend r $::cv [row 0]
+    .c toggle
+    lappend r $::cv
+} -cleanup {cleanupWindows; unset ::cv} -result {no {[ ] A} yes {[x] A} no}
+test check-1.2 {ttk: 変数が無い間は中間状態} -body {
+    unset -nocomplain ::cv
+    pack [ttk::checkbutton .c -text A -variable ::cv] -anchor w
+    update
+    set r [list [info exists ::cv] [row 0] [.c instate alternate]]
+    .c invoke; update
+    lappend r $::cv [row 0] [.c instate selected]
+} -cleanup {cleanupWindows; unset ::cv} -result {0 {[-] A} 1 1 {[x] A} 1}
+test radio-1.1 {同じ変数を共有する} -body {
+    set ::rv a
+    pack [radiobutton .a -text A -value a -variable ::rv] -anchor w
+    pack [radiobutton .b -text B -value b -variable ::rv] -anchor w
+    update
+    set r [list [row 0] [row 1]]
+    clickOn .b
+    lappend r [row 0] [row 1] $::rv
+} -cleanup {cleanupWindows; unset ::rv} -result {{(*) A} {( ) B} {( ) A} {(*) B} b}
+
+test ttk-1.1 {stateは差分を返す} -body {
+    ttk::button .b
+    set s [.b state {disabled pressed}]
+    set r [list $s [.b state] [.b instate {disabled !focus}]]
+    .b state $s
+    lappend r [.b state]
+} -cleanup cleanupWindows -result {{!disabled !pressed} {disabled pressed} 1 {}}
+test ttk-1.2 {-paddingの省略形} -body {
+    ttk::frame .f -padding {2 1}
+    pack [label .f.l -text abc]
+    pack .f
+    update
+    list [winfo reqwidth .f] [winfo reqheight .f] [winfo geometry .f.l]
+} -cleanup cleanupWindows -result {7 3 3x1+2+1}
+
+test frame-1.1 {labelframeの見出し} -body {
+    pack [labelframe .f -text Title] -anchor w
+    pack [label .f.l -text x]
+    update
+    list [row 0] [row 1] [row 2]
+} -cleanup cleanupWindows -result {{┌ Title ┐} {│   x   │} └───────┘}
+test frame-1.2 {separator} -body {
+    pack [ttk::separator .s -orient horizontal] -fill x
+    update
+    string equal [row 0] [string repeat ─ 80]
+} -cleanup cleanupWindows -result 1
