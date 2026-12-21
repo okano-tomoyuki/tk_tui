@@ -300,6 +300,22 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual(out, "('a', 'b c') ('x', 'y z') 5 ('disabled',) (1, 1) (65535, 0, 0)\nTrue True\n")
 
+    def test_virtual_events(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            r = tk.Tk(); e = tk.Entry(r); e.pack(); t = tk.Text(r, undo=True); t.pack(); r.update()
+            e.insert(0, "abc"); e.focus_force()
+            e.event_generate("<<SelectAll>>"); e.event_generate("<<Cut>>")
+            t.event_generate("<<Paste>>"); t.event_generate("<<Paste>>"); t.event_generate("<<Undo>>")
+            print(repr(e.get()), r.clipboard_get(), t.get("1.0", "end-1c"))
+            closed = []; r.protocol("WM_DELETE_WINDOW", lambda: closed.append(1))
+            r.bind("<Control-c>", lambda ev: print("app")); e.event_generate("<Control-c>"); print(closed)
+            r.unbind("<Control-c>"); e.event_generate("<Control-c>"); print(closed)
+            r.event_add("<<Copy>>", "<F5>"); e.insert(0, "xy"); e.selection_range(0, 1)
+            e.event_generate("<F5>"); print(r.clipboard_get(), "<Key-F5>" in r.event_info("<<Copy>>"))
+            """)
+        self.assertEqual((rc, out), (0, "'' abc abc\napp\n[]\n[1]\nx True\n"), err)
+
     def test_scrolledtext(self):
         out = gui("""
             t = scrolledtext.ScrolledText(root, width=20, height=4)

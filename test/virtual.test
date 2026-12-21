@@ -1,0 +1,106 @@
+# 標準の仮想イベントと、Control-cの扱い
+
+proc closing script {
+    set ::closed 0
+    wm protocol . WM_DELETE_WINDOW {incr ::closed}
+    uplevel 1 $script
+    wm protocol . WM_DELETE_WINDOW {}
+    return $::closed
+}
+proc unbind {} {clipboard clear; bind . <Control-c> {}; bind . <<Copy>> {}; bind . <<MyCopy>> {}; event delete <<MyCopy>>; cleanupWindows}
+
+test virtual-1.1 {割り当てられているキー} -body {
+    set r {}
+    foreach e {Copy Cut Paste Undo Redo SelectAll SelectNone LineStart NextPara SelectPrevWord ContextMenu} {
+        lappend r $e [lsort [event info <<$e>>]]
+    }
+    set r
+} -cleanup {unset r} -result {Copy {<Control-Key-Insert> <Control-Key-c>} Cut {<Control-Key-x> <Shift-Key-Delete>} Paste {<Control-Key-v> <Shift-Key-Insert>} Undo <Control-Key-z> Redo <Control-Key-y> SelectAll {<Control-Key-slash> <Control-Key-underscore>} SelectNone <Control-Key-backslash> LineStart {<Control-Key-a> <Key-Home>} NextPara <Control-Key-Down> SelectPrevWord <Control-Shift-Key-Left> ContextMenu <Button-3>}
+
+foreach class {entry ttk::entry ttk::combobox spinbox ttk::spinbox} {
+    test virtual-2.1-$class {入力欄: コピー、切り取り、貼り付け} -body {
+        pack [$class .e]; .e insert 0 "ab cd"; .e selection range 0 2; clipboard clear
+        event generate .e <<Copy>>; set r [clipboard get]
+        event generate .e <<SelectNone>>; .e icursor end; event generate .e <<Paste>>; lappend r [.e get]
+        event generate .e <<SelectAll>>; event generate .e <<Cut>>; lappend r [.e get] [clipboard get]
+        event generate .e <<Paste>>; .e selection range 0 3; event generate .e <<Clear>>; lappend r [.e get]
+    } -cleanup {unbind; unset r} -result {ab {ab cdab} {} {ab cdab} cdab}
+    test virtual-2.2-$class {入力欄: 移動と選択。キーでも同じ} -body {
+        pack [$class .e]; .e insert 0 "ab cd ef"; focus .e; set r {}
+        foreach e {PrevWord PrevChar LineStart NextWord NextChar LineEnd} {event generate .e <<$e>>; lappend r [.e index insert]}
+        event generate .e <<SelectPrevWord>>; lappend r [.e index sel.first] [.e index sel.last]
+        key Home {Right {Shift Control}} {Right Shift}; lappend r [.e index sel.first] [.e index sel.last]
+        key {a Control}; lappend r [.e index insert] [.e selection present]; key {e Control}; lappend r [.e index insert]
+    } -cleanup {unbind; unset r} -result {6 5 0 3 4 8 6 8 0 4 0 0 8}
+}
+test virtual-2.3 {Control-Insert、Shift-Delete、Shift-Insert} -body {
+    pack [entry .e]; .e insert 0 abc; .e selection range 0 1; focus .e
+    key {Insert Control} {Delete Shift}; set r [.e get]; key End {Insert Shift}; lappend r [.e get]
+} -cleanup {unbind; unset r} -result {bc bca}
+
+test virtual-3.1 {text: 段落の移動と選択} -body {
+    pack [text .t]; .t insert end "p1 a\np1 b\n\n  p2 a\n\n\np3"; .t mark set insert 1.0; focus .t
+    set r {}
+    foreach e {NextPara NextPara NextPara PrevPara PrevPara} {event generate .t <<$e>>; lappend r [.t index insert]}
+    key {Down {Shift Control}}; lappend r [.t tag ranges sel]
+} -cleanup {unbind; unset r} -result {4.2 7.0 7.2 7.0 4.2 {4.2 7.0}}
+test virtual-3.2 {text: 切り取りと貼り付けは、1回ずつ取り消せる} -body {
+    pack [text .t -undo 1]; focus .t; key a b c; .t tag add sel 1.0 1.1
+    event generate .t <<Cut>>; event generate .t <<Paste>>; event generate .t <<Paste>>; key x
+    set r [list [.t get 1.0 end-1c]]
+    foreach i {1 2 3 4 5} {event generate .t <<Undo>>; lappend r [.t get 1.0 end-1c]}
+    event generate .t <<Redo>>; lappend r [.t get 1.0 end-1c]
+} -cleanup {unbind; unset r} -result {bcaax bcaa bca bc abc {} abc}
+test virtual-3.3 {編集できないtext} -body {
+    pack [text .t]; .t insert end abc; .t configure -state disabled; .t tag add sel 1.0 1.2
+    event generate .t <<Cut>>; set r [catch {clipboard get}]; event generate .t <<Copy>>
+    event generate .t <<Paste>>; event generate .t <<Clear>>
+    lappend r [clipboard get] [.t get 1.0 end-1c]
+} -cleanup {unbind; unset r} -result {1 ab abc}
+test virtual-3.5 {text: 上下の移動で桁を覚える。2桁の位置も崩れない} -body {
+    pack [text .t]; .t insert end "0123456789abc\nx\n0123456789abc\nyy"; .t mark set insert 1.10; update; set r {}
+    foreach e {NextLine NextLine PrevLine PrevLine NextLine NextLine NextLine PrevLine} {event generate .t <<$e>>; lappend r [.t index insert]}
+    set r
+} -cleanup {unbind; unset r} -result {2.1 3.10 2.1 1.10 2.1 3.10 4.2 3.2}
+test virtual-3.4 {listbox} -body {
+    pack [listbox .l -selectmode extended]; .l insert end a b c; .l activate 0; set r {}
+    event generate .l <<NextLine>>; lappend r [.l curselection]
+    event generate .l <<SelectNextLine>>; event generate .l <<Copy>>; lappend r [.l curselection] [clipboard get]
+    event generate .l <<SelectNone>>; lappend r [.l curselection]
+} -cleanup {unbind; unset r} -result {1 {1 2} {b
+c} {}}
+
+test virtual-4.1 {Control-c: 選択があればコピー、無ければ閉じる} -body {
+    pack [entry .e] [text .t]; .e insert 0 abc; .t insert end xyz; set r {}
+    foreach {w sel} {.e {.e selection range 0 2} .t {.t tag add sel 1.0 1.1}} {
+        focus -force $w; lappend r [closing {key {c Control}}]; eval $sel
+        lappend r [closing {key {c Control}}] [clipboard get]
+    }
+    set r
+} -cleanup {unbind; unset r} -result {1 0 ab 1 0 x}
+test virtual-4.2 {Control-c: アプリケーションが使っていれば閉じない} -body {
+    pack [entry .e] [button .b]; focus .e; set r {}
+    foreach {tag ev} {. <Control-c> . <<Copy>> .b <<Copy>>} {
+        set ::got 0; bind $tag $ev {incr ::got}
+        lappend r [closing {key {c Control}}] $::got; bind $tag $ev {}
+    }
+    event add <<MyCopy>> <Control-c>; bind . <<MyCopy>> {set ::got my}
+    lappend r [closing {key {c Control}}] $::got
+} -cleanup {unbind; unset r ::got} -result {0 1 0 1 1 0 0 my}
+test virtual-4.3 {Alt-F4で閉じる} -body {
+    pack [entry .e]; focus .e; bind . <Control-c> {# x}
+    closing {tktui::inject raw "\033\[1;3S"; update}
+} -cleanup unbind -result 1
+test virtual-5.1 {Tabでの移動の通知} -body {
+    pack [button .a] [button .b]; focus .a; set ::log {}
+    foreach w {.a .b} {foreach e {TraverseIn TraverseOut} {bind $w <<$e>> "lappend ::log %W $e"}}
+    key Tab; set ::log
+} -cleanup {unbind; unset ::log} -result {.a TraverseOut .b TraverseIn}
+test virtual-5.2 {メニューからのコピー} -body {
+    pack [entry .e]; .e insert 0 abc; .e selection range 0 2; focus .e; clipboard clear
+    menu .m; .m add command -label Copy -command {event generate [focus] <<Copy>>}
+    tk_popup .m 5 5; update; key Down Return
+    clipboard get
+} -cleanup unbind -result ab
+
+rename closing {}; rename unbind {}; unset -nocomplain ::closed

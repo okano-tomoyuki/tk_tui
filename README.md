@@ -64,7 +64,10 @@ MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからな�
 Linuxでは、xterm互換の端末(たいていの端末、tmux、Windows Terminalなど)で動きます。色数は自動で判別します。
 違う場合は、環境変数`TKTUI_COLORS`に`truecolor` `256` `16` `8` `0`のどれかを指定してください。
 
-Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+Cで手前の窓を閉じます。
+Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+CかAlt+F4で手前の窓を閉じます。
+文字列を選択しているときのCtrl+Cはコピーになります。アプリケーションがCtrl+Cを`bind`しているときは閉じません。
+コピー・切り取り・貼り付けはCtrl+Insert、Shift+Delete、Shift+Insertでも行えます。`<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>`などの
+標準の仮想イベントにも対応し、`event add`で割り当てを変えられます(やり直しの`<<Redo>>`はCtrl+Yです)。
 `ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
 Ctrl+Tabで移動します。`scale`は矢印キーとHome・End、`spinbox`は上下キーで値を変えます。
 マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
