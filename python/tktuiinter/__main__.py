@@ -3,6 +3,7 @@ import os
 import re
 import runpy
 import sys
+import types
 
 from . import _loader
 
@@ -18,6 +19,21 @@ Run an unmodified tkinter program in the terminal.
 def fail(message):
     print("tktuiinter: " + message, file=sys.stderr)
     return 2
+
+
+def block_imagetk():
+    """PillowのImageTkを、強制終了ではなく説明付きのエラーにする。
+
+    Pillowは本物のTkのCの関数を直接呼ぶので、端末版のインタプリタを渡すとWindowsではPythonごと落ちる。
+    """
+    def tkinit(*args):
+        raise NotImplementedError(
+            "tktuiinter does not support PIL.ImageTk. Convert the image to PNG and use the standard PhotoImage: "
+            'buf = io.BytesIO(); im.save(buf, "PNG"); photo = tkinter.PhotoImage(data=buf.getvalue())')
+
+    stub = types.ModuleType("PIL._imagingtk")
+    stub.tkinit = tkinit
+    sys.modules[stub.__name__] = stub
 
 
 def main():
@@ -42,12 +58,14 @@ def main():
         if len(args) < 2:
             return fail("-m needs a module name")
         _loader.replace_tkinter()
+        block_imagetk()
         sys.argv = args[1:]
         runpy.run_module(args[1], run_name="__main__", alter_sys=True)
     elif args[0].startswith("-"):
         return fail("unknown option " + args[0])
     else:
         _loader.replace_tkinter()
+        block_imagetk()
         sys.argv = args
         sys.path[0] = os.path.dirname(os.path.abspath(args[0]))
         runpy.run_path(args[0], run_name="__main__")

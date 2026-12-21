@@ -87,6 +87,23 @@ class Loading(unittest.TestCase):
             """, "a", "b", module=True)
         self.assertEqual((rc, out), (0, "__main__ ['a', 'b'] tui\n"), err)
 
+    def test_imagetk_is_an_error(self):
+        # PillowのImageTkと同じ順で呼ぶ、代わりのPILを使う
+        rc, out, err = run("""
+            import os, sys, tkinter
+            d = os.path.join(sys.path[0], "PIL"); os.mkdir(d)
+            open(os.path.join(d, "__init__.py"), "w").close()
+            with open(os.path.join(d, "ImageTk.py"), "w") as f:
+                f.write("def attach(tk):\\n    from . import _imagingtk\\n    _imagingtk.tkinit(tk.interpaddr())\\n")
+            from PIL import ImageTk
+            r = tkinter.Tk()
+            try:
+                ImageTk.attach(r.tk)
+            except NotImplementedError as e:
+                print("PIL.ImageTk" in str(e), "PNG" in str(e))
+            """, module=True)
+        self.assertEqual((rc, out), (0, "True True\n"), err)
+
     def test_unchanged_library(self):
         rc, out, err = run("""
             import turtle, tkinter.ttk, tktuiinter

@@ -27,7 +27,7 @@ Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。�
 - 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
 - フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線(暗い文字)だけで、書体と大きさは変わらない
 - `ttk::style`: 色・文字飾り・余白などを反映(画像で描く部品は不可)。例は`example/style.tcl`
-- 未対応: canvasの`postscript`など
+- 対応しない: canvasの`postscript`と`-stipple`、PillowのImageTk([代わりの書き方](#pillowの画像))
 
 ## ビルド
 
@@ -151,7 +151,19 @@ python3 -m tktuiinter --pixels 8x16 example/customers.py
 
 プログラムの中では、`Tk()`より前に`tk.pixelcell(8, 16)`を呼びます。
 
-Tcl/Tk 8.6を使うPythonが対象です。PillowのImageTkには対応していません。
+Tcl/Tk 8.6を使うPythonが対象です。
+
+### Pillowの画像
+
+PillowのImageTkには対応していません。`python3 -m tktuiinter`では説明付きのエラーになりますが、
+`import`を置き換えた場合、Windowsでは`master`に端末版の窓を渡すとPythonが強制終了します。
+JPEGなどを表示するときは、PNGに変換して標準の`PhotoImage`に渡します。
+
+```python
+buf = io.BytesIO()
+im.save(buf, "PNG")                        # im: Image.open(...)で開いた画像
+photo = tk.PhotoImage(data=buf.getvalue())
+```
 
 ## 構成
 

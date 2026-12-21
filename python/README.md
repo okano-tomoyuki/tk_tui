@@ -25,6 +25,15 @@ Requirements:
 - Python 3.8 or later with the standard `tkinter` and Tcl 8.6 (Debian/Ubuntu: `sudo apt install python3-tk`)
 - Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal (not mintty)
 
-Output from `print` is shown after the program leaves the screen. `filedialog` and `messagebox` work; the color
-chooser and Pillow's `ImageTk` are not supported. `ttk.Style` applies colors, bold/italic/underline, padding and
+Output from `print` is shown after the program leaves the screen. `filedialog`, `messagebox` and `colorchooser`
+work. `ttk.Style` applies colors, bold/italic/underline, padding and
 alignment; image-based elements are not drawn, and built-in themes such as `clam` keep the terminal's colors. Only one terminal `Tk()` can be open at a time.
+
+Pillow's `ImageTk` is not supported: `python -m tktuiinter` reports an error. If you replaced the
+import instead, passing a terminal window as `master` crashes Python on Windows. To show a Pillow image, convert it to PNG and use the standard `PhotoImage`:
+
+```python
+buf = io.BytesIO()
+im.save(buf, "PNG")                        # im: an image opened with Image.open(...)
+photo = tk.PhotoImage(data=buf.getvalue())
+```
