@@ -157,7 +157,7 @@ test filedialog-6.2 {誤った指定} -body {
         catch {tk_getOpenFile {*}$a} m; lappend r $m
     }
     lappend r [catch {tk_getSaveFile -multiple 1}] [catch {tk_chooseDirectory -filetypes {}}]
-} -cleanup {unset r} -result {{bad option "-foo": must be -defaultextension, -filetypes, -initialdir, -initialfile, -multiple, -parent, -title, -typevariable} {value for "-title" missing} {bad window path name ".none"} {bad file type "a", should be "typeName {extension ?extensions ...?} ?{macType ?macTypes ...?}?"} {expected boolean value but got "x"} 1 1}
+} -cleanup {unset r} -result {{bad option "-foo": must be -defaultextension, -filetypes, -initialdir, -initialfile, -multiple, -parent, -title, or -typevariable} {value for "-title" missing} {bad window path name ".none"} {bad file type "a", should be "typeName {extension ?extensions ...?} ?{macType ?macTypes ...?}?"} {expected boolean value but got "x"} 1 1}
 test filedialog-6.3 {フォーカスとgrabを戻す。中でcomboboxを開いても、grabは続く} -body {
     toplevel .t; entry .t.e; pack .t.e; grab set .t; focus .t.e; update
     after 10 {update; set ::D .t.__tk_filedialog; ttk::combobox::Post $::D.dir; update; key Escape; set ::g [grab current]; key Escape}

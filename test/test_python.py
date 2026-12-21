@@ -332,6 +332,22 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual((rc, out), (0, "True 1.2 1 6\na b True 1\npressed\nTrue True\n0 1\n"), err)
 
+    def test_colorchooser(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            from tktuiinter import colorchooser
+            r = tk.Tk(); r.update()
+            def keys(*names):
+                def send():
+                    r.update()
+                    for n in names: r.eval("event generate [focus] " + n); r.update()
+                r.after(10, send)
+            keys("<Return>"); print(colorchooser.askcolor((1, 2, 3), title="T"))
+            keys("<Escape>"); print(colorchooser.askcolor("red"))
+            keys("<Home>", "<Prior>", "<Return>"); print(colorchooser.askcolor(parent=r))
+            """)
+        self.assertEqual((rc, out), (0, "((1, 2, 3), '#010203')\n(None, None)\n((255, 255, 255), '#ffffff')\n"), err)
+
     def test_scrolledtext(self):
         out = gui("""
             t = scrolledtext.ScrolledText(root, width=20, height=4)

@@ -1,0 +1,81 @@
+# tk_chooseColor
+
+# ダイアログを開いた後にscriptを実行し、{戻り値 scriptの途中で記録したもの} を返す。
+proc dialog {script args} {
+    set ::log {}
+    after 10 [list apply {script {
+        update
+        set ::D [lindex [lsearch -all -inline [winfo children .] .__tk_*] 0]
+        if {[catch $script m]} {lappend ::log $m; catch {::tk::dialog::color::Cancel $::D}}
+    }} $script]
+    set ::watch [after 5000 {lappend ::log TIMEOUT; foreach w [winfo children .] {destroy $w}}]
+    set r [tk_chooseColor {*}$args]
+    after cancel $::watch
+    list $r {*}$::log
+}
+proc note args {lappend ::log {*}$args}
+proc shown {} {list [$::D.s.r get] [$::D.s.g get] [$::D.s.b get] [$::D.s.e get] [$::D.s.c.new cget -background]}
+proc swatch {x y} {$::D.p.c$y-$x cget -background}
+
+test colordialog-1.1 {エラー} -body {
+    set r {}
+    foreach a {{-foo 1} {-initialcolor zz} {-initialcolor {}} {-title} {-parent .no}} {catch {tk_chooseColor {*}$a} m; lappend r $m}
+    join $r \n
+} -cleanup {unset r m a} -result {bad option "-foo": must be -initialcolor, -parent, or -title
+unknown color name "zz"
+unknown color name ""
+value for "-title" missing
+bad window path name ".no"}
+test colordialog-1.2 {初めの色をそのまま返す。題名} -body {
+    dialog {note [wm title $::D] {*}[shown]; key Return} -initialcolor "dark green" -title T
+} -result {{#006400} T 0 100 0 #006400 #006400}
+test colordialog-1.3 {取り消し} -body {
+    concat [dialog {key Escape}] [dialog {clickOn $::D.b.cancel}] [dialog {event generate $::D <<X>>; destroy $::D}] [dialog {focus $::D.b.cancel; update; key Return}]
+} -result {{} {} {} {}}
+test colordialog-1.4 {前に選んだ色から始める。取り消した色は覚えない} -body {
+    dialog {key Return} -initialcolor #123456
+    dialog {key Right Escape}
+    dialog {key Return}
+} -result {{#123456}}
+test colordialog-2.1 {色見本をキーで選ぶ} -body {
+    dialog {
+        note [$::D.p.c1-0 cget -text]; key Home Prior; note {*}[shown]; key Left Up; note [$::D.s.e get]
+        key Next; note [$::D.s.e get]; key Up Up Right; note [$::D.s.e get]; key Right Right Right; note [$::D.p.c3-4 cget -text]; key Return
+    } -initialcolor #ffb2b2
+} -result {{#00ff00} {[]} 255 255 255 #ffffff #ffffff #ffffff #660000 #ff8000 {[]}}
+test colordialog-2.2 {色見本の並び} -body {
+    dialog {note [swatch 0 0] [swatch 11 0] [lmap x {0 2 4 6 8 10} {swatch $x 3}] [swatch 0 1] [swatch 0 5]; key Escape}
+} -result {{} #ffffff #000000 {{#ff0000} #ffff00 #00ff00 #00ffff #0000ff #ff00ff} #ffb3b3 #660000}
+test colordialog-2.3 {マウス。ダブルクリックで決定} -body {
+    dialog {
+        clickOn $::D.p.c3-0; note [$::D.s.e get] [focus]; clickOn $::D.s.c.old; note [$::D.s.e get]
+        clickOn $::D.p.c3-8; clickOn $::D.p.c3-8
+    } -initialcolor #010203
+} -result {{#0000ff} #ff0000 .__tk__color.p #010203}
+test colordialog-3.1 {scaleで変える} -body {
+    dialog {focus $::D.s.g; key Right Right; note {*}[shown]; focus $::D.s.r; key End Return} -initialcolor #101010
+} -result {{#ff1210} 16 18 16 #101210 #101210}
+test colordialog-3.2 {入力欄。途中で書き換えない} -body {
+    dialog {
+        focus $::D.s.e; $::D.s.e delete 0 end; update; note {*}[shown]
+        key n a v y; note {*}[shown]; key Tab; note [$::D.s.e get]; focus $::D.s.e; key Return
+    } -initialcolor #101010
+} -result {{#000080} 16 16 16 {} #101010 0 0 128 navy #000080 navy}
+test colordialog-3.3 {読めない色では決定できない} -body {
+    dialog {
+        focus $::D.s.e; key x
+        after 10 {update; note [$::D.__tk__messagebox.msg cget -text]; key Return
+            after 10 {update; note [focus]; key # f 0 0 Return}}
+        key Return
+    } -initialcolor #101010
+} -result {{#ff0000} {unknown color name "#101010x"} .__tk__color.s.e}
+test colordialog-4.1 {低い画面でもボタンは見える} -body {
+    dialog {note [winfo ismapped $::D.b.ok] [expr {[winfo rooty $::D.b.ok] < [winfo screenheight .]}]; key Escape}
+} -result {{} 1 1}
+test colordialog-4.2 {親の窓と、フォーカスの復帰} -body {
+    pack [button .b]; focus .b; toplevel .top; update; focus .b; update
+    after 10 {update; set ::w [winfo exists .top.__tk__color]; key Return}
+    list [tk_chooseColor -parent .top -initialcolor red] $::w [winfo exists .top.__tk__color] [focus] [info vars ::tk::dialog::color::State*]
+} -cleanup {cleanupWindows; unset ::w} -result {{#ff0000} 1 0 .b {}}
+
+rename dialog {}; rename note {}; rename shown {}; rename swatch {}; set ::tk::dialog::color::last ""; unset -nocomplain ::log ::D ::watch
