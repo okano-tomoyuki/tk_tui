@@ -266,6 +266,7 @@ typedef struct Container {
     void (*request)(Win *m, int *w, int *h);      /* 要求サイズ */
     void (*arrange)(Win *m);                      /* TuiGeom_SetSlaveで子を置く */
     void (*lost)(Win *m, Win *slave);             /* 子が破棄された、または他の管理に移った */
+    void (*clip)(Win *m, int r[4]);               /* 子を表示する範囲(mの中の左・上・右・下)。無ければNULL */
 } Container;
 
 typedef struct Track { int minsize, weight, pad; char *uniform; } Track;

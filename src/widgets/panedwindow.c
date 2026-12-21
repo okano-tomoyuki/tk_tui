@@ -407,7 +407,7 @@ static void Lost(Win *w, Win *slave)
     pw->n--;
 }
 
-static const Container container = {"panedwindow", Request, Arrange, Lost};
+static const Container container = {"panedwindow", Request, Arrange, Lost, NULL};
 
 /* 区画iの後ろの境界の位置。 */
 static int SashPos(const Paned *pw, int i) { return pw->v[i]->end + pw->sashpad; }

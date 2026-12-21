@@ -282,9 +282,10 @@ test image-6.8 {画像の挿入と削除は取り消せないが、その後の�
     .t delete 1.0
     lappend r [.t edit canundo] [.t image names]
 } -cleanup imageCleanup -result {0 xab p 0 {}}
-test image-6.9 {挿入の通知の中でウィジェットを消しても落ちない} -setup textSetup -body {
+test image-6.9 {埋め込みを消したときの通知の中でウィジェットを消しても落ちない} -setup textSetup -body {
+    .t image create 1.0 -image p
     .t edit modified 0
     bind .t <<Modified>> {destroy .t}
-    catch {.t image create 1.0 -image p}
+    catch {.t delete 1.0}
     list [winfo exists .t] [image inuse p]
 } -cleanup imageCleanup -result {0 0}

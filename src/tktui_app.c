@@ -14,6 +14,19 @@ App *TuiApp_Get(Tcl_Interp *interp) { return (App *)Tcl_GetAssocData(interp, ASS
 
 /* ---------------------------------------------------------------- 再描画 */
 
+/* cを表示してよい範囲を、配置を決めているウィジェットの中だけに狭める。 */
+static void ClipSlave(Win *c, int *x0, int *y0, int *x1, int *y1)
+{
+    int r[4], x, y;
+    if (c->mgr != MGR_CONTAINER || !c->master->container->clip) return;
+    c->master->container->clip(c->master, r);
+    TuiWin_RootPos(c->master, &x, &y);
+    if (*x0 < x + r[0]) *x0 = x + r[0];
+    if (*y0 < y + r[1]) *y0 = y + r[1];
+    if (*x1 > x + r[2]) *x1 = x + r[2];
+    if (*y1 > y + r[3]) *y1 = y + r[3];
+}
+
 static void DrawWin(Win *w, Draw *d)
 {
     Win *c;
@@ -27,6 +40,7 @@ static void DrawWin(Win *w, Draw *d)
         cd.y0 = cd.oy > d->y0 ? cd.oy : d->y0;
         cd.x1 = cd.ox + c->w < d->x1 ? cd.ox + c->w : d->x1;
         cd.y1 = cd.oy + c->h < d->y1 ? cd.oy + c->h : d->y1;
+        ClipSlave(c, &cd.x0, &cd.y0, &cd.x1, &cd.y1);
         if (cd.x0 < cd.x1 && cd.y0 < cd.y1) DrawWin(c, &cd);
     }
 }
@@ -201,7 +215,7 @@ int TuiWin_HasDecoration(Win *w)
 Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose)
 {
     Win *w, *hit = NULL;
-    int deco = 0;
+    int deco = 0, sx = x, sy = y;
 
     if (onTitle) *onTitle = 0;
     if (onClose) *onClose = 0;
@@ -226,7 +240,11 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose)
         Win *c, *found = NULL;
         for (c = hit->lastChild; c && !found; c = c->prev)
             if (!(c->flags & WF_TOPLEVEL) && (c->flags & WF_MAPPED)
-                && x >= c->x && x < c->x + c->w && y >= c->y && y < c->y + c->h) found = c;
+                && x >= c->x && x < c->x + c->w && y >= c->y && y < c->y + c->h) {
+                int x0 = sx, y0 = sy, x1 = sx + 1, y1 = sy + 1;
+                ClipSlave(c, &x0, &y0, &x1, &y1);
+                if (x0 < x1 && y0 < y1) found = c;
+            }
         if (!found) return hit;
         x -= found->x;
         y -= found->y;

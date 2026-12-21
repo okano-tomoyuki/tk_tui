@@ -1,0 +1,127 @@
+# text の window(ウィジェットの埋め込み)
+
+proc fresh args {
+    cleanupWindows
+    pack [text .t -width 20 -height 5 -bd 0 {*}$args] -anchor nw
+}
+proc rows n {set r {}; for {set i 0} {$i < $n} {incr i} {lappend r [row $i]}; set r}
+proc bgerror m {lappend ::bg $m}
+
+test textwindow-1.1 {作成、照会、名前} -body {
+    fresh; .t insert end "ab\ncd"; button .t.b -text B
+    set r [list [.t window create 1.1 -window .t.b -padx 1] [.t window names] [.t index .t.b] [winfo manager .t.b]]
+    lappend r [.t window cget 1.1 -window] [.t window configure 1.1 -padx] [llength [.t window configure 1.1]]
+    lappend r [.t get 1.0 1.end] [.t count -chars 1.0 1.end] [.t count -indices 1.0 1.end] [.t index ".t.b + 1c"] [.t dump -window 1.0 end]
+} -cleanup {cleanupWindows; unset r} -result {{} .t.b 1.1 text .t.b {-padx {} {} 0 1} 6 ab 2 3 1.2 {window .t.b 1.1}}
+test textwindow-1.2 {エラー} -body {
+    fresh; .t insert end ab; toplevel .top; frame .top.f; set r {}
+    foreach a {{} foo {create} {create zz} {create 1.0 -window .no} {create 1.0 -window .top} {create 1.0 -window .top.f}
+        {create 1.0 -window .t} {create 1.0 -align zz} {create 1.0 -foo 1} {create 1.0 -window} {cget 1.0 -window} {names x}} {
+        catch {.t window {*}$a} m; lappend r $m
+    }
+    lappend r [.t get 1.0 end-1c] [.t dump -window 1.0 end]; join $r \n
+} -cleanup {cleanupWindows; unset r m a} -result {wrong # args: should be ".t window option ?arg ...?"
+bad window option "foo": must be cget, configure, create, or names
+wrong # args: should be ".t window create index ?-option value ...?"
+bad text index "zz"
+bad window path name ".no"
+can't embed .top in .t
+can't embed .top.f in .t
+can't embed .t in .t
+bad align "zz": must be baseline, bottom, center, or top
+unknown option "-foo"
+value for "-window" missing
+no embedded window at index "1.0"
+wrong # args: should be ".t window names"
+ab
+}
+test textwindow-1.3 {textを含む窓は埋め込めない} -body {
+    cleanupWindows; frame .f; text .t; pack .t -in .f
+    list [catch {.t window create end -window .f} m] $m
+} -cleanup {cleanupWindows; unset m} -result {1 {can't embed .f in .t}}
+test textwindow-1.4 {画像とは別に扱う} -body {
+    fresh; image create photo i -width 1 -height 1; .t image create end -image i; .t window create end -window [frame .t.f]
+    list [.t image names] [.t window names] [catch {.t window cget 1.0 -align}] [catch {.t image cget 1.1 -align} m] $m [.t dump -image -window 1.0 end]
+} -cleanup {cleanupWindows; image delete i; unset m} -result {i .t.f 1 1 {no embedded image at index "1.1"} {image i 1.0 window .t.f 1.1}}
+
+test textwindow-2.1 {表示。行の高さと揃え} -body {
+    fresh; .t insert end "a\nz"; .t window create 1.1 -window [frame .t.f -width 2 -height 3]
+    foreach a {top center bottom baseline} {.t window create 1.end -window [label .t.$a -text [string index $a 0]] -align $a}
+    update; list [rows 4] [.t bbox .t.f] [.t bbox .t.bottom] [.t dlineinfo 1.0]
+} -cleanup cleanupWindows -result {{{   t} {a   c b} {     b} z} {1 0 2 3} {5 2 1 1} {0 0 7 3 1}}
+test textwindow-2.2 {余白と引き伸ばし} -body {
+    fresh; .t insert end "a"; .t window create end -window [frame .t.f -width 2 -height 4]
+    .t window create end -window [label .t.l -text L] -stretch 1 -padx 2 -pady 1
+    update; list [winfo geometry .t.l] [.t bbox .t.l] [.t window configure .t.l -stretch 0] [update; winfo geometry .t.l]
+} -cleanup cleanupWindows -result {1x2+5+1 {5 1 1 2} {} 1x1+5+1}
+test textwindow-2.3 {中身の大きさが変わると、配置し直す} -body {
+    fresh; .t window create end -window [label .t.l -text ab]; .t insert end "X\nY"; update
+    set r [rows 2]; .t.l configure -text "abcd\nef"; lappend r [.t bbox 1.1] [.t count -ypixels 1.0 2.0]; update; concat $r [rows 3]
+} -cleanup {cleanupWindows; unset r} -result {abX Y {4 0 1 1} 2 abcdX { ef} Y}
+test textwindow-2.4 {折り返し、タグの字下げ、隠した範囲} -body {
+    fresh; .t insert end [string repeat x 18]; .t window create end -window [label .t.l -text abcd]; update
+    set r [winfo geometry .t.l]; .t delete 1.0 1.18; .t tag configure M -lmargin1 3; .t tag add M 1.0 end; update
+    lappend r [winfo x .t.l]; .t tag configure M -elide 1; update; lappend r [winfo ismapped .t.l]
+} -cleanup {cleanupWindows; unset r} -result {4x1+0+1 3 0}
+test textwindow-2.5 {スクロールで隠れ、端で切れる。はみ出した所は押せない} -body {
+    fresh -bd 1 -height 5; .t window create end -window [frame .t.f -width 3 -height 4]; .t insert end "\n1\n2\n3\n4\n5"
+    pack [label .t.f.l -text "ppp\nqqq\nrrr\nsss"]; pack [label .z -text z]; update; set r [rows 1]; .t yview scroll 2 units; update
+    lappend r [rows 3] [winfo y .t.f] [winfo ismapped .t.f] [winfo containing 1 0] [winfo containing 1 1] [winfo containing 2 2]
+    .t yview moveto 1; update; lappend r [winfo ismapped .t.f]; .t yview moveto 0; update; lappend r [winfo ismapped .t.f] [winfo y .t.f]
+} -cleanup {cleanupWindows; unset r} -match glob -result {* {* {│rrr*│} {│sss*│}} -1 1 .t .t.f.l .t.f.l 0 1 1}
+test textwindow-2.6 {子でないウィジェットも、本文の範囲で切れる} -body {
+    cleanupWindows; pack [label .h -text HEAD] -anchor nw; pack [text .t -width 20 -height 3 -bd 0] -anchor nw
+    label .l -text "1\n2\n3"; .t window create end -window .l; .t insert end "\nA\nB\nC"; .t yview scroll 2 units; update
+    list [rows 4] [winfo containing 0 0] [winfo containing 0 1]
+} -cleanup cleanupWindows -result {{HEAD 3 A B} .h .l}
+test textwindow-2.7 {横スクロール} -body {
+    fresh -wrap none; .t insert end "0123456789"; .t window create end -window [label .t.l -text ABCD]; .t insert end [string repeat y 30]
+    .t xview scroll 12 units; update; set r [list [row 0] [winfo x .t.l]]; .t xview scroll 5 units; update; lappend r [winfo ismapped .t.l]
+} -cleanup {cleanupWindows; unset r} -result {CDyyyyyyyyyyyyyyyyyy -2 0}
+
+test textwindow-3.1 {本文を消すと破棄される。ほかの方法で外したときは場所が残る} -body {
+    fresh; .t insert end ab; foreach n {1 2 3} {.t window create 1.1 -window [frame .t.f$n]}
+    .t delete 1.1; set r [list [winfo exists .t.f3] [.t window names]]; destroy .t.f2; lappend r [.t dump -window 1.0 end]
+    pack .t.f1; lappend r [winfo manager .t.f1] [.t dump -window 1.0 end] [.t get 1.0 1.end]
+} -cleanup {cleanupWindows; unset r} -result {0 {.t.f2 .t.f1} {window {} 1.1 window .t.f1 1.2} pack {window {} 1.1 window {} 1.2} ab}
+test textwindow-3.2 {-windowの変更、同じウィジェットの移動} -body {
+    fresh; .t window create end -window [frame .t.a]; .t window create end -window .t.a; frame .t.b
+    set r [list [.t dump -window 1.0 end]]; .t window configure 1.1 -window .t.b
+    lappend r [winfo manager .t.a] [winfo exists .t.a] [.t window names]; .t window configure 1.1 -window {}; lappend r [.t window names]
+    catch {.t window configure 1.1 -window .t}; lappend r [.t window cget 1.1 -window]
+} -cleanup {cleanupWindows; unset r} -result {{window {} 1.0 window .t.a 1.1} {} 1 .t.b {} {}}
+test textwindow-3.3 {textを破棄すると、子でないものも破棄される} -body {
+    fresh; .t window create end -window [button .q]; .t window create end -window [button .t.b]
+    bind .q <Destroy> {catch {destroy .t.b}; catch {.t delete 1.0 end}}; destroy .t; list [winfo exists .q] [winfo exists .t]
+} -cleanup cleanupWindows -result {0 0}
+test textwindow-3.4 {<Destroy>の中で本文やtextを触っても壊れない} -body {
+    fresh; foreach n {1 2 3} {.t window create end -window [frame .t.f$n]}; .t insert end xyz
+    bind .t.f1 <Destroy> {destroy .t.f2; .t insert 1.0 Q; lappend ::r [.t get 1.0 1.end]}
+    set r {}; .t delete 1.0 1.4; lappend r [.t get 1.0 1.end]
+    .t window create 1.0 -window [frame .t.g]; bind .t.g <Destroy> {destroy .t}; .t replace 1.0 1.1 new; lappend r [winfo exists .t]
+} -cleanup {cleanupWindows; unset r} -result {Qyz Qyz 0}
+test textwindow-3.5 {変更の有無と取り消し} -body {
+    fresh -undo 1; .t window create end -window [frame .t.f]; set r [.t edit modified]
+    .t insert end abc; .t edit undo; lappend r [.t window names] [catch {.t edit undo}] [.t window names]
+} -cleanup {cleanupWindows; unset r} -result {0 .t.f 1 .t.f}
+
+test textwindow-4.1 {-createは見えたときに実行される} -body {
+    fresh; set n 0; for {set i 0} {$i < 20} {incr i} {.t window create end -create {label %W.l[incr n] -text "%%$n"}; .t insert end \n}
+    update; set r [list $n [row 1] [.t window cget 1.0 -window]]; .t see 11.0; update; lappend r [expr {$n < 20}] [winfo exists .t.l20]
+    destroy .t.l1; .t yview moveto 0; update; lappend r [expr {[.t window cget 1.0 -window] ni {{} .t.l1}}]
+} -cleanup {cleanupWindows; unset r n i} -result {5 %2 .t.l1 1 0 1}
+test textwindow-4.2 {-createの失敗は1回だけ報告する} -body {
+    fresh; set bg {}; .t window create end -create {error xx}; .t window create end -create {set zz .no}; .t window create end -create {destroy .t}
+    .t insert end a; update; update; list $bg [winfo exists .t]
+} -cleanup {cleanupWindows; unset bg} -result {{xx {bad window path name ".no"}} 0}
+test textwindow-4.3 {-createの中で更新したり、場所を消したりしても壊れない} -body {
+    fresh; .t window create end -create {update; label .t.a -text A}; .t window create end -create {.t delete 1.1; label .t.b}; update; update
+    list [.t window names] [.t dump -window 1.0 end] $::bg
+} -setup {set bg {}} -cleanup {cleanupWindows; unset bg} -result {.t.a {window .t.a 1.0} {}}
+test textwindow-5.1 {キーとマウスが埋め込んだウィジェットに届く} -body {
+    fresh; .t insert end "n "; .t window create end -window [entry .t.e -width 6]; .t insert end " "
+    .t window create end -window [button .t.b -text go -command {set ::r [.t.e get]}]; update; set r {}
+    focus .t.e; key h i; focus .t.b; key space; list $r [.t get 1.0 1.end] [focus]
+} -cleanup {cleanupWindows; unset r} -result {hi {n  } .t.b}
+
+rename fresh {}; rename rows {}; rename bgerror {}

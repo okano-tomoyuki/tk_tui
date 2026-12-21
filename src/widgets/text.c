@@ -30,13 +30,16 @@ typedef struct Tag {
 
 typedef struct Mark { char *name; int off, left; } Mark;
 
-/* 本文に埋め込んだ画像。 */
+/* 本文に埋め込んだ画像かウィンドウ。 */
 typedef struct Embed {
-    const char *align, *image;
-    int padx, pady;
+    const char *align, *image, *create, *window;
+    int padx, pady, stretch;
     /* オプション以外 */
     int off;
-    char *name;
+    char *name;               /* 画像の名前 */
+    Win *text, *win;          /* winは埋め込んだウィンドウ(無ければNULL) */
+    int isWin, winW, winH;    /* winW,winHは、配置の計算に使ったwinの要求サイズ */
+    int visible, failed;      /* failedは、-createが失敗したので再び呼ばない印 */
     OptSet set;
     unsigned state;
 } Embed;
@@ -63,7 +66,7 @@ typedef struct Text {
     Mark *marks;              /* [0]はinsert、[1]はcurrent */
     int nMarks;
     Embed **embeds;           /* offの昇順 */
-    int nEmbeds, imageCount;
+    int nEmbeds, imageCount, nWindows;   /* nWindowsはウィンドウ用の場所の数(空の場所を含む) */
     Row *rows;                /* Layoutの結果 */
     int nRows, capRows;
     int epoch, layoutW, special;   /* specialは、配置に影響するタグがあるとき真 */
@@ -157,6 +160,15 @@ static const OptSpec embedSpecs[] = {
     {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 };
 enum { E_ALIGN = 0, E_NAME = 4 };      /* embedSpecsの並び */
+static const OptSpec windowSpecs[] = {
+    {"-align", "", "", "center", OPT_STRING, (int)offsetof(Embed, align)},
+    {"-create", "", "", "", OPT_STRING, (int)offsetof(Embed, create)},
+    {"-padx", "", "", "0", OPT_PIXELS, (int)offsetof(Embed, padx)},
+    {"-pady", "", "", "0", OPT_PIXELS, (int)offsetof(Embed, pady)},
+    {"-stretch", "", "", "0", OPT_BOOL, (int)offsetof(Embed, stretch)},
+    {"-window", "", "", "", OPT_STRING, (int)offsetof(Embed, window)},
+    {NULL, NULL, NULL, NULL, OPT_STRING, -1}
+};
 
 static char *DupN(const char *s, size_t n)
 {
@@ -283,7 +295,7 @@ static void DeleteChars(Text *t, int a, int b)
     Renumber(t, la);
 }
 
-/* offより前にある画像の数。 */
+/* offより前にある、埋め込んだものの数。 */
 static int EmbedsBefore(const Text *t, int off)
 {
     int lo = 0, hi = t->nEmbeds;
@@ -313,7 +325,7 @@ static void AppendChars(const Text *t, Tcl_Obj *o, int a, int b)
     }
 }
 
-/* 画像を除いた本文。 */
+/* 埋め込んだものを除いた本文。 */
 static Tcl_Obj *GetChars(const Text *t, int a, int b)
 {
     Tcl_Obj *o = Tcl_NewObj();
@@ -493,9 +505,11 @@ static int Height(const Win *w)
 
 static void EmbedSize(const Embed *e, int *w, int *h)
 {
-    TuiImage *img = TuiImage_Find(e->image);
+    TuiImage *img = e->isWin ? NULL : TuiImage_Find(e->image);
     *w = *h = 0;
     if (img) TuiImage_Cells(img, 0, w, h);
+    else if (e->win) { *w = e->winW; *h = e->winH; }
+    else if (e->isWin) return;
     *w += 2 * e->padx;
     *h += 2 * e->pady;
 }
@@ -850,10 +864,13 @@ static void See(Win *w, int off)
     }
 }
 
+static void ArrangeWindows(Win *w);
+static void CreateWindows(Win *w);
+
 static void Scrolled(Win *w)
 {
     Text *t = TEXT(w);
-    int total, top;
+    int total, top, i;
     if (!(w->flags & WF_MAPPED)) return;
     if (t->pending >= 0) {
         int off = t->pending;
@@ -869,18 +886,27 @@ static void Scrolled(Win *w)
     ClampLeft(w);
     TuiScroll_Report(w, t->yscroll, top, Height(w), total, t->lastY);
     if (!(w->flags & WF_DEAD)) TuiScroll_Report(w, t->xscroll, t->left, Cols(w), VisibleWidth(w), t->lastX);
+    if ((w->flags & WF_DEAD) || !t->nWindows) return;
+    ArrangeWindows(w);
+    CreateWindows(w);
+    if (w->flags & WF_DEAD) return;
+    for (i = 0; i < t->nEmbeds; i++)   /* 動いたウィンドウの中身の配置と、<Map>などの通知 */
+        if (t->embeds[i]->win && (t->embeds[i]->win->flags & (WF_CONFIGURED | WF_MAPCHANGE))) { TuiApp_Relayout(w->app); break; }
 }
 
-/* 行の上端から見た、画像の(余白を含む)上端。 */
-static int EmbedTop(const Embed *e, const Row *row)
+/* 余白を除いた、画像やウィンドウの大きさと、行の上端から見た上端。 */
+static int EmbedTop(const Embed *e, const Row *row, int *w, int *h)
 {
-    int ew, eh;
-    EmbedSize(e, &ew, &eh);
-    switch (e->align[0] == 'b' ? e->align[1] : e->align[0]) {
-    case 't': return 0;
-    case 'a': return row->base + 1 - eh;       /* baseline */
-    case 'o': return row->h - eh;              /* bottom */
-    default:  return (row->h - eh) / 2;
+    int eh, align = e->align[0] == 'b' ? e->align[1] : e->align[0];
+    EmbedSize(e, w, &eh);
+    if (e->stretch && e->win) eh = align == 'a' ? row->base + 1 : row->h;
+    *w -= 2 * e->padx;
+    *h = eh - 2 * e->pady;
+    switch (align) {
+    case 't': return e->pady;
+    case 'a': return row->base + 1 - eh + e->pady;       /* baseline */
+    case 'o': return row->h - eh + e->pady;              /* bottom */
+    default:  return (row->h - eh) / 2 + e->pady;
     }
 }
 
@@ -901,11 +927,12 @@ static void DrawRow(Win *w, Draw *d, int li, int r, int y)
         p += TuiUtf_Next(p, l->s + l->bytes, &cp);
         if (st.elide) continue;
         cw = CharWidth(t, l->start + i, cp, x);
-        if (row->h > 1) TuiDraw_Fill(d, x0 + x, y, cw, row->h, st.fg, st.bg, st.attr & TUI_REVERSE);
+        if (row->h > 1 || cp == 0xFFFC) TuiDraw_Fill(d, x0 + x, y, cw, row->h, st.fg, st.bg, st.attr & TUI_REVERSE);
         if (cp == '\t') TuiDraw_Fill(d, x0 + x, y + row->base, cw, 1, st.fg, st.bg, st.attr);
         else if (cp == 0xFFFC && (e = EmbedAt(t, l->start + i)) != NULL) {
-            TuiImage *img = TuiImage_Find(e->image);
-            if (img) TuiImage_Draw(img, 0, d, x0 + x + e->padx, y + EmbedTop(e, row) + e->pady, st.fg, st.bg, st.attr);
+            TuiImage *img = e->isWin ? NULL : TuiImage_Find(e->image);
+            int iw, ih, top = EmbedTop(e, row, &iw, &ih);
+            if (img) TuiImage_Draw(img, 0, d, x0 + x + e->padx, y + top, st.fg, st.bg, st.attr);
         } else TuiDraw_Char(d, x0 + x, y + row->base, cp, st.fg, st.bg, st.attr);
         x += cw;
     }
@@ -947,6 +974,169 @@ static void Display(Win *w, Draw *d)
         x += d->ox + x0;
         n += d->oy + y;
         if (x >= cd.x0 && x < cd.x1 && n >= cd.y0 && n < cd.y1 && n >= d->oy + y) TuiScreen_SetCursor(x, n);
+    }
+}
+
+/* ------------------------------------------------------ 埋め込んだウィンドウ */
+
+/* 要求サイズが変わったウィンドウがあれば、行の折り返しと高さを計算し直させる。 */
+static void WindowSizes(Win *w)
+{
+    Text *t = TEXT(w);
+    int i, changed = 0;
+    for (i = 0; t->nWindows && i < t->nEmbeds; i++) {
+        Embed *e = t->embeds[i];
+        if (!e->win || (e->winW == e->win->reqW && e->winH == e->win->reqH)) continue;
+        e->winW = e->win->reqW;
+        e->winH = e->win->reqH;
+        changed = 1;
+    }
+    if (changed) { t->epoch++; TuiScroll_Changed(w); }
+}
+
+static void Request(Win *w, int *rw, int *rh)
+{
+    WindowSizes(w);
+    *rw = w->ownW;
+    *rh = w->ownH;
+}
+
+static void ArrangeWindows(Win *w)
+{
+    Text *t = TEXT(w);
+    int li, r, n, i, h = Height(w), x0 = Inset(t) + t->padx, y0 = Inset(t) + t->pady;
+
+    if (!t->nWindows) return;
+    WindowSizes(w);
+    for (i = 0; i < t->nEmbeds; i++) t->embeds[i]->visible = 0;
+    n = -ViewTop(w);
+    n += RowTop(w, t->top, NULL);
+    Locate(w, t->top, &li, &r, NULL);
+    for (; li < t->nLines && n < h; li++, r = 0) {
+        const Line *l = &t->lines[li];
+        if (!RowsOf(w, li)) continue;
+        Layout(w, li);
+        for (; r < t->nRows && n < h; n += t->rows[r++].h) {
+            const Row *row = &t->rows[r];
+            for (i = EmbedsBefore(t, l->start + row->from); i < t->nEmbeds && t->embeds[i]->off < l->start + row->to; i++) {
+                Embed *e = t->embeds[i];
+                int x, top, ww, wh;
+                if (!e->isWin || (t->special && StyleAt(t, e->off).elide)) continue;
+                x = XOf(w, li, row, e->off - l->start) - t->left;
+                top = n + EmbedTop(e, row, &ww, &wh);
+                if (!e->win) { e->visible = x <= Cols(w); continue; }
+                if (x + e->padx >= Cols(w) || x + e->padx + ww <= 0 || top >= h || top + wh <= 0) continue;
+                e->visible = 1;
+                TuiGeom_SetSlave(e->win, x0 + x + e->padx, y0 + top, ww, wh);
+            }
+        }
+    }
+    for (i = 0; i < t->nEmbeds; i++)
+        if (t->embeds[i]->win && !t->embeds[i]->visible) TuiGeom_SetSlave(t->embeds[i]->win, 0, 0, 0, 0);
+}
+
+/* ウィンドウが破棄されたか、ほかの管理に移った。場所は残る。 */
+static void Lost(Win *w, Win *slave)
+{
+    Text *t = TEXT(w);
+    int i;
+    for (i = 0; i < t->nEmbeds; i++)
+        if (t->embeds[i]->win == slave) {
+            t->embeds[i]->win = NULL;
+            TuiSet_Override(&t->embeds[i]->set, "-window", "");
+            t->epoch++;
+            if (!(w->flags & WF_DEAD)) TuiScroll_Changed(w);
+        }
+}
+
+static void Clip(Win *w, int r[4])
+{
+    const Text *t = TEXT(w);
+    r[0] = Inset(t) + t->padx;
+    r[1] = Inset(t) + t->pady;
+    r[2] = r[0] + Cols(w);
+    r[3] = r[1] + Height(w);
+}
+
+static const Container container = {"text", Request, ArrangeWindows, Lost, Clip};
+
+static int EmbedError(Tcl_Interp *interp, const Embed *e, Win *win)
+{
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("can't embed %s in %s", win->path, e->text->path));
+    return TCL_ERROR;
+}
+
+/* pathのウィンドウを、eの場所に埋め込む。空なら外す。 */
+static int SetWindow(Tcl_Interp *interp, Embed *e, const char *path)
+{
+    Win *w = e->text, *win = NULL, *old = e->win, *p;
+    if (*path) {
+        if (!(win = TuiWin_Find(w->app, path)) || (win->flags & WF_DEAD)) {
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad window path name \"%s\"", path));
+            return TCL_ERROR;
+        }
+        if (win == old) return TCL_OK;
+        if (win == w || (win->flags & WF_TOPLEVEL)) return EmbedError(interp, e, win);
+        for (p = w; p != win->parent; p = p->parent)
+            if (!p || (p->flags & WF_TOPLEVEL)) return EmbedError(interp, e, win);
+        for (p = w; p; p = p->master) if (p == win) return EmbedError(interp, e, win);
+        /* 同じtextのほかの場所にあれば、そちらからは外れる。 */
+        if (win->mgr == MGR_CONTAINER && win->master == w) TuiGeom_Forget(win);
+        if (TuiGeom_Manage(interp, win, w, MGR_CONTAINER) != TCL_OK) return TCL_ERROR;
+    }
+    e->win = win;
+    e->winW = e->winH = 0;    /* 次のWindowSizesで求める */
+    if (old && win != old) TuiGeom_Forget(old);
+    return TCL_OK;
+}
+
+/* 見えているのにウィンドウが無い場所で、-createのスクリプトを実行する。 */
+static void CreateWindows(Win *w)
+{
+    Text *t = TEXT(w);
+    Tcl_Interp *interp = w->app->interp;
+    int i, again = 1;
+    while (again && !(w->flags & WF_DEAD)) {
+        for (again = i = 0; i < t->nEmbeds; i++) {
+            Embed *e = t->embeds[i];
+            Tcl_InterpState saved;
+            Tcl_Obj *script;
+            const char *p;
+            int code, k;
+            if (!e->visible || e->win || e->failed || !*e->create) continue;
+            script = Tcl_NewObj();
+            for (p = e->create; *p; p++) {
+                if (p[0] == '%' && (p[1] == 'W' || p[1] == '%')) Tcl_AppendToObj(script, *++p == 'W' ? w->path : "%", -1);
+                else Tcl_AppendToObj(script, p, 1);
+            }
+            e->failed = 1;      /* スクリプトの中で更新されても、重ねて実行しない */
+            saved = Tcl_SaveInterpState(interp, TCL_OK);
+            Tcl_IncrRefCount(script);
+            code = Tcl_EvalObjEx(interp, script, TCL_EVAL_GLOBAL);
+            Tcl_DecrRefCount(script);
+            for (k = 0; k < t->nEmbeds && t->embeds[k] != e; k++) {}   /* スクリプトで消えたかもしれない */
+            if (!(w->flags & WF_DEAD) && k < t->nEmbeds) {
+                if (code == TCL_OK && !e->win) {
+                    Tcl_Obj *path = Tcl_GetObjResult(interp);
+                    Tcl_IncrRefCount(path);
+                    code = SetWindow(interp, e, Tcl_GetString(path));
+                    if (code == TCL_OK && e->win) {
+                        TuiSet_Override(&e->set, "-window", e->win->path);
+                        t->epoch++;
+                        TuiScroll_Changed(w);
+                    }
+                    Tcl_DecrRefCount(path);
+                }
+                if (e->win) e->failed = 0;
+            }
+            if (code != TCL_OK) {
+                Tcl_AddErrorInfo(interp, "\n    (creating embedded window)");
+                Tcl_BackgroundException(interp, code);
+            }
+            Tcl_RestoreInterpState(interp, saved);
+            again = 1;
+            break;
+        }
     }
 }
 
@@ -1021,6 +1211,7 @@ static void Edited(Win *w)
 
 static void EmbedFree(Embed *e)
 {
+    if (e->win) { Win *win = e->win; e->win = NULL; TuiGeom_Forget(win); }
     TuiSet_Free(&e->set);
     if (e->name) ckfree(e->name);
     ckfree((char *)e);
@@ -1033,13 +1224,14 @@ static void EmbedInsert(Text *t, Embed *e, int off)
     memmove(t->embeds + i + 1, t->embeds + i, sizeof(Embed *) * (size_t)(t->nEmbeds - i));
     t->embeds[i] = e;
     t->nEmbeds++;
+    t->nWindows += e->isWin;
     e->off = off;
     t->epoch++;
-    UndoClear(&t->undos);   /* 画像の挿入は取り消せない */
+    UndoClear(&t->undos);   /* 画像やウィンドウの挿入は取り消せない */
     UndoClear(&t->redos);
 }
 
-/* tagsがNULLなら、前後の文字に共通するタグを引き継ぐ。eは、sが画像の位置を示す1文字のとき、その画像。 */
+/* tagsがNULLなら、前後の文字に共通するタグを引き継ぐ。eは、sが埋め込みの位置を示す1文字のとき、その中身。 */
 static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags, Embed *e)
 {
     Text *t = TEXT(w);
@@ -1069,9 +1261,9 @@ static void Insert(Win *w, int off, const char *s, Tcl_Obj *tags, Embed *e)
     }
     TagsChanged(t);
     UndoRecord(t, U_INSERT, off, s);
-    if (e) EmbedInsert(t, e, off);
     TuiScroll_Changed(w);
-    Edited(w);
+    if (e) EmbedInsert(t, e, off);
+    else Edited(w);      /* Tkと同じく、埋め込みだけでは「変更あり」にしない */
 }
 
 static void Delete(Win *w, int a, int b)
@@ -1079,6 +1271,8 @@ static void Delete(Win *w, int a, int b)
     Text *t = TEXT(w);
     int i, first, last, total = Total(t), hadSel = t->tags[TagFind(t, "sel")]->n;
     Tcl_Obj *old;
+    Win **wins = NULL;
+    int nWins = 0;
 
     if (b >= total) {
         /* 末尾の改行は消せない。行頭から最後までなら行ごと消したいとみなし、直前の改行を消す。 */
@@ -1096,7 +1290,13 @@ static void Delete(Win *w, int a, int b)
     first = EmbedsBefore(t, a);
     last = EmbedsBefore(t, b);
     for (i = last; i < t->nEmbeds; i++) t->embeds[i]->off -= b - a;
-    for (i = first; i < last; i++) EmbedFree(t->embeds[i]);
+    if (last > first) wins = (Win **)ckalloc(sizeof(Win *) * (size_t)(last - first));
+    for (i = first; i < last; i++) {
+        Embed *e = t->embeds[i];
+        if (e->win) { Tcl_Preserve(e->win); wins[nWins++] = e->win; e->win = NULL; }
+        t->nWindows -= e->isWin;
+        EmbedFree(e);
+    }
     if (last > first) {
         memmove(t->embeds + first, t->embeds + last, sizeof(Embed *) * (size_t)(t->nEmbeds - last));
         t->nEmbeds -= last - first;
@@ -1120,9 +1320,13 @@ static void Delete(Win *w, int a, int b)
 #undef MOVE
     TagsChanged(t);
     UndoRecord(t, U_DELETE, a, Tcl_GetString(old));
-    if (last > first) { UndoClear(&t->undos); UndoClear(&t->redos); }   /* 画像は元に戻せない */
+    if (last > first) { UndoClear(&t->undos); UndoClear(&t->redos); }   /* 埋め込んだものは元に戻せない */
     Tcl_DecrRefCount(old);
     TuiScroll_Changed(w);
+    /* 消した範囲のウィンドウを破棄する。<Destroy>のスクリプトが動くので、本文を直し終えてから行う。 */
+    for (i = 0; i < nWins; i++) { TuiWin_Destroy(wins[i]); Tcl_Release(wins[i]); }
+    if (wins) ckfree((char *)wins);
+    if (w->flags & WF_DEAD) return;
     Edited(w);
     if (hadSel && !(w->flags & WF_DEAD) && !t->tags[TagFind(t, "sel")]->n) TuiEvent_Virtual(w, "Selection");
 }
@@ -1167,11 +1371,13 @@ static int MarkFind(const Text *t, const char *name, size_t n)
     return -1;
 }
 
+static const char *EmbedLabel(const Embed *e) { return !e->isWin ? e->name : e->win ? e->win->path : ""; }
+
 static int EmbedFind(const Text *t, const char *name, size_t n)
 {
     int i;
     for (i = 0; i < t->nEmbeds; i++)
-        if (strlen(t->embeds[i]->name) == n && strncmp(t->embeds[i]->name, name, n) == 0) return i;
+        if (n && strlen(EmbedLabel(t->embeds[i])) == n && strncmp(EmbedLabel(t->embeds[i]), name, n) == 0) return i;
     return -1;
 }
 
@@ -1329,8 +1535,9 @@ names:
         }
     }
     for (i = 0; i < t->nEmbeds; i++) {
-        size_t n = strlen(t->embeds[i]->name);
-        if (n > bestLen && strncmp(p, t->embeds[i]->name, n) == 0 && strchr(" \t+-", p[n])) {
+        const char *label = EmbedLabel(t->embeds[i]);
+        size_t n = strlen(label);
+        if (n > bestLen && strncmp(p, label, n) == 0 && strchr(" \t+-", p[n])) {
             bestLen = n;
             off = t->embeds[i]->off;
             best = 0;
@@ -1397,6 +1604,7 @@ static void Init(Win *w)
     t->under = Tcl_NewListObj(0, NULL);
     Tcl_IncrRefCount(t->under);
     TagGet(t, "sel");
+    w->container = &container;
 }
 
 static int Configured(Tcl_Interp *interp, Win *w)
@@ -1483,6 +1691,14 @@ static void Destroy(Win *w)
     Text *t = TEXT(w);
     int i;
     for (i = 0; i < t->nTags; i++) TuiBind_DeletePart(w, t->tags[i]->name);
+    /* 埋め込んだウィンドウは、子でないものも一緒に破棄する。スクリプトが動くので、毎回探し直す。 */
+    for (i = 0; i < t->nEmbeds; i++) {
+        Win *win = t->embeds[i]->win;
+        if (!win) continue;
+        t->embeds[i]->win = NULL;
+        TuiWin_Destroy(win);
+        i = -1;
+    }
 }
 
 static void Release(Win *w)
@@ -1802,7 +2018,23 @@ static int EmbedApplied(Tcl_Interp *interp, void *cd)
 {
     Embed *e = (Embed *)cd;
     int i;
-    return Tcl_GetIndexFromObj(interp, e->set.opts[E_ALIGN], alignNames, "align", 0, &i);
+    if (Tcl_GetIndexFromObj(interp, e->set.opts[E_ALIGN], alignNames, "align", 0, &i) != TCL_OK) return TCL_ERROR;
+    e->failed = 0;
+    return e->isWin ? SetWindow(interp, e, e->window) : TCL_OK;
+}
+
+static Embed *EmbedNew(Win *w, int isWin)
+{
+    Embed *e = (Embed *)ckalloc(sizeof *e);
+    memset(e, 0, sizeof *e);
+    e->text = w;
+    e->isWin = isWin;
+    e->set.specs = isWin ? windowSpecs : embedSpecs;
+    e->set.rec = e;
+    e->set.recSize = offsetof(Embed, off);
+    e->set.state = &e->state;
+    TuiSet_Init(NULL, &e->set);
+    return e;
 }
 
 /* 指定された名前を、重ならないように"#番号"を付けて使う。 */
@@ -1814,7 +2046,7 @@ static char *EmbedName(Text *t, const char *base)
     return s;
 }
 
-static int ImageCreate(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+static int EmbedCreate(Tcl_Interp *interp, Win *w, int isWin, int objc, Tcl_Obj *const objv[])
 {
     Text *t = TEXT(w);
     Embed *e;
@@ -1824,18 +2056,16 @@ static int ImageCreate(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv
 
     if (GetIndex(interp, w, objv[2], &off) != TCL_OK) return TCL_ERROR;
     if (off >= Total(t)) off = Total(t) - 1;
-    e = (Embed *)ckalloc(sizeof *e);
-    memset(e, 0, sizeof *e);
-    e->set.specs = embedSpecs;
-    e->set.rec = e;
-    e->set.recSize = offsetof(Embed, off);
-    e->set.state = &e->state;
-    TuiSet_Init(NULL, &e->set);
+    e = EmbedNew(w, isWin);
     if (objc == 4) {
         Tcl_SetObjResult(interp, Tcl_ObjPrintf("value for \"%s\" missing", Tcl_GetString(objv[3])));
         goto fail;
     }
     if (objc > 3 && TuiSet_Configure(interp, &e->set, objc - 3, objv + 3, EmbedApplied, e, &changed) != TCL_OK) goto fail;
+    if (isWin) {
+        Insert(w, off, "\xEF\xBF\xBC", NULL, e);
+        return TCL_OK;
+    }
     name = Tcl_GetString(e->set.opts[E_NAME]);
     if (!*name) name = e->image;
     if (!*name) {
@@ -1853,7 +2083,7 @@ fail:
     return TCL_ERROR;
 }
 
-static int ImageCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+static int EmbedCmd(Tcl_Interp *interp, Win *w, int isWin, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"cget", "configure", "create", "names", NULL};
     enum { CGET, CONFIGURE, CREATE, NAMES };
@@ -1863,21 +2093,22 @@ static int ImageCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     int k, i, off, changed;
 
     if (objc < 2) return WrongArgs(interp, 1, objv, "option ?arg ...?");
-    if (Tcl_GetIndexFromObj(interp, objv[1], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
+    if (Tcl_GetIndexFromObj(interp, objv[1], subs, isWin ? "window option" : "option", 0, &k) != TCL_OK) return TCL_ERROR;
     if (k == NAMES) {
         if (objc != 2) return WrongArgs(interp, 2, objv, NULL);
         l = Tcl_NewListObj(0, NULL);
         for (i = 0; i < t->nEmbeds; i++)
-            Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(t->embeds[i]->name, -1));
+            if (t->embeds[i]->isWin == isWin && *EmbedLabel(t->embeds[i]))
+                Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(EmbedLabel(t->embeds[i]), -1));
         Tcl_SetObjResult(interp, l);
         return TCL_OK;
     }
     if (k == CGET ? objc != 4 : objc < 3)
         return WrongArgs(interp, 2, objv, k == CGET ? "index option" : "index ?-option value ...?");
-    if (k == CREATE) return ImageCreate(interp, w, objc, objv);
+    if (k == CREATE) return EmbedCreate(interp, w, isWin, objc, objv);
     if (GetIndex(interp, w, objv[2], &off) != TCL_OK) return TCL_ERROR;
-    if (!(e = EmbedAt(t, off))) {
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf("no embedded image at index \"%s\"", Tcl_GetString(objv[2])));
+    if (!(e = EmbedAt(t, off)) || e->isWin != isWin) {
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("no embedded %s at index \"%s\"", isWin ? "window" : "image", Tcl_GetString(objv[2])));
         return TCL_ERROR;
     }
     if (k == CGET) return TuiSet_Cget(interp, &e->set, objv[3]);
@@ -2047,7 +2278,9 @@ static int DumpCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         i = EmbedsBefore(t, p);
         if (i < t->nEmbeds && t->embeds[i]->off == p) {
             next = p + 1;
-            if (what & 1 << IMAGE) DumpItem(&d, "image", Tcl_NewStringObj(t->embeds[i]->name, -1), p);
+            k = t->embeds[i]->isWin;
+            if (what & 1 << (k ? WINDOW : IMAGE))
+                DumpItem(&d, k ? "window" : "image", Tcl_NewStringObj(EmbedLabel(t->embeds[i]), -1), p);
             continue;
         }
         if (i < t->nEmbeds && t->embeds[i]->off < next) next = t->embeds[i]->off;
@@ -2058,7 +2291,7 @@ static int DumpCmd(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     return d.code == TCL_ERROR ? TCL_ERROR : TCL_OK;
 }
 
-/* 画像を除いた本文での位置と、offsetとの変換。 */
+/* 埋め込んだものを除いた本文での位置と、offsetとの変換。 */
 static int WithEmbeds(const Text *t, int at)
 {
     int i;
@@ -2208,15 +2441,21 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
     static const char *const subs[] = {"bbox", "compare", "count", "debug", "delete", "dlineinfo", "dump",
         "edit", "get", "image", "index", "insert", "mark", "pendingsync", "replace", "scan", "search", "see", "sync",
-        "tag", "xview", "yview", NULL};
+        "tag", "window", "xview", "yview", NULL};
     enum { BBOX, COMPARE, COUNT, DEBUG, DELETE, DLINEINFO, DUMP, EDIT, GET, IMAGE, INDEX, INSERT, MARK,
-           PENDINGSYNC, REPLACE, SCAN, SEARCH, SEE, SYNC, TAG, XVIEW, YVIEW };
+           PENDINGSYNC, REPLACE, SCAN, SEARCH, SEE, SYNC, TAG, WINDOW, XVIEW, YVIEW };
     static const char *const ops[] = {"<", "<=", "==", ">=", ">", "!=", NULL};
     Text *t = TEXT(w);
     Tcl_Obj *l;
     int k, a, b, i, li, r, x, n;
 
     if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
+    if (t->nWindows && w->app->layoutDirty) switch (k) {
+        /* 表示行を数える前に、埋め込んだウィンドウの要求サイズを最新にする。 */
+        case BBOX: case COMPARE: case COUNT: case DLINEINFO: case INDEX: case SEE: case XVIEW: case YVIEW:
+            TuiGeom_MeasureAll(w->app);
+            WindowSizes(w);
+    }
     switch (k) {
     case BBOX:
     case DLINEINFO:
@@ -2228,10 +2467,10 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         {
             Row row;
             const Embed *e = EmbedAt(t, a);
-            int h = 1;
+            int h = 1, ew = 0;
             n = RowTop(w, a, &row) - ViewTop(w);
             if (k == DLINEINFO) h = row.h;
-            else if (e) { EmbedSize(e, &b, &h); n += EmbedTop(e, &row); }
+            else if (e) { n += EmbedTop(e, &row, &ew, &h); x += e->padx; }
             else n += row.base;
             if (n + h <= 0 || n >= Height(w)) return TCL_OK;
             n += Inset(t) + t->pady;
@@ -2242,7 +2481,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
                     TUI_PXY(row.base) + tuiUnitH - 1 - tuiUnitH / 5));
             } else if (x >= Inset(t) + t->padx && x <= Inset(t) + t->padx + Cols(w)) {
                 unsigned cp = CharAt(t, a);
-                b = cp == '\n' ? 1 : CharWidth(t, a, cp, x - Inset(t) - t->padx + t->left - row.x);
+                b = e ? ew : cp == '\n' ? 1 : CharWidth(t, a, cp, x - Inset(t) - t->padx + t->left - row.x);
                 Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", TUI_PXX(x), TUI_PXY(n), TUI_PXX(b), TUI_PXY(h)));
             }
         }
@@ -2264,10 +2503,11 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     case DELETE: return DeleteCmd(interp, w, objc, objv);
     case DUMP:   return DumpCmd(interp, w, objc, objv);
     case EDIT:   return EditCmd(interp, w, objc, objv);
-    case IMAGE:  return ImageCmd(interp, w, objc, objv);
+    case IMAGE:  return EmbedCmd(interp, w, 0, objc, objv);
     case MARK:   return MarkCmd(interp, w, objc, objv);
     case SEARCH: return SearchCmd(interp, w, objc, objv);
     case TAG:    return TagCmd(interp, w, objc, objv);
+    case WINDOW: return EmbedCmd(interp, w, 1, objc, objv);
     case XVIEW:  return ViewCmd(interp, w, objc, objv, 0);
     case YVIEW:  return ViewCmd(interp, w, objc, objv, 1);
     case GET:

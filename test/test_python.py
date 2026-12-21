@@ -316,6 +316,22 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual((rc, out), (0, "'' abc abc\napp\n[]\n[1]\nx True\n"), err)
 
+    def test_text_window(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            r = tk.Tk(); t = tk.Text(r, width=30, height=4); t.pack(); t.insert("end", "a b")
+            b = tk.Button(t, text="go", command=lambda: print("pressed")); t.window_create("1.2", window=b, padx=1)
+            made = []
+            def make():
+                made.append(tk.Label(t, text="L")); return str(made[-1])
+            t.window_create("end", create=make, stretch=1); r.update()
+            print(t.window_names() == (str(b), str(made[0])), t.index(b), t.window_cget("1.2", "padx"), len(t.window_configure("1.2")))
+            print(t.get("1.0", "end-1c"), t.dump("1.0", "1.3", window=True) == [("window", str(b), "1.2")], b.winfo_ismapped())
+            b.invoke(); t.window_configure("1.2", window=""); print(b.winfo_manager() == "", t.window_cget("1.2", "window") == "")
+            t.delete("1.0", "end"); print(made[0].winfo_exists(), b.winfo_exists())
+            """)
+        self.assertEqual((rc, out), (0, "True 1.2 1 6\na b True 1\npressed\nTrue True\n0 1\n"), err)
+
     def test_scrolledtext(self):
         out = gui("""
             t = scrolledtext.ScrolledText(root, width=20, height=4)

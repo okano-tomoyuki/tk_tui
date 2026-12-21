@@ -268,7 +268,7 @@ static void Lost(Win *w, Win *slave)
     if (i >= 0) RemoveTab(w, i);
 }
 
-static const Container container = {"notebook", Request, Arrange, Lost};
+static const Container container = {"notebook", Request, Arrange, Lost, NULL};
 
 /* ------------------------------------------------------------------ 描画 */
 

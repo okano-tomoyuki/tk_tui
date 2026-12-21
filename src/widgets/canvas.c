@@ -1239,7 +1239,7 @@ static void Lost(Win *w, Win *slave)
         }
 }
 
-static const Container container = {"canvas", Request, Arrange, Lost};
+static const Container container = {"canvas", Request, Arrange, Lost, NULL};
 
 /* -------------------------------------------------------- ウィジェット本体 */
 
