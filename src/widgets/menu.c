@@ -84,7 +84,7 @@ static const OptSpec menuSpecs[] = {
     {"-hidemargin", "", "", "0", OPT_BOOL, -1}, \
     {"-image", "", "", "", OPT_IMAGE, EOFF(image)}, \
     {"-label", "", "", "", OPT_STRING, EOFF(label)}, \
-    {"-state", "", "", "normal", OPT_STATE, -1}, \
+    {"-state", "", "", "normal", OPT_STATE, STATES_ACTIVE}, \
     {"-underline", "", "", "-1", OPT_INT, EOFF(underline)}
 #define SELECTOR \
     {"-indicatoron", "", "", "1", OPT_BOOL, -1}, \

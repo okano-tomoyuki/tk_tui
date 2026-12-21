@@ -119,7 +119,7 @@ static const OptSpec textSpecs[] = {
     {"-spacing2", "spacing2", "Spacing", "0", OPT_PIXELS, -1},
     {"-spacing3", "spacing3", "Spacing", "0", OPT_PIXELS, -1},
     {"-startline", "", "", "", OPT_STRING, -1},
-    {"-state", "state", "State", "normal", OPT_STATE, -1},
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_NORMAL},
     {"-tabs", "tabs", "Tabs", "", OPT_STRING, -1},
     {"-tabstyle", "tabStyle", "TabStyle", "tabular", OPT_STRING, -1},
     {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1},

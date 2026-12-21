@@ -43,7 +43,7 @@ static const OptSpec specs[] = {
     {"-selectforeground", "selectForeground", "Background", "default", OPT_COLOR, OFF(selFg)},
     {"-selectmode", "selectMode", "SelectMode", "browse", OPT_STRING, OFF(selectmode)},
     {"-setgrid", "setGrid", "SetGrid", "0", OPT_BOOL, -1},
-    {"-state", "state", "State", "normal", OPT_STATE, -1},
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_NORMAL},
     {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1},
     {"-width", "width", "Width", "20", OPT_INT, OFF(width)},
     {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)},

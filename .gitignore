@@ -60,3 +60,4 @@ dist/
 
 # 開発用の文書
 .idea/
+__pycache__/

@@ -187,3 +187,19 @@ test frame-1.2 {separator} -body {
     update
     string equal [row 0] [string repeat ─ 80]
 } -cleanup cleanupWindows -result 1
+
+test widget-state-values {使える-stateはクラスで違い、ttkは知らない名前もエラーにしない} -body {
+    set r {}
+    foreach {c v} {button active button readonly entry readonly entry active text disabled text active listbox readonly ttk::entry readonly ttk::button foo} {
+        lappend r [catch {$c .w -state $v} m] [expr {$m eq ".w" ? "" : $m}]; destroy .w
+    }
+    join $r \n
+} -cleanup {cleanupWindows; unset r c v m} -result [join {0 {} 1 {bad state "readonly": must be active, disabled, or normal} 0 {}
+    1 {bad state "active": must be disabled, normal, or readonly} 0 {} 1 {bad state "active": must be disabled or normal}
+    1 {bad state "readonly": must be disabled or normal} 0 {} 0 {}} \n]
+test widget-labelanchor {-labelanchorの12の値と、見出しの左右の位置} -body {
+    set r {}
+    pack [labelframe .l -text T -width 11 -height 3]
+    foreach a {nw wn w ws sw n s ne en e es se} {.l configure -labelanchor $a; update; lappend r [string first T [string trim [row 0]]]}
+    lappend r [catch {.l configure -labelanchor center} m] $m
+} -cleanup {cleanupWindows; unset r a m} -result {2 2 2 2 2 5 5 8 8 8 8 8 1 {bad labelanchor "center": must be e, en, es, n, ne, nw, s, se, sw, w, wn, or ws}}

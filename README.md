@@ -165,6 +165,19 @@ im.save(buf, "PNG")                        # im: Image.open(...)で開いた画�
 photo = tk.PhotoImage(data=buf.getvalue())
 ```
 
+## デザイナー(開発中)
+
+画面を、実際に端末に出る姿のまま編集するアプリです。画面定義(`*.tkui.json`)は、VS Codeの拡張
+tk-designerと同じ形式です。
+
+```sh
+make python
+PYTHONPATH=build/python python3 -m tktuiinter --pixels 8x16 designer example/register.tkui.json
+```
+
+左の一覧か中央の画面で部品を選び、右の一覧でEnterを押すと、属性の値を変えられます。値を空にすると既定値に戻ります。
+部品の追加と移動、元に戻す操作、イベントの編集、コードの生成はまだできません。
+
 ## 構成
 
 | 場所 | 内容 |
@@ -175,6 +188,7 @@ photo = tk.PhotoImage(data=buf.getvalue())
 | `src/platform/` | OS依存処理。ビルド時にどちらか一方を選ぶ |
 | `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
 | `python/` | Pythonとの連携(`tktuiinter`)。テストは`make python-test` |
+| `designer/` | 画面のデザイナー(開発中) |
 | `test/` | 自動テスト、本物のTkとの比較(`test/compare`) |
 
 ## ライセンス

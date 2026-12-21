@@ -61,7 +61,7 @@ typedef struct Entry {
     {"-selectbackground", "selectBackground", "Foreground", "default", OPT_COLOR, OFF(selBg)}, \
     {"-selectborderwidth", "selectBorderWidth", "BorderWidth", "0", OPT_PIXELS, -1}, \
     {"-selectforeground", "selectForeground", "Background", "default", OPT_COLOR, OFF(selFg)}, \
-    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_READONLY}, \
     {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1}, \
     {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \
     {"-validate", "validate", "Validate", "none", OPT_STRING, OFF(validate)}, \
@@ -79,7 +79,7 @@ typedef struct Entry {
     {"-invalidcommand", "invalidCommand", "InvalidCommand", "", OPT_STRING, OFF(invcmd)}, \
     {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)}, \
     {"-show", "show", "Show", "", OPT_STRING, OFF(show)}, \
-    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_TTK}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
     {"-takefocus", "takeFocus", "TakeFocus", "ttk::takefocus", OPT_STRING, -1}, \
     {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \

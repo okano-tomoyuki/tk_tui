@@ -89,6 +89,7 @@ python: $(EXT)
 
 python-test: python
 	$(PYTHON) test/test_python.py
+	$(PYTHON) test/test_designer.py
 
 # このOSで使えるwheelを dist/ に作る(WindowsではMSYS2版とpython.org版の2つ)
 wheel: python

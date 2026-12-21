@@ -62,7 +62,7 @@ static const OptSpec labelframeSpecs[] = {
     {"-fg", "-foreground", "", "", OPT_SYNONYM, -1},
     {"-font", "font", "Font", "", OPT_FONT, OFF(attr)},
     {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)},
-    {"-labelanchor", "labelAnchor", "LabelAnchor", "nw", OPT_ANCHOR, OFF(labelAnchor)},
+    {"-labelanchor", "labelAnchor", "LabelAnchor", "nw", OPT_LABELANCHOR, OFF(labelAnchor)},
     {"-labelwidget", "labelWidget", "LabelWidget", "", OPT_STRING, -1},
     {"-text", "text", "Text", "", OPT_STRING, OFF(text)},
     END
@@ -70,7 +70,7 @@ static const OptSpec labelframeSpecs[] = {
 static const OptSpec ttkFrameSpecs[] = { TTK_OPTS(""), END };
 static const OptSpec ttkLabelframeSpecs[] = {
     TTK_OPTS(""),
-    {"-labelanchor", "labelAnchor", "LabelAnchor", "nw", OPT_ANCHOR, OFF(labelAnchor)},
+    {"-labelanchor", "labelAnchor", "LabelAnchor", "nw", OPT_LABELANCHOR, OFF(labelAnchor)},
     {"-labelwidget", "labelWidget", "LabelWidget", "", OPT_STRING, -1},
     {"-text", "text", "Text", "", OPT_STRING, OFF(text)},
     {"-underline", "underline", "Underline", "-1", OPT_INT, -1},
@@ -180,8 +180,8 @@ static void Display(Win *w, Draw *d)
         Draw td = *d;
         int tw = TuiUtf_Width(f->text, (int)strlen(f->text)), x = 1;
         if (tw > w->w - 4) tw = w->w - 4;
-        if (f->labelAnchor == ANCHOR_N || f->labelAnchor == ANCHOR_S) x = (w->w - tw - 2) / 2;
-        if (f->labelAnchor == ANCHOR_NE || f->labelAnchor == ANCHOR_SE) x = w->w - tw - 3;
+        if (f->labelAnchor == LABEL_N || f->labelAnchor == LABEL_S) x = (w->w - tw - 2) / 2;
+        if (f->labelAnchor <= LABEL_ES || f->labelAnchor == LABEL_NE || f->labelAnchor == LABEL_SE) x = w->w - tw - 3;
         if (d->ox + x + 1 + tw < td.x1) td.x1 = d->ox + x + 1 + tw;
         TuiDraw_Char(d, x, 0, ' ', label.fg, label.bg, 0);
         TuiDraw_Text(&td, x + 1, 0, f->text, (int)strlen(f->text), label.fg, label.bg, label.attr);

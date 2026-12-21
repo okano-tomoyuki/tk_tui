@@ -1,0 +1,223 @@
+{
+  "formatVersion": 1,
+  "variables": {
+    "notify": {
+      "type": "BooleanVar",
+      "value": true
+    },
+    "plan": {
+      "type": "StringVar",
+      "value": "free"
+    },
+    "user_name": {
+      "type": "StringVar",
+      "value": ""
+    }
+  },
+  "root": {
+    "id": "main_window",
+    "class": "tk.Tk",
+    "window": {
+      "title": "利用者の登録",
+      "geometry": "440x256"
+    },
+    "layout": {
+      "manager": "grid",
+      "columns": {
+        "1": {
+          "weight": 1
+        }
+      },
+      "rows": {
+        "3": {
+          "weight": 1
+        }
+      }
+    },
+    "children": [
+      {
+        "id": "name_label",
+        "class": "ttk.Label",
+        "options": {
+          "text": "名前"
+        },
+        "placement": {
+          "row": 0,
+          "column": 0,
+          "sticky": "w",
+          "padx": 8
+        }
+      },
+      {
+        "id": "name_entry",
+        "class": "ttk.Entry",
+        "options": {
+          "textvariable": {
+            "var": "user_name"
+          }
+        },
+        "placement": {
+          "row": 0,
+          "column": 1,
+          "sticky": "ew",
+          "padx": 8
+        },
+        "bindings": [
+          {
+            "sequence": "<Return>",
+            "handler": "on_name_return"
+          }
+        ]
+      },
+      {
+        "id": "plan_label",
+        "class": "ttk.Label",
+        "options": {
+          "text": "プラン"
+        },
+        "placement": {
+          "row": 1,
+          "column": 0,
+          "sticky": "w",
+          "padx": 8
+        }
+      },
+      {
+        "id": "plan_frame",
+        "class": "ttk.Frame",
+        "layout": {
+          "manager": "pack"
+        },
+        "placement": {
+          "row": 1,
+          "column": 1,
+          "sticky": "w",
+          "padx": 8
+        },
+        "children": [
+          {
+            "id": "plan_free",
+            "class": "ttk.Radiobutton",
+            "options": {
+              "text": "無料",
+              "value": "free",
+              "variable": {
+                "var": "plan"
+              }
+            },
+            "placement": {
+              "side": "left"
+            }
+          },
+          {
+            "id": "plan_paid",
+            "class": "ttk.Radiobutton",
+            "options": {
+              "text": "有料",
+              "value": "paid",
+              "variable": {
+                "var": "plan"
+              }
+            },
+            "placement": {
+              "side": "left",
+              "padx": [16, 0]
+            }
+          }
+        ]
+      },
+      {
+        "id": "notify_check",
+        "class": "ttk.Checkbutton",
+        "options": {
+          "text": "お知らせを受け取る",
+          "variable": {
+            "var": "notify"
+          }
+        },
+        "placement": {
+          "row": 2,
+          "column": 1,
+          "sticky": "w",
+          "padx": 8
+        }
+      },
+      {
+        "id": "tabs",
+        "class": "ttk.Notebook",
+        "placement": {
+          "row": 3,
+          "column": 0,
+          "columnspan": 2,
+          "sticky": "nsew",
+          "padx": 8
+        },
+        "children": [
+          {
+            "id": "memo_page",
+            "class": "ttk.Frame",
+            "layout": {
+              "manager": "pack"
+            },
+            "placement": {
+              "text": "メモ"
+            },
+            "children": [
+              {
+                "id": "memo_text",
+                "class": "tk.Text",
+                "options": {
+                  "height": 4,
+                  "width": 20
+                },
+                "placement": {
+                  "fill": "both",
+                  "expand": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "history_page",
+            "class": "ttk.Frame",
+            "layout": {
+              "manager": "pack"
+            },
+            "placement": {
+              "text": "履歴"
+            },
+            "children": [
+              {
+                "id": "history_list",
+                "class": "tk.Listbox",
+                "options": {
+                  "height": 4
+                },
+                "placement": {
+                  "fill": "both",
+                  "expand": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "register_button",
+        "class": "ttk.Button",
+        "options": {
+          "command": {
+            "handler": "on_register"
+          },
+          "text": "登録"
+        },
+        "placement": {
+          "row": 4,
+          "column": 1,
+          "sticky": "e",
+          "padx": 8
+        }
+      }
+    ]
+  }
+}

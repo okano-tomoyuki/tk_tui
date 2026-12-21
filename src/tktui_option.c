@@ -245,12 +245,18 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
 
     if (sp->type == OPT_STATE) {
         for (i = 0; i < 4; i++)
-            if (strcmp(s, states[i].name) == 0) {
+            if (strcmp(s, states[i].name) == 0 && (sp->offset == STATES_TTK || i == 0 || i == 2
+                                                   || i == (sp->offset == STATES_ACTIVE ? 1 : sp->offset == STATES_READONLY ? 3 : 0))) {
                 *set->state = (*set->state & ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY)) | states[i].bits;
                 return TCL_OK;
             }
-        if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-            "bad state \"%s\": must be active, disabled, normal, or readonly", s));
+        if (sp->offset == STATES_TTK) {     /* 本家のttkは、知らない名前をnormalとして扱う */
+            *set->state &= ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY);
+            return TCL_OK;
+        }
+        if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad state \"%s\": must be %s", s,
+            sp->offset == STATES_ACTIVE ? "active, disabled, or normal"
+            : sp->offset == STATES_READONLY ? "disabled, normal, or readonly" : "disabled or normal"));
         return TCL_ERROR;
     }
     if (sp->type == OPT_IMAGE || sp->type == OPT_IMAGES) {
@@ -292,6 +298,10 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
         return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
     case OPT_COLOR:   return TuiGet_Color(interp, s, ip);
     case OPT_ANCHOR:  return TuiGet_Anchor(interp, val, ip);
+    case OPT_LABELANCHOR: {
+        static const char *const names[] = {"e", "en", "es", "n", "ne", "nw", "s", "se", "sw", "w", "wn", "ws", NULL};
+        return Tcl_GetIndexFromObj(interp, val, names, "labelanchor", 0, ip);
+    }
     case OPT_JUSTIFY: return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
     case OPT_RELIEFUNSET:
         if (!*s) { *ip = -1; return TCL_OK; }

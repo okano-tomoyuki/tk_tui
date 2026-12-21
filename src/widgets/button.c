@@ -42,7 +42,7 @@ typedef struct Button {
     {"-padx", "padX", "Pad", "0", OPT_PIXELS, OFF(padx)}, \
     {"-pady", "padY", "Pad", "0", OPT_PIXELS, OFF(pady)}, \
     {"-relief", "relief", "Relief", reliefDef, OPT_RELIEF, OFF(relief)}, \
-    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_ACTIVE}, \
     {"-takefocus", "takeFocus", "TakeFocus", focusDef, OPT_STRING, -1}, \
     {"-text", "text", "Text", "", OPT_STRING, OFF(text)}, \
     {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)}, \
@@ -71,7 +71,7 @@ typedef struct Button {
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
     {"-image", "image", "Image", "", OPT_IMAGES, OFF(image)}, \
     {"-padding", "padding", "Pad", "", OPT_LIST, OFF(padding)}, \
-    {"-state", "state", "State", "normal", OPT_STATE, -1}, \
+    {"-state", "state", "State", "normal", OPT_STATE, STATES_TTK}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
     {"-takefocus", "takeFocus", "TakeFocus", focusDef, OPT_STRING, -1}, \
     {"-text", "text", "Text", "", OPT_STRING, OFF(text)}, \

@@ -60,7 +60,7 @@ void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg
 /* ------------------------------------------------------------ オプション */
 
 typedef enum OptType {
-    OPT_STRING, OPT_DOUBLE, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
+    OPT_STRING, OPT_DOUBLE, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR, OPT_LABELANCHOR,
     OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
     OPT_BOOLUNSET, OPT_JUSTIFYUNSET, OPT_PIXELSUNSET, OPT_RELIEFUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
     OPT_IMAGE,                         /* 画像の名前(文字列として書き込む)。存在を確かめ、使用数を数える */
@@ -72,6 +72,9 @@ typedef enum OptType {
 } OptType;
 
 /* offset < 0 のオプションは値を保持するだけで、端末では効果を持たない。 */
+/* OPT_STATEのoffsetには、使える状態の組を書く。 */
+enum { STATES_ACTIVE = -1, STATES_READONLY = -2, STATES_NORMAL = -3, STATES_TTK = -4 };
+
 typedef struct OptSpec {
     const char *name, *dbName, *dbClass, *def;
     OptType type;
@@ -79,6 +82,7 @@ typedef struct OptSpec {
 } OptSpec;
 
 enum { ANCHOR_N, ANCHOR_NE, ANCHOR_E, ANCHOR_SE, ANCHOR_S, ANCHOR_SW, ANCHOR_W, ANCHOR_NW, ANCHOR_CENTER };
+enum { LABEL_E, LABEL_EN, LABEL_ES, LABEL_N, LABEL_NE, LABEL_NW, LABEL_S, LABEL_SE, LABEL_SW, LABEL_W, LABEL_WN, LABEL_WS };
 enum { JUSTIFY_LEFT, JUSTIFY_RIGHT, JUSTIFY_CENTER };
 enum { RELIEF_FLAT, RELIEF_GROOVE, RELIEF_RAISED, RELIEF_RIDGE, RELIEF_SOLID, RELIEF_SUNKEN };
 
