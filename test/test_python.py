@@ -361,6 +361,19 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual((rc, out), (0, "#102030 7 TkFixedFont True\n1 0 True\n20\n"), err)
 
+    def test_message_and_sizegrip(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            from tktuiinter import ttk
+            r = tk.Tk(); m = tk.Message(r, text="aaa bbb ccc", width=7); m.pack(); r.update()
+            print(m.winfo_reqwidth(), m.winfo_reqheight(), m["aspect"], m.winfo_class())
+            t = tk.Toplevel(r); t.geometry("20x5+3+3"); t.maxsize(25, 9); g = ttk.Sizegrip(t); g.pack(side="right", anchor="se"); r.update()
+            x, y = g.winfo_rootx(), g.winfo_rooty()
+            r.eval(f"tktui::inject press 1 {x} {y}; tktui::inject motion {x+3} {y+2}; tktui::inject release 1 {x+3} {y+2}")
+            r.update(); print(t.geometry(), t.maxsize(), g.winfo_class())
+            """)
+        self.assertEqual((rc, out), (0, "7 2 150 Message\n23x7+3+3 (25, 9) TSizegrip\n"), err)
+
     def test_scrolledtext(self):
         out = gui("""
             t = scrolledtext.ScrolledText(root, width=20, height=4)

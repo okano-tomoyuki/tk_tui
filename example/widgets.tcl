@@ -9,6 +9,7 @@ menu .menu.file -tearoff 0
 .menu add cascade -label ファイル -underline 0 -menu .menu.file
 .menu.file add command -label 挨拶 -command {.buttons.hello invoke}
 .menu.file add command -label メモを消す -command {.body.memo.t delete 1.0 end}
+.menu.file add command -label 別の窓 -command {.buttons.top invoke}
 .menu.file add separator
 .menu.file add command -label 終了 -accelerator Ctrl+C -command {destroy .}
 menu .menu.view -tearoff 0
@@ -81,13 +82,39 @@ pack .sep -fill x
 label .status -anchor w -text "F10: メニュー  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"
 pack .status -fill x -side bottom
 
+# 題名の行をドラッグすると動き、右・下の枠か右下のつまみをドラッグすると大きさが変わる。
+proc OpenTop {} {
+    if {[winfo exists .top]} {raise .top; focus .top.ok; return}
+    toplevel .top
+    wm title .top 別の窓
+    message .top.m -aspect 300 -text "題名の行をドラッグすると動きます。右や下の枠、右下のつまみをドラッグすると大きさが変わります。"
+    frame .top.f
+    text .top.f.t -width 30 -height 4 -yscrollcommand {.top.f.s set}
+    scrollbar .top.f.s -command {.top.f.t yview}
+    pack .top.f.s -side right -fill y
+    pack .top.f.t -side left -fill both -expand 1
+    button .top.ok -text 閉じる -command {destroy .top}
+    ttk::sizegrip .top.g
+    grid .top.m - -sticky ew
+    grid .top.f - -sticky nsew
+    grid .top.ok .top.g
+    grid configure .top.g -sticky se
+    grid rowconfigure .top 1 -weight 1
+    grid columnconfigure .top 0 -weight 1
+    bind .top <Escape> {destroy .top}
+    update idletasks
+    wm minsize .top 20 [winfo reqheight .top]
+    focus .top.ok
+}
+
 frame .buttons
 pack .buttons -pady 1
 button .buttons.hello -text 挨拶 -command {
     tk_messageBox -title 挨拶 -message "こんにちは、$name さん" -detail "サイズ: $size"
 }
+button .buttons.top -text 別の窓 -command OpenTop
 button .buttons.quit -text 終了 -fg red -command {destroy .}
-pack .buttons.hello .buttons.quit -side left -padx 1
+pack .buttons.hello .buttons.top .buttons.quit -side left -padx 1
 
 bind . <Configure> {
     if {"%W" eq "."} {.status configure -text "画面: %wx%h  F10: メニュー  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了"}

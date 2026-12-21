@@ -200,6 +200,8 @@ static void PlaceTop(Win *w, int sw, int sh)
     }
     ww = t->userW ? t->userW : w->reqW;
     hh = t->userH ? t->userH : w->reqH;
+    if (t->maxW && ww > t->maxW) ww = t->maxW;
+    if (t->maxH && hh > t->maxH) hh = t->maxH;
     if (ww < t->minW) ww = t->minW;
     if (hh < t->minH) hh = t->minH;
     if (ww > sw - 2 * m) ww = sw - 2 * m;

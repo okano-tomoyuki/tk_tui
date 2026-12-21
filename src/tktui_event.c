@@ -213,6 +213,34 @@ static int ElapsedMs(const Tcl_Time *a, const Tcl_Time *b)
     return (int)(s * 1000 + (b->usec - a->usec) / 1000);
 }
 
+/* 窓の枠をつかんだときに、大きさを変えられる向き(1:幅、2:高さ)。 */
+static int ResizeEdges(const Win *w, const TuiInput *in)
+{
+    int edges = 0;
+    if (in->x == w->x + w->w && w->top->resizableW) edges |= 1;
+    if (in->y == w->y + w->h && w->top->resizableH) edges |= 2;
+    /* 角の近くは、下端を少し手前で押しても両方を変えられるようにする。 */
+    if ((edges & 2) && in->x == w->x + w->w - 1 && w->top->resizableW) edges |= 1;
+    return edges;
+}
+
+static void DragResize(App *app, Win *w, const TuiInput *in)
+{
+    Top *t = w->top;
+    int ww = in->x + app->dragX - w->x, hh = in->y + app->dragY - w->y;
+    /* 左上を動かさない。中央に置かれた窓なども、今の位置に固定する。 */
+    t->hasPos = 1;
+    t->fromRight = t->fromBottom = 0;
+    t->posX = w->x - 1;
+    t->posY = w->y - 1 - (t->bar != NULL);
+    /* 枠の"[x]"が隠れると閉じられなくなるので、幅は3桁を下回らせない。 */
+    if (app->dragSize & 1) t->userW = ww < t->minW ? t->minW : ww < 3 ? 3 : ww;
+    if (app->dragSize & 2) t->userH = hh < t->minH ? t->minH : hh < 1 ? 1 : hh;
+    if (t->maxW && t->userW > t->maxW) t->userW = t->maxW;
+    if (t->maxH && t->userH > t->maxH) t->userH = t->maxH;
+    TuiApp_Relayout(app);
+}
+
 static void Mouse(App *app, const TuiInput *in)
 {
     int title = 0, closeBox = 0;
@@ -228,6 +256,7 @@ static void Mouse(App *app, const TuiInput *in)
     if (app->dragTop) {
         Top *t = app->dragTop->top;
         if (in->type == TUI_IN_RELEASE) app->dragTop = NULL;
+        else if (in->type == TUI_IN_MOTION && app->dragSize) DragResize(app, app->dragTop, in);
         else if (in->type == TUI_IN_MOTION) {
             t->hasPos = 1;
             t->fromRight = t->fromBottom = 0;
@@ -251,8 +280,13 @@ static void Mouse(App *app, const TuiInput *in)
             if (closeBox) TuiWm_Close(w);
             else if (in->y == w->y - 1 - (w->top->bar != NULL)) {
                 app->dragTop = w;
+                app->dragSize = 0;
                 app->dragX = in->x - (w->x - 1);
                 app->dragY = 0;
+            } else if ((app->dragSize = ResizeEdges(w, in)) != 0) {
+                app->dragTop = w;
+                app->dragX = w->x + w->w - in->x;
+                app->dragY = w->y + w->h - in->y;
             }
             return;
         }

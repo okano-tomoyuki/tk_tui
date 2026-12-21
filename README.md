@@ -22,12 +22,12 @@ pack .l .e .b
 
 Tcl本体(libtcl)はそのまま使い、Tkだけを作り直しています。使えるウィジェットはまだ限られます。
 
-- 対応: `frame` `labelframe` `toplevel` `label` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `canvas` `menu` `menubutton`
-- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `treeview`
+- 対応: `frame` `labelframe` `toplevel` `label` `message` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `canvas` `menu` `menubutton`
+- 対応(ttk): `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `sizegrip` `treeview`
 - 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
 - フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線(暗い文字)だけで、書体と大きさは変わらない
 - `ttk::style`: 色・文字飾り・余白などを反映(画像で描く部品は不可)。例は`example/style.tcl`
-- 未対応: `message`、canvasの`postscript`など
+- 未対応: canvasの`postscript`など
 
 ## ビルド
 
@@ -65,6 +65,7 @@ Linuxでは、xterm互換の端末(たいていの端末、tmux、Windows Termin
 違う場合は、環境変数`TKTUI_COLORS`に`truecolor` `256` `16` `8` `0`のどれかを指定してください。
 
 Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+CかAlt+F4で手前の窓を閉じます。
+`toplevel`の窓は、題名の行のドラッグで動き、右端・下端・右下の角の枠のドラッグで大きさが変わります(`wm resizable`で禁止できます)。
 文字列を選択しているときのCtrl+Cはコピーになります。アプリケーションがCtrl+Cを`bind`しているときは閉じません。
 コピー・切り取り・貼り付けはCtrl+Insert、Shift+Delete、Shift+Insertでも行えます。`<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>`などの
 標準の仮想イベントにも対応し、`event add`で割り当てを変えられます(やり直しの`<<Redo>>`はCtrl+Yです)。

@@ -298,7 +298,7 @@ typedef struct Top {          /* トップレベル固有の情報 */
     int withdrawn, override, resizableW, resizableH;
     int userW, userH;         /* 0なら要求サイズに従う */
     int hasPos, posX, posY, fromRight, fromBottom;
-    int minW, minH;
+    int minW, minH, maxW, maxH;   /* 0なら制限なし */
     Tcl_HashTable protocols;  /* 名前 -> Tcl_Obj* */
     Win *transient;
     Win *bar;                 /* メニューバー。内容の領域のすぐ上の1行を占める */
@@ -347,7 +347,8 @@ struct App {
     Win *pressWin;            /* ボタンを押したウィンドウ(離すまで入力を独占) */
     Win *pointerWin;
     Win *dragTop;
-    int dragX, dragY;
+    int dragX, dragY;         /* つかんだ位置。大きさを変えているときは、枠からのずれ */
+    int dragSize;             /* 大きさを変えている向き(1:幅、2:高さ)。0なら移動中 */
     int ptrX, ptrY;
     unsigned buttons;
     int clickCount, clickX, clickY, clickButton;

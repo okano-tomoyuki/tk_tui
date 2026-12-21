@@ -244,7 +244,11 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
     case MAXSIZE:
         if (objc == 3) {
             if (k == MINSIZE) { a = t->minW > 0 ? t->minW : 1; b = t->minH > 0 ? t->minH : 1; }
-            else ScreenSize(app, &a, &b);
+            else {
+                ScreenSize(app, &a, &b);
+                if (t->maxW) a = t->maxW;
+                if (t->maxH) b = t->maxH;
+            }
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", TUI_PXX(a), TUI_PXY(b)));
             TuiResult_List(interp);
             return TCL_OK;
@@ -255,7 +259,10 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         }
         if (Tcl_GetIntFromObj(interp, objv[3], &a) != TCL_OK
             || Tcl_GetIntFromObj(interp, objv[4], &b) != TCL_OK) return TCL_ERROR;
-        if (k == MINSIZE) { t->minW = TuiCell_Size(a, PX_W); t->minH = TuiCell_Size(b, PX_H); TuiApp_Relayout(app); }
+        a = a > 0 ? TuiCell_Size(a, PX_W) : 0;
+        b = b > 0 ? TuiCell_Size(b, PX_H) : 0;
+        if (k == MINSIZE) { t->minW = a; t->minH = b; } else { t->maxW = a; t->maxH = b; }
+        TuiApp_Relayout(app);
         return TCL_OK;
     case STACKORDER: {
         Tcl_Obj *l = Tcl_NewListObj(0, NULL);

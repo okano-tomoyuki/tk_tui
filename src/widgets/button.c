@@ -1,15 +1,16 @@
-/* button.c -- label / button / menubutton / checkbutton / radiobutton と、それぞれのttk版 */
+/* button.c -- label / message / button / menubutton / checkbutton / radiobutton と、それぞれのttk版 */
 #include <stdlib.h>
 #include <string.h>
 #include "../tktui_int.h"
 
-enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU };
+enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU, KIND_MESSAGE };
+#define IS_LABEL(k) ((k) == KIND_LABEL || (k) == KIND_MESSAGE)
 #define IS_BUTTON(k) ((k) == KIND_BUTTON || (k) == KIND_MENU)
 
 typedef struct Button {
     const char *text, *textvar, *command, *variable, *value, *onvalue, *offvalue, *padding;
     const char *image, *selectimage, *compound;
-    int width, height, padx, pady, bd, relief, anchor, justify, wrap, underline, attr;
+    int width, height, padx, pady, bd, relief, anchor, justify, wrap, underline, attr, aspect;
     int fg, bg, activeFg, activeBg, disabledFg;
     VarLink textLink, varLink;
 } Button;
@@ -78,6 +79,30 @@ typedef struct Button {
     {"-underline", "underline", "Underline", "-1", OPT_INT, OFF(underline)}, \
     {"-width", "width", "Width", "", OPT_INT, OFF(width)}
 
+static const OptSpec messageSpecs[] = {
+    {"-anchor", "anchor", "Anchor", "center", OPT_ANCHOR, OFF(anchor)},
+    {"-aspect", "aspect", "Aspect", "150", OPT_INT, OFF(aspect)},
+    {"-background", "background", "Background", "default", OPT_COLOR, OFF(bg)},
+    {"-bd", "-borderwidth", "", "", OPT_SYNONYM, -1},
+    {"-bg", "-background", "", "", OPT_SYNONYM, -1},
+    {"-borderwidth", "borderWidth", "BorderWidth", "1", OPT_PIXELS, OFF(bd)},
+    {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1},
+    {"-fg", "-foreground", "", "", OPT_SYNONYM, -1},
+    {"-font", "font", "Font", "TkDefaultFont", OPT_FONT, OFF(attr)},
+    {"-foreground", "foreground", "Foreground", "default", OPT_COLOR, OFF(fg)},
+    {"-highlightbackground", "highlightBackground", "HighlightBackground", "default", OPT_COLOR, -1},
+    {"-highlightcolor", "highlightColor", "HighlightColor", "default", OPT_COLOR, -1},
+    {"-highlightthickness", "highlightThickness", "HighlightThickness", "0", OPT_PIXELS, -1},
+    {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)},
+    {"-padx", "padX", "Pad", "0", OPT_PIXELS, OFF(padx)},
+    {"-pady", "padY", "Pad", "0", OPT_PIXELS, OFF(pady)},
+    {"-relief", "relief", "Relief", "flat", OPT_RELIEF, OFF(relief)},
+    {"-takefocus", "takeFocus", "TakeFocus", "0", OPT_STRING, -1},
+    {"-text", "text", "Text", "", OPT_STRING, OFF(text)},
+    {"-textvariable", "textVariable", "Variable", "", OPT_STRING, OFF(textvar)},
+    {"-width", "width", "Width", "0", OPT_PIXELS, OFF(width)},
+    END
+};
 static const OptSpec labelSpecs[] = { CLASSIC_OPTS("center", "flat", "1", "0"), END };
 static const OptSpec buttonSpecs[] = { CLASSIC_OPTS("center", "raised", "1", ""), CLASSIC_COMMAND, END };
 static const OptSpec checkSpecs[] = {
@@ -179,6 +204,10 @@ static int Configured(Tcl_Interp *interp, Win *w)
     Button *b = (Button *)w->rec;
     const char *v;
 
+    if (w->wc->kind == KIND_MESSAGE) {   /* 負の余白は「既定」 */
+        if (b->padx < 0) b->padx = 0;
+        if (b->pady < 0) b->pady = 0;
+    }
     TuiVar_Link(&b->textLink, w, b->textvar, UpdateText);
     if (*b->textvar) {
         v = Tcl_GetVar(interp, b->textvar, TCL_GLOBAL_ONLY);
@@ -260,12 +289,37 @@ static Compound Arrange(const Win *w, TuiImage *img, const TextLayout *tl)
     return TuiImage_Compound(img, 0, b->compound, tl->width, tl->count > 0 ? tl->count : 1);
 }
 
+/* messageの折り返し幅を決める。-widthが無ければ、縦横の比が-aspectに近くなる幅を二分探索する(Tkと同じ手順)。 */
+static void MessageWrap(Win *w)
+{
+    Button *b = (Button *)w->rec;
+    /* セルは縦長なので、比は見た目の長さで比べる。ピクセル換算をしていないときは1:2とみなす。 */
+    int cw = tuiUnitH > 1 || tuiUnitW > 1 ? tuiUnitW : 1, ch = tuiUnitH > 1 || tuiUnitW > 1 ? tuiUnitH : 2;
+    int delta = b->aspect / 10 > 5 ? b->aspect / 10 : 5, inc, mx, my, sh;
+    if (b->width > 0) { b->wrap = b->width; return; }
+    if (TuiScreen_Started()) TuiScreen_Size(&b->wrap, &sh); else b->wrap = 80;
+    b->wrap = b->wrap < 40 ? 20 : b->wrap / 2;
+    Margins(w, b, &mx, &my);
+    for (inc = b->wrap / 2; inc >= 1; inc /= 2) {
+        TextLayout tl;
+        double aspect;
+        TuiText_Layout(&tl, b->text, b->wrap);
+        aspect = 100.0 * (tl.width + 2 * mx) * cw / (((tl.count > 0 ? tl.count : 1) + 2 * my) * ch);
+        TuiText_Free(&tl);
+        if (aspect < b->aspect - delta) b->wrap += inc;
+        else if (aspect > b->aspect + delta) b->wrap -= inc;
+        else break;
+    }
+    if (b->wrap < 1) b->wrap = 1;
+}
+
 static void Measure(Win *w)
 {
     Button *b = (Button *)w->rec;
     TextLayout tl;
     Compound c;
     int tw, th, mx, my, width = b->width, pixels = !IsTtk(w) && Image(w) != NULL;   /* 画像があると、大きさの単位が文字でなくなる */
+    if (w->wc->kind == KIND_MESSAGE) { MessageWrap(w); width = 0; }
     TuiText_Layout(&tl, b->text, b->wrap);
     c = Arrange(w, Image(w), &tl);
     tw = c.w;
@@ -296,9 +350,9 @@ static void Display(Win *w, Draw *d)
         bg = k.bg;
         if (!s || !*s) attr = k.attr;
         if (w->state & ST_DISABLED) attr |= k.on & ST_DISABLED ? 0 : TUI_DIM;
-        else if (w->state & (ST_ACTIVE | ST_PRESSED)) reverse = kind != KIND_LABEL && !(k.on & (ST_ACTIVE | ST_PRESSED));
-        if ((w->state & ST_FOCUS) && kind != KIND_LABEL && !(k.on & ST_FOCUS)) reverse = 1;
-        if (kind != KIND_LABEL) {
+        else if (w->state & (ST_ACTIVE | ST_PRESSED)) reverse = !IS_LABEL(kind) && !(k.on & (ST_ACTIVE | ST_PRESSED));
+        if ((w->state & ST_FOCUS) && !IS_LABEL(kind) && !(k.on & ST_FOCUS)) reverse = 1;
+        if (!IS_LABEL(kind)) {
             Tcl_Obj *o = TuiStyle_Find(style, "-anchor", w->state, 0, NULL);
             if (o) TuiGet_Anchor(NULL, o, &anchor);
             s = TuiStyle_String(style, "-justify", w->state);
@@ -310,11 +364,11 @@ static void Display(Win *w, Draw *d)
         if (b->activeFg >= 0 || b->activeBg >= 0) {
             if (b->activeFg >= 0) fg = b->activeFg;
             if (b->activeBg >= 0) bg = b->activeBg;
-        } else if (kind != KIND_LABEL) {
+        } else if (!IS_LABEL(kind)) {
             reverse = 1;
         }
     }
-    if (!IsTtk(w) && (w->state & ST_FOCUS) && kind != KIND_LABEL) reverse = 1;
+    if (!IsTtk(w) && (w->state & ST_FOCUS) && !IS_LABEL(kind)) reverse = 1;
     if (IS_BUTTON(kind) && reverse) { attr |= TUI_REVERSE; fill = TUI_REVERSE; }
 
     TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, fill);
@@ -396,7 +450,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 
     if (IsTtk(w) && (strcmp(s, "state") == 0 || strcmp(s, "instate") == 0))
         return TuiState_Command(interp, w, objc, objv);
-    if (kind == KIND_LABEL || kind == KIND_MENU) return TCL_CONTINUE;
+    if (IS_LABEL(kind) || kind == KIND_MENU) return TCL_CONTINUE;
     if (objc != 1) {
         TuiGet_Usage(interp, 1, objv, NULL);
         return TCL_ERROR;
@@ -428,6 +482,7 @@ static void Destroy(Win *w)
 
 const WidgetClass tuiButtonClasses[] = {
     CLASS("label", "Label", labelSpecs, KIND_LABEL),
+    CLASS("message", "Message", messageSpecs, KIND_MESSAGE),
     CLASS("button", "Button", buttonSpecs, KIND_BUTTON),
     CLASS("checkbutton", "Checkbutton", checkSpecs, KIND_CHECK),
     CLASS("radiobutton", "Radiobutton", radioSpecs, KIND_RADIO),

@@ -1,0 +1,78 @@
+# message、窓の大きさの変更、ttk::sizegrip
+
+set fox "The quick brown fox jumps over the lazy dog"
+proc req w {update idletasks; list [winfo reqwidth $w] [winfo reqheight $w]}
+proc drag {x y dx dy} {
+    update
+    tktui::inject press 1 $x $y
+    tktui::inject motion [expr {$x + $dx}] [expr {$y + $dy}]
+    tktui::inject release 1 [expr {$x + $dx}] [expr {$y + $dy}]
+    update
+}
+proc top {geo args} {
+    cleanupWindows
+    toplevel .t {*}$args; wm title .t T
+    if {$geo ne ""} {wm geometry .t $geo}
+    update
+}
+proc edge {side dx dy} {
+    lassign [list [winfo rootx .t] [winfo rooty .t] [winfo width .t] [winfo height .t]] x y w h
+    switch $side {
+        right {drag [expr {$x + $w}] $y $dx $dy} bottom {drag $x [expr {$y + $h}] $dx $dy}
+        corner {drag [expr {$x + $w}] [expr {$y + $h}] $dx $dy} left {drag [expr {$x - 1}] $y $dx $dy}
+        title {drag [expr {$x + 1}] [expr {$y - 1}] $dx $dy}
+    }
+    wm geometry .t
+}
+
+test message-1.1 {-widthと-aspect} -body {
+    message .m -text $fox; set r {}
+    foreach {o v} {-width 9 -width 20 -width 100 -width 0 -aspect 50 -aspect 1000} {.m configure $o $v; lappend r [req .m]}
+    set r
+} -cleanup {cleanupWindows; unset r o v} -result {{9 5} {19 3} {43 1} {12 4} {8 7} {39 2}}
+test message-1.2 {揃え、余白、枠} -body {
+    pack [message .m -text "aa b" -width 2 -justify right -padx 1 -bd 1 -relief solid]; update
+    list [req .m] [string trim [row 1]] [string trim [row 2]] [.m cget -padx]
+} -cleanup cleanupWindows -result {{6 4} {│ aa │} {│  b │} 1}
+test message-1.3 {-textvariable、日本語、既定値} -body {
+    set v 日本語の文章; pack [message .m -textvariable v -width 6]; update; set r [list [req .m] [.m cget -aspect]]; set v x; lappend r [req .m] [winfo class .m]
+    lappend r [catch {.m configure -aspect q} m] $m [catch {.m invoke}]
+} -cleanup {cleanupWindows; unset v r m} -result {{6 2} 150 {1 1} Message 1 {expected integer but got "q"} 1}
+
+test toplevel-1.1 {右端、下端、角} -body {
+    top 20x5+10+3; list [edge right 4 2] [edge bottom 3 2] [edge corner -6 -3] [edge left 3 0]
+} -cleanup cleanupWindows -result {24x5+10+3 24x7+10+3 18x4+10+3 18x4+10+3}
+test toplevel-1.2 {中央の窓も、左上は動かない。題名の行では移動する} -body {
+    top ""; pack [frame .t.f -width 10 -height 4]; update; scan [wm geometry .t] %dx%d%d%d w h x y
+    set r [string equal [edge corner 5 1] 15x5+$x+$y]; lappend r [string equal [edge title 2 1] 15x5+[incr x 2]+[incr y]]
+} -cleanup {cleanupWindows; unset r w h x y} -result {1 1}
+test toplevel-1.3 {wm resizable} -body {
+    top 20x5+10+3; set r {}
+    foreach {a b} {0 1 1 0 0 0} {wm resizable .t $a $b; lappend r [edge corner 2 2]}
+    set r
+} -cleanup {cleanupWindows; unset r a b} -result {20x7+10+3 22x7+10+3 22x7+10+3}
+test toplevel-1.4 {wm minsizeとwm maxsize。小さくし過ぎない} -body {
+    top 20x5+10+3; set r [list [edge corner -19 -9]]; wm geometry .t 20x5; wm minsize .t 15 4; wm maxsize .t 24 6; update
+    lappend r [edge corner -19 -9] [edge corner 15 9] [wm maxsize .t]; wm geometry .t 40x15; update; lappend r [winfo width .t] [winfo height .t]
+    wm maxsize .t 0 0; update; lappend r [winfo width .t] [string equal [wm maxsize .t] [wm maxsize .]]
+} -cleanup {cleanupWindows; unset r} -result {3x1+10+3 15x4+10+3 24x6+10+3 {24 6} 24 6 40 1}
+test toplevel-1.5 {<Configure>が届き、中身も配置し直される。メニューバーがあってもよい} -body {
+    top 20x5+10+3; menu .t.m; .t.m add command -label A; .t configure -menu .t.m; pack [frame .t.f] -fill both -expand 1; update
+    set ::n 0; bind .t.f <Configure> {incr ::n; set ::s %wx%h}; set g [wm geometry .t]; list [edge corner 4 2] $::n $::s [string match *[string range $g 4 end] [wm geometry .t]]
+} -cleanup {cleanupWindows; unset ::n ::s g} -match glob -result {24x7+10+* 1 24x7 1}
+test toplevel-1.6 {ドラッグ中に窓が消えてもよい} -body {
+    top 20x5+10+3; bind .t <Configure> {destroy .t}; edge corner 3 1
+} -cleanup cleanupWindows -returnCodes error -match glob -result {bad window path name ".t"}
+
+test sizegrip-1.1 {表示とドラッグ} -body {
+    top 20x5+10+3; pack [ttk::sizegrip .t.g] -side right -anchor se; update
+    set r [list [string range [string trim [row [winfo rooty .t.g]]] end-2 end] [winfo class .t.g] [.t.g cget -cursor]]
+    drag [winfo rootx .t.g] [winfo rooty .t.g] 5 3; lappend r [wm geometry .t]
+    wm resizable .t 0 1; drag [winfo rootx .t.g] [winfo rooty .t.g] -3 -1; lappend r [wm geometry .t]
+    .t.g state disabled; drag [winfo rootx .t.g] [winfo rooty .t.g] -3 -1; lappend r [wm geometry .t]
+} -cleanup {cleanupWindows; unset r} -result {//│ TSizegrip bottom_right_corner 25x8+10+3 25x7+10+3 25x7+10+3}
+test sizegrip-1.2 {最初の窓には効かない} -body {
+    set g [wm geometry .]; pack [ttk::sizegrip .g] -side bottom -anchor e; update; drag [winfo rootx .g] [winfo rooty .g] -5 -3; string equal $g [wm geometry .]
+} -cleanup {cleanupWindows; unset g} -result 1
+
+rename req {}; rename drag {}; rename top {}; rename edge {}; unset fox

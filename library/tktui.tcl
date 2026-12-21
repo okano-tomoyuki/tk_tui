@@ -1657,6 +1657,36 @@ proc ::ttk::ThemeChanged {} {
     }
 }
 
+# ------------------------------------------------------------ TSizegrip
+
+bind TSizegrip <Button-1> {ttk::sizegrip::Press %W %X %Y}
+bind TSizegrip <B1-Motion> {ttk::sizegrip::Drag %W %X %Y}
+bind TSizegrip <ButtonRelease-1> {unset -nocomplain ttk::sizegrip::from}
+
+namespace eval ::ttk::sizegrip {variable from}     ;# つかんだときの窓とポインタの状態
+
+proc ::ttk::sizegrip::Press {w x y} {
+    variable from
+    set top [winfo toplevel $w]
+    unset -nocomplain from
+    # 最初の窓は画面全体に表示しているので、大きさを変えられない。
+    if {$top eq "." || [$w instate disabled]} return
+    lassign [wm resizable $top] rx ry
+    if {[scan [wm geometry $top] %dx%d%d%d w h px py] != 4} return
+    set from [list $top $x $y $rx $ry $w $h $px $py]
+}
+
+proc ::ttk::sizegrip::Drag {w x y} {
+    variable from
+    if {![info exists from]} return
+    lassign $from top x0 y0 rx ry w h px py
+    if {![winfo exists $top] || !($rx || $ry)} return
+    lassign [wm minsize $top] mw mh
+    set w [expr {$rx ? max($mw, $w + $x - $x0) : $w}]
+    set h [expr {$ry ? max($mh, $h + $y - $y0) : $h}]
+    wm geometry $top ${w}x$h+$px+$py
+}
+
 # ------------------------------------------------------------ ダイアログ
 
 # $wを、閉じるまでほかの窓を操作できない窓として扱い、varに入った値を返す。途中で窓が消えたらcancelを返す。
@@ -1714,6 +1744,7 @@ proc tk_messageBox args {
     destroy $w
     toplevel $w -class Dialog -padx 1u
     wm title $w [expr {$o(-title) eq "" ? [string totitle $o(-icon)] : $o(-title)}]
+    wm resizable $w 0 0
     wm protocol $w WM_DELETE_WINDOW [list set ::tk::Priv(dialog) $cancel]
     # 本文が画面に収まらなくてもボタンが隠れないよう、先に下端へ配置する。
     frame $w.b
@@ -2212,6 +2243,7 @@ proc tk_chooseColor args {
     unset -nocomplain d
     set d(palette) [::tk::dialog::color::Palette]
     toplevel $w -class TkColorDialog -padx 1u
+    wm resizable $w 0 0
     wm title $w $o(-title)
     wm protocol $w WM_DELETE_WINDOW [list ::tk::dialog::color::Cancel $w]
     bind $w <Escape> [list ::tk::dialog::color::Cancel $w]

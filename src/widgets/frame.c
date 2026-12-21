@@ -1,8 +1,8 @@
-/* frame.c -- frame / labelframe / toplevel / ttk::frame / ttk::labelframe / ttk::separator */
+/* frame.c -- frame / labelframe / toplevel / ttk::frame / ttk::labelframe / ttk::separator / ttk::sizegrip */
 #include <string.h>
 #include "../tktui_int.h"
 
-enum { KIND_FRAME, KIND_LABELFRAME, KIND_SEPARATOR };
+enum { KIND_FRAME, KIND_LABELFRAME, KIND_SEPARATOR, KIND_SIZEGRIP };
 
 typedef struct Frame {
     int width, height, bd, relief, bg, fg, padx, pady, attr, labelAnchor;
@@ -84,6 +84,14 @@ static const OptSpec separatorSpecs[] = {
     END
 };
 
+static const OptSpec sizegripSpecs[] = {
+    {"-class", "", "", "", OPT_STRING, -1},
+    {"-cursor", "cursor", "Cursor", "bottom_right_corner", OPT_STRING, -1},
+    {"-style", "style", "Style", "", OPT_STRING, -1},
+    {"-takefocus", "takeFocus", "TakeFocus", "", OPT_STRING, -1},
+    END
+};
+
 static int IsTtk(const Win *w) { return strncmp(w->wc->cmdName, "ttk::", 5) == 0; }
 
 /* 枠の種類。無ければRELIEF_FLAT。 */
@@ -124,6 +132,7 @@ static void Measure(Win *w)
     int pad[4], box;
     w->ownW = w->wc->kind == KIND_SEPARATOR ? 1 : f->width;
     w->ownH = w->wc->kind == KIND_SEPARATOR ? 1 : f->height;
+    if (w->wc->kind == KIND_SIZEGRIP) { w->ownW = 2; w->ownH = 1; return; }
     if (w->wc->kind == KIND_SEPARATOR) return;
     box = Relief(w) != RELIEF_FLAT;
     if (TuiGet_Padding(NULL, *f->padding || !IsTtk(w) ? f->padding
@@ -161,6 +170,10 @@ static void Display(Win *w, Draw *d)
             for (i = 0; i < w->w; i++) TuiDraw_Char(d, i, w->h / 2, 0x2500, fg, bg, TUI_DIM);
         return;
     }
+    if (w->wc->kind == KIND_SIZEGRIP) {   /* 右下の角に置く */
+        TuiDraw_Text(d, w->w - 2, w->h - 1, "//", 2, fg, bg, TUI_DIM);
+        return;
+    }
     if (relief != RELIEF_FLAT) TuiDraw_Box(d, 0, 0, w->w, w->h, relief, fg, bg, 0);
     if (*f->text && w->w > 4) {
         /* 見出しは常に上辺に置き、-labelanchorは左右位置だけに反映する。 */
@@ -194,5 +207,6 @@ const WidgetClass tuiFrameClasses[] = {
     CLASS("ttk::frame", "TFrame", ttkFrameSpecs, KIND_FRAME),
     CLASS("ttk::labelframe", "TLabelframe", ttkLabelframeSpecs, KIND_LABELFRAME),
     CLASS("ttk::separator", "TSeparator", separatorSpecs, KIND_SEPARATOR),
+    CLASS("ttk::sizegrip", "TSizegrip", sizegripSpecs, KIND_SIZEGRIP),
     {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };
