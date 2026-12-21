@@ -203,3 +203,14 @@ test widget-labelanchor {-labelanchorの12の値と、見出しの左右の位�
     foreach a {nw wn w ws sw n s ne en e es se} {.l configure -labelanchor $a; update; lappend r [string first T [string trim [row 0]]]}
     lappend r [catch {.l configure -labelanchor center} m] $m
 } -cleanup {cleanupWindows; unset r a m} -result {2 2 2 2 2 5 5 8 8 8 8 8 1 {bad labelanchor "center": must be e, en, es, n, ne, nw, s, se, sw, w, wn, or ws}}
+
+test grid-location {gridの点のある列と行、範囲} -body {
+    pack propagate [frame .f -width 30 -height 10] 0; place .f -x 0 -y 0
+    set r [list [grid location .f 3 3] [grid bbox .f]]
+    grid propagate .f 0; grid anchor .f se
+    grid [frame .f.a -width 5 -height 2] -row 0 -column 0; grid [frame .f.b -width 10 -height 3] -row 1 -column 2; update
+    lappend r [grid bbox .f] [grid bbox .f 2 1] [grid bbox .f 2 1 0 0] [grid bbox .f 1 0] [grid bbox .f 9 9]
+    foreach {x y} {0 0 15 5 19 6 20 7 29 9 30 10} {lappend r [grid location .f $x $y]}
+    lappend r [catch {grid bbox .f 1} m] $m [catch {grid location .f a 1} m] $m
+} -cleanup {cleanupWindows; unset r x y m} -result {{-1 -1} {0 0 0 0} {15 5 15 5} {20 7 10 3} {15 5 15 5} {20 5 0 2} {30 10 0 0}\
+    {-1 -1} {0 0} {0 0} {2 1} {2 1} {3 2} 1 {wrong # args: should be "grid bbox master ?column row ?column row??"} 1 {bad screen distance "a"}}

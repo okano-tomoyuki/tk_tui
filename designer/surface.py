@@ -3,19 +3,36 @@ import tkinter as tk
 from tkinter import ttk
 
 from fields import widget_class
-from tkui import container_kind
+from tkui import can_have_children, container_kind, grid_cells
 
 TAG = "TkuiDesign"
 CELL = 8, 16
-MARK = "#ffaf00"
+MARK, TARGET = "#ffaf00", "#00afff"     # 選んだ部品と、ドラッグ先の印の色
+CARRY = {       # 動かしたときに引き継ぐ置き方の項目。位置はドラッグ先で決める
+    "grid": ("rowspan", "columnspan", "sticky", "padx", "pady", "ipadx", "ipady"),
+    "place": ("relx", "rely", "width", "height", "relwidth", "relheight", "anchor", "bordermode"),
+}
 
 
 def _tcl(value):
     return tuple(map(_tcl, value)) if isinstance(value, list) else value
 
 
+def _snap(distance, cell):
+    """端末の1文字の倍数にそろえる"""
+    return int(distance // cell) * cell
+
+
+class Target:
+    """ドラッグ先。indexとrowは、動かす部品を抜いた後の位置(tkui.Document.addとmoveに渡す)"""
+
+    def __init__(self, where, rect, text, index=None, placement=None, row=None):
+        self.where, self.rect, self.text = where, rect, text
+        self.index, self.placement, self.row = index, placement, row
+
+
 class Surface(ttk.Frame):
-    """<<Select>>を送る。選ばれた場所はselectedに入る"""
+    """<<Select>> <<Drag>> <<Drop>> <<Open>>を送る。選ばれた場所はselected、ドラッグ先はtargetに入る"""
 
     def __init__(self, master):
         super().__init__(master)
@@ -29,6 +46,9 @@ class Surface(ttk.Frame):
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
         self.bind_class(TAG, "<Button-1>", self._press)
+        self.bind_class(TAG, "<B1-Motion>", self._motion)
+        self.bind_class(TAG, "<ButtonRelease-1>", self._release)
+        self.bind_class(TAG, "<Double-Button-1>", lambda e: (self._press(e), self.event_generate("<<Open>>")))
         for sequence, units in (("<MouseWheel>", None), ("<Button-4>", -1), ("<Button-5>", 1)):
             self.bind_class(TAG, sequence, lambda e, units=units: self.canvas.yview_scroll(
                 units or (-1 if e.delta > 0 else 1), "units"))
@@ -38,7 +58,10 @@ class Surface(ttk.Frame):
         self.variables = {}
         self.problems = []      # (場所, 説明)
         self.selected = ()
-        self.marks = [tk.Frame(self.canvas, background=MARK, width=CELL[0]) for _ in range(2)]
+        self.marks = {color: [tk.Frame(self.canvas, background=color, width=CELL[0]) for _ in range(2)]
+                      for color in (MARK, TARGET)}
+        self.pressed = None     # 押した位置(画面上の座標)。ドラッグできるときだけ
+        self.target = None
 
     # ---- 組み立て --------------------------------------------------------
 
@@ -179,6 +202,8 @@ class Surface(ttk.Frame):
             except tk.TclError:
                 pass            # タブの外
         self.selected = where
+        self.pressed = (event.x_root, event.y_root) if where else None
+        self.target = None
         self.event_generate("<<Select>>")
 
     def select(self, where):
@@ -192,18 +217,23 @@ class Surface(ttk.Frame):
                 except tk.TclError:
                     pass        # state hiddenのタブ
         self.update_idletasks()
-        self.canvas.delete("mark")
+        self.canvas.delete(MARK)
         widget = self.window if where == () else self.widgets[where]
         if not widget.winfo_ismapped() and where:
             return
-        x = widget.winfo_rootx() - self.window.winfo_rootx() + CELL[0]
-        y = widget.winfo_rooty() - self.window.winfo_rooty()
-        width, height = widget.winfo_width(), widget.winfo_height()
-        for mark, at in zip(self.marks, (x - CELL[0], x + width)):
-            self.canvas.create_window(at, y, window=mark, anchor="nw", width=CELL[0], height=height, tags="mark")
-            mark.lift()
+        x, y, width, height = self._bracket(MARK, self._rect(widget))
         self._show(self.canvas.xview, self.canvas.xview_moveto, x - CELL[0], width + 2 * CELL[0], 2)
         self._show(self.canvas.yview, self.canvas.yview_moveto, y, height, 3)
+
+    def _bracket(self, color, rect):
+        """画面上の範囲の両脇に印を付け、canvasの座標での範囲を返す"""
+        x = rect[0] - self.window.winfo_rootx() + CELL[0]
+        y = rect[1] - self.window.winfo_rooty()
+        self.canvas.delete(color)
+        for mark, at in zip(self.marks[color], (x - CELL[0], x + rect[2])):
+            self.canvas.create_window(at, y, window=mark, anchor="nw", width=CELL[0], height=rect[3], tags=color)
+            mark.lift()
+        return (x, y) + rect[2:]
 
     def _show(self, view, moveto, start, length, index):
         total = float(str(self.canvas.cget("scrollregion")).split()[index])
@@ -212,3 +242,111 @@ class Surface(ttk.Frame):
             moveto(start / total)
         elif start + length > last:
             moveto((start + length - (last - first)) / total)
+
+    # ---- ドラッグ --------------------------------------------------------
+
+    @staticmethod
+    def _rect(widget):
+        return widget.winfo_rootx(), widget.winfo_rooty(), widget.winfo_width(), widget.winfo_height()
+
+    def contains(self, x, y):
+        left, top, width, height = self._rect(self.canvas)
+        return left <= x < left + width and top <= y < top + height
+
+    def _motion(self, event):
+        x, y = event.x_root, event.y_root
+        if not self.pressed or self.target is None and (x, y) == self.pressed:
+            return
+        self.drag(x, y, self.selected)
+
+    def _release(self, event):
+        self.pressed = None
+        if self.target:
+            self.event_generate("<<Drop>>")
+            self.end_drag()
+
+    def drag(self, x, y, moving=None):
+        """ドラッグ中の位置を伝える。movingは動かす部品の場所(新しい部品ならNone)"""
+        self.target = self.find_target(x, y, moving) if self.contains(x, y) else None
+        if self.target:
+            self._bracket(TARGET, self.target.rect)
+        else:
+            self.canvas.delete(TARGET)
+        self.event_generate("<<Drag>>")
+
+    def end_drag(self):
+        self.target = self.pressed = None
+        self.canvas.delete(TARGET)
+
+    def find_target(self, x, y, moving=None):
+        """画面上の位置に落としたときの、親と置き方を決める"""
+        where = ()          # 指している所の、一番内側の入れ物。どこでもなければルート
+        for place, node in self.document.walk():
+            left, top, width, height = self._rect(self.widgets[place])
+            if (can_have_children(node) and self.widgets[place].winfo_viewable() and left <= x < left + width
+                    and top <= y < top + height and (moving is None or place[:len(moving)] != moving)):
+                where = place
+        node, widget = self.document.node(where), self.widgets[where]
+        kind = container_kind(node) or "grid"
+        same = moving is not None and moving[:-1] == where
+        others = [(i, child) for i, child in enumerate(node.get("children", [])) if not (same and i == moving[-1])]
+        old = self.document.node(moving).get("placement", {}) if moving else {}
+        carried = {k: old[k] for k in CARRY.get(kind, ()) if k in old}
+        if kind == "grid":
+            return self._grid_target(where, node, widget, x, y, moving if same else None, others, carried, old)
+        if kind == "place":
+            return self._place_target(where, widget, x, y, moving, same, carried, old)
+        if kind == "pack":
+            return self._pack_target(where, node, widget, x, y, moving if same else None, others)
+        return Target(where, self._rect(widget), f"{node['id']}の最後")
+
+    def _grid_target(self, where, node, widget, x, y, moving, others, carried, old):
+        """空いているマスならそこへ、部品があるマスなら行を挿入する"""
+        column, row = (max(v, 0) for v in widget.grid_location(x - widget.winfo_rootx(), y - widget.winfo_rooty()))
+        cells = grid_cells(node.get("children", []))
+        hit = next((i for i, _ in others if cells[i][0] <= row < cells[i][0] + cells[i][2]
+                    and cells[i][1] <= column < cells[i][1] + cells[i][3]), None)
+        if hit is None:
+            box = widget.grid_bbox(column, row)
+            rect = (widget.winfo_rootx() + box[0], widget.winfo_rooty() + box[1],
+                    max(box[2], CELL[0]), max(box[3], CELL[1])) if box[2] and box[3] else (x, y) + CELL
+            return Target(where, rect, f"{node['id']}の{row}行{column}列", placement={**carried, "row": row, "column": column})
+        below = moving is not None and cells[moving[-1]][0] < cells[hit][0]     # 下へ動かすときは、その部品の下
+        row = cells[hit][0] + (cells[hit][2] if below else 0)
+        name = node["children"][hit]["id"]
+        return Target(where, self._rect(self.widgets[where + (hit,)]), f"{name}の{'下' if below else '上'}({node['id']}に行を挿入)",
+                      placement={**carried, "row": row, "column": column}, row=row)
+
+    def _place_target(self, where, widget, x, y, moving, same, carried, old):
+        name = self.document.node(where)["id"]
+        if same and self.pressed:           # 動いた分だけずらす
+            left, top, width, height = self._rect(self.widgets[moving])
+            dx, dy = (_snap(a - b, cell) for a, b, cell in zip((x, y), self.pressed, CELL))
+            at = {"x": round(old.get("x", 0) + dx), "y": round(old.get("y", 0) + dy)}
+            return Target(where, (left + dx, top + dy, width, height), f"{name}の x={at['x']} y={at['y']}",
+                          placement={**carried, **at})
+        probe = tk.Frame(widget)            # 枠の内側の原点を調べる
+        probe.place(x=0, y=0)
+        probe.update_idletasks()
+        at = {"x": max(0, _snap(x - probe.winfo_rootx(), CELL[0])), "y": max(0, _snap(y - probe.winfo_rooty(), CELL[1]))}
+        probe.destroy()
+        return Target(where, (x, y) + CELL, f"{name}の x={at['x']} y={at['y']}", placement=at)
+
+    def _pack_target(self, where, node, widget, x, y, moving, others):
+        """兄弟の並びの中の位置。指した部品の手前(後ろへ動かすときは後ろ)に入れる"""
+        index, hit = 0, None
+        for i, child in others:
+            left, top, width, height = self._rect(self.widgets[where + (i,)])
+            side = child.get("placement", {}).get("side", "top")
+            at, start, length = (x, left, width) if side in ("left", "right") else (y, top, height)
+            if start <= at < start + length and left <= x < left + width:
+                hit = i
+                after = moving is not None and moving[-1] < i
+            else:
+                after = at < start if side in ("right", "bottom") else at >= start + length
+            index += after
+        if hit is None:
+            return Target(where, self._rect(widget), f"{node['id']}の{index + 1}番目", index=index)
+        after = moving is not None and moving[-1] < hit
+        return Target(where, self._rect(self.widgets[where + (hit,)]),
+                      f"{node['children'][hit]['id']}の{'後' if after else '前'}({node['id']})", index=index)

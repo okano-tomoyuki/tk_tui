@@ -279,6 +279,23 @@ void TuiGrid_Arrange(Win *m)
     FreeAxis(&r);
 }
 
+/* 縦横それぞれの線の位置。返す配列の[i]はi番目の行・列の始まりで、最後の要素は終わり。呼び出し側がckfreeする。 */
+static int *Lines(Win *m, int cols, int *count)
+{
+    Axis a;
+    int *at, i, room = cols ? m->w - m->inL - m->inR : m->h - m->inT - m->inB, x, y;
+    Resolve(m, cols, &a);
+    Fit(&a, room);
+    TuiAnchor_Place(m->gridAnchor, room, room, Sum(a.size, 0, a.n), Sum(a.size, 0, a.n), &x, &y);
+    at = (int *)ckalloc(sizeof(int) * (size_t)(a.n + 1));
+    at[0] = cols ? m->inL + x : m->inT + y;
+    for (i = 0; i < a.n; i++) at[i + 1] = at[i] + a.size[i];
+    if (!NextGrid(m->firstSlave)) memset(at, 0, sizeof(int) * (size_t)(a.n + 1));   /* 子が無ければ、本家は大きさを計算しない */
+    *count = a.n;
+    FreeAxis(&a);
+    return at;
+}
+
 /* -------------------------------------------------------------- コマンド */
 
 static void Put(Tcl_Obj *l, const char *k, Tcl_Obj *v)
@@ -559,11 +576,65 @@ static int TrackConfigure(Tcl_Interp *interp, App *app, int cols, int objc, Tcl_
     return TCL_OK;
 }
 
+/* 位置を、セルに丸めずにピクセルで得る。 */
+static int GetPoint(Tcl_Interp *interp, Tcl_Obj *obj, int cols, int *out)
+{
+    double d;
+    if (Tcl_GetDoubleFromObj(NULL, obj, &d) == TCL_OK && d > -1e6 && d < 1e6) { *out = (int)(d < 0 ? d - 0.5 : d + 0.5); return TCL_OK; }
+    if (TuiGet_Pixels(interp, obj, cols ? PX_X : PX_Y, out) != TCL_OK) return TCL_ERROR;
+    *out *= cols ? tuiUnitW : tuiUnitH;
+    return TCL_OK;
+}
+
+/* 点のある列と行。左や上の外側は-1、右や下の外側は最後の次。 */
+static int Location(Tcl_Interp *interp, Win *m, Tcl_Obj *const objv[])
+{
+    int k, i, v, n, found[2];
+    if (!NextGrid(m->firstSlave) && !m->nCols && !m->nRows) {
+        found[0] = found[1] = -1;
+        for (k = 0; k < 2; k++) if (GetPoint(interp, objv[k], !k, &v) != TCL_OK) return TCL_ERROR;
+    } else {
+        TuiGeom_Update(m->app);
+        for (k = 0; k < 2; k++) {
+            int *at, unit = k ? tuiUnitH : tuiUnitW;
+            if (GetPoint(interp, objv[k], !k, &v) != TCL_OK) return TCL_ERROR;
+            at = Lines(m, !k, &n);
+            if (v < at[0] * unit) i = -1;
+            else for (i = 0; i < n && v >= at[i + 1] * unit; i++) {}
+            found[k] = i;
+            ckfree((char *)at);
+        }
+    }
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d", found[0], found[1]));
+    return TCL_OK;
+}
+
+static int Bbox(Tcl_Interp *interp, Win *m, int objc, Tcl_Obj *const objv[])
+{
+    int cell[4], k, i, n, out[4] = {0, 0, 0, 0};
+    for (i = 0; i < objc; i++) if (Tcl_GetIntFromObj(interp, objv[i], &cell[i]) != TCL_OK) return TCL_ERROR;
+    if (NextGrid(m->firstSlave) || m->nCols || m->nRows) {
+        TuiGeom_Update(m->app);
+        for (k = 0; k < 2; k++) {
+            int *at = Lines(m, !k, &n), unit = k ? tuiUnitH : tuiUnitW;
+            int from = objc ? cell[k] : 0, to = objc == 4 ? cell[k + 2] : objc ? from : n;
+            if (from > to) { int t = from; from = to; to = t; }
+            from = from < 0 ? 0 : from > n ? n : from;
+            to = to < 0 ? from : to >= n ? n : to + 1;
+            out[k] = at[from] * unit;
+            out[k + 2] = (at[to] - at[from]) * unit;
+            ckfree((char *)at);
+        }
+    }
+    Tcl_SetObjResult(interp, Tcl_ObjPrintf("%d %d %d %d", out[0], out[1], out[2], out[3]));
+    return TCL_OK;
+}
+
 int TuiGrid_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const subs[] = {"anchor", "columnconfigure", "configure", "forget", "info",
-                                       "propagate", "remove", "rowconfigure", "size", "slaves", NULL};
-    enum { ANCHOR, COLCONF, CONFIGURE, FORGET, INFO, PROPAGATE, REMOVE, ROWCONF, SIZE, SLAVES };
+    static const char *const subs[] = {"anchor", "bbox", "columnconfigure", "configure", "forget", "info",
+                                       "location", "propagate", "remove", "rowconfigure", "size", "slaves", NULL};
+    enum { ANCHOR, BBOX, COLCONF, CONFIGURE, FORGET, INFO, LOCATION, PROPAGATE, REMOVE, ROWCONF, SIZE, SLAVES };
     App *app = (App *)cd;
     const char *first;
     Win *w, *s;
@@ -594,6 +665,18 @@ int TuiGrid_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv
     }
     if (!(w = TuiWin_FromObj(interp, app, objv[2]))) return TCL_ERROR;
     switch (k) {
+    case BBOX:
+        if (objc != 3 && objc != 5 && objc != 7) {
+            Tcl_WrongNumArgs(interp, 2, objv, "master ?column row ?column row??");
+            return TCL_ERROR;
+        }
+        return Bbox(interp, w, objc - 3, objv + 3);
+    case LOCATION:
+        if (objc != 5) {
+            Tcl_WrongNumArgs(interp, 2, objv, "master x y");
+            return TCL_ERROR;
+        }
+        return Location(interp, w, objv + 3);
     case ANCHOR:
         if (objc == 3) {
             Tcl_SetObjResult(interp, Tcl_NewStringObj(tuiAnchorNames[w->gridAnchor], -1));

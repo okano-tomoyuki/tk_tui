@@ -5,6 +5,8 @@ import re
 import tkinter as tk
 from tkinter import ttk
 
+from tkui import grid_cells
+
 ANCHORS = ("n", "ne", "e", "se", "s", "sw", "w", "nw", "center")
 TEXT_LIKE = "text textvariable image compound width state style"
 FRAME = "padding relief borderwidth width height style"
@@ -37,6 +39,15 @@ COMMON = {name: options.split() for name, options in {
     "ttk.Treeview": "columns show selectmode height displaycolumns style",
 }.items()}
 
+# 部品の一覧。分類とクラスはtk-designerのパレットと同じ
+PALETTE = [(title, names.split()) for title, names in (
+    ("入れ物", "ttk.Frame ttk.Labelframe ttk.Notebook ttk.PanedWindow tk.Frame tk.LabelFrame"),
+    ("基本", "ttk.Button ttk.Label"),
+    ("入力", "ttk.Entry ttk.Spinbox ttk.Scale tk.Text"),
+    ("選択", "ttk.Checkbutton ttk.Radiobutton ttk.Combobox tk.Listbox ttk.Treeview"),
+    ("表示", "ttk.Separator ttk.Progressbar tk.Canvas"),
+    ("その他", "ttk.Scrollbar"))]
+
 ALL_VARIABLES = ("StringVar", "IntVar", "DoubleVar", "BooleanVar")
 VARIABLES = {
     "ttk.Progressbar": ("DoubleVar", "IntVar"),
@@ -64,10 +75,11 @@ ENUM = re.compile(r'bad [\w ]+ ".*": must be (.+)$')
 
 
 class Field:
-    """1つの属性。sectionは画面定義での置き場所(Noneはノードの直下)"""
+    """1つの属性。sectionは画面定義での置き場所("layout.columns.0"など。Noneはノードの直下)"""
 
-    def __init__(self, section, name, kind, values=(), default="", counts=()):
+    def __init__(self, section, name, kind, values=(), default="", counts=(), label=None):
         self.section, self.name, self.kind = section, name, kind
+        self.label = label or name
         self.values, self.default, self.counts = tuple(values), default, counts
 
 
@@ -163,6 +175,24 @@ PLACEMENT = {
 }
 
 
+def layout_fields(node, every):
+    """入れ物の、子の並べ方の属性。everyなら行と列の細かい設定も出す"""
+    fields = [Field("layout", "manager", "manager", ("grid", "pack", "place"))]
+    layout = node.get("layout", {})
+    if layout.get("manager") in ("grid", "pack"):
+        fields.append(Field("layout", "propagate", "boolean", default="true"))
+    if layout.get("manager") == "grid":
+        cells = grid_cells(node.get("children", []))
+        for section, label, at in (("columns", "列", 1), ("rows", "行", 0)):
+            count = max([cell[at] + cell[at + 2] for cell in cells]
+                        + [int(i) + 1 for i in layout.get(section, {}) if i.isdigit()], default=0)
+            for i in range(min(count, 100)):
+                for name in ("weight", "minsize", "pad", "uniform") if every else ("weight",):
+                    fields.append(Field(f"layout.{section}.{i}", name, "string" if name == "uniform" else "count",
+                                        default="" if name == "uniform" else "0", label=f"{label}{i} {name}"))
+    return fields
+
+
 def show(value):
     """値を入力欄の文字列にする"""
     if value is None:
@@ -202,6 +232,8 @@ def parse(field, text):
     t = text.strip()
     kind = field.kind
     if t == "":
+        if kind == "manager":
+            raise ValueError("grid pack placeのどれかを選んでください")
         return None
     if kind == "string":
         return text     # 前後の空白にも意味がある
@@ -223,7 +255,7 @@ def parse(field, text):
         return _boolean(t)
     if kind == "distance":
         return t if re.fullmatch(r"-?\d+(\.\d+)?[cimp]", t) else _number(t)
-    if kind == "enum":
+    if kind in ("enum", "manager"):
         if t not in field.values:
             raise ValueError("使える値: " + " ".join(field.values))
         return t

@@ -61,6 +61,8 @@ def saved():
 
 
 class DesignerTest(unittest.TestCase):
+    maxDiff = None
+
     def app(self, code, data=SAMPLE, text=None):
         """見本を開いたデザイナーの中でcodeを実行し、標準出力を返す"""
         with tempfile.TemporaryDirectory() as d:
@@ -180,7 +182,7 @@ class DesignerTest(unittest.TestCase):
         out = self.app("""
             app.tree.selection_set("n3.1.0"); app.update()
             print(node()["id"], S.widgets[(3, 1, 0)].winfo_ismapped(), app.properties.item("None.id", "values"))
-            marks = [S.canvas.coords(i) for i in S.canvas.find_withtag("mark")]; w = S.widgets[app.where]
+            marks = [S.canvas.coords(i) for i in S.canvas.find_withtag("#ffaf00")]; w = S.widgets[app.where]
             print(len(marks), marks[1][0] - marks[0][0] - 8 == w.winfo_width())
             """)
         self.assertEqual(out, "in2 1 ('in2',)\n2 True\n")
@@ -231,6 +233,12 @@ class DesignerTest(unittest.TestCase):
             """)
         self.assertEqual(out, "False " * 16 + "\nTrue\n")
 
+    def test_double_click_edits_the_text(self):
+        out = self.app("""
+            click(S.widgets[(2,)]); click(S.widgets[(2,)]); print(app.focus_get() is app.entry, app.editing[1].name, app.where)
+            """)
+        self.assertEqual(out, "True text (2,)\n")
+
     def test_bad_value_keeps_the_place(self):
         out = self.app("""
             at(0); pick("placement.row"); app.value.set("x"); click(S.widgets[(1,)])
@@ -267,6 +275,163 @@ class DesignerTest(unittest.TestCase):
             """)
         self.assertEqual(out, "('', 'user')\nFalse\n{'textvariable': {'var': 'user'}}\n"
                               "True ('options.justify',) True False\nTrue\nNone\n")
+
+    # ---- 構造の変更 ------------------------------------------------------
+
+    def document(self, data):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "a.tkui.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(data))
+            return tkui.Document(path)
+
+    @staticmethod
+    def grid(*cells, **layout):
+        return {"formatVersion": 1, "root": {"id": "r", "class": "ttk.Frame", "layout": {"manager": "grid", **layout}, "children": [
+            {"id": name, "class": "ttk.Label", "placement": dict(zip(("row", "column", "rowspan", "columnspan"), cell))}
+            for name, *cell in cells]}}
+
+    @staticmethod
+    def cells(document):
+        children = document.root.get("children", [])
+        return {c["id"]: cell[:2 if cell[2:] == (1, 1) else 4] for c, cell in zip(children, tkui.grid_cells(children))}
+
+    def test_document_add_remove_move(self):
+        d = self.document(SAMPLE)
+        self.assertEqual(d.add((), "ttk.Button"), (4,))
+        self.assertEqual(d.node((4,)), {"id": "button1", "class": "ttk.Button", "options": {"text": "button1"},
+                                        "placement": {"row": 3, "column": 0}})
+        self.assertEqual(d.add((3, 0), "ttk.Frame"), (3, 0, 1))
+        self.assertEqual(d.node((3, 0, 1)), {"id": "frame1", "class": "ttk.Frame", "layout": {"manager": "grid"}})
+        self.assertEqual(d.add((3,), "tk.Text", 1), (3, 1))
+        self.assertEqual(d.node((3, 1)), {"id": "text1", "class": "tk.Text", "placement": {"text": "text1"}})
+        self.assertEqual(d.move((0,), (3, 0, 1)), (2, 0, 1, 0))        # 前の兄弟が抜けて、親の場所がずれる
+        self.assertEqual(d.node((2, 0, 1, 0))["placement"], {"row": 0, "column": 0, "padx": [8, 16]})
+        self.assertEqual(d.remove((2,)), ())
+        self.assertEqual([c["id"] for c in d.root["children"]], ["name_entry", "ok", "button1"])
+        before = tkui.serialize(d.data)
+        for call in (lambda: d.remove(()), lambda: d.move((), ()), lambda: d.add((0,), "ttk.Label"), lambda: d.move((0,), (0,))):
+            self.assertRaises(tkui.TkuiError, call)
+        self.assertEqual(tkui.serialize(d.data), before)
+        where = ()
+        while where is not None:
+            last, where = d.data, d.undo()
+        self.assertEqual((tkui.serialize(last), d.dirty), (tkui.serialize(SAMPLE), False))
+        while d.redo() is not None:
+            pass
+        self.assertEqual(tkui.serialize(d.data), before)
+
+    def test_document_grid(self):
+        d = self.document(self.grid(("a", 0, 0), ("b", 1, 0), ("c", 0, 1, 3), rows={"1": {"weight": 1}}))
+        d.add((), "ttk.Label", placement={"row": 1, "column": 0}, row=1)
+        self.assertEqual(self.cells(d), {"a": (0, 0), "b": (2, 0), "c": (0, 1, 4, 1), "label1": (1, 0)})
+        self.assertEqual(d.root["layout"]["rows"], {"2": {"weight": 1}})
+        d = self.document(self.grid(("a", 0, 0), ("b",), ("c",), ("d", 5, 2)))
+        self.assertEqual(self.cells(d), {"a": (0, 0), "b": (1, 0), "c": (2, 0), "d": (5, 2)})
+        d.move((0,), (), placement={"row": 5, "column": 0})             # rowの無い兄弟は動かない
+        self.assertEqual(self.cells(d), {"a": (5, 0), "b": (1, 0), "c": (2, 0), "d": (5, 2)})
+
+    def test_document_nudge(self):
+        d = self.document(self.grid(("a", 0, 0), ("b", 1, 0), ("c", 2, 0, 1, 2)))
+        self.assertIsNone(d.nudge((0,), 0, -1))
+        d.nudge((0,), 0, 1)
+        self.assertEqual(self.cells(d), {"a": (1, 0), "b": (0, 0), "c": (2, 0, 1, 2)})
+        d.nudge((0,), 1, 0)
+        self.assertEqual(self.cells(d)["a"], (1, 1))
+        d.nudge((0,), 0, 1)
+        self.assertEqual(self.cells(d), {"a": (2, 1), "b": (0, 0), "c": (1, 0, 1, 2)})
+        d.set((), "layout", "manager", "pack")
+        self.assertEqual([c.get("placement") for c in d.root["children"]], [None] * 3)
+        self.assertEqual([d.nudge((0,), 0, 1), d.nudge((2,), 1, 0), d.nudge((2,), -1, 0)], [(1,), None, (1,)])
+        d.set((), "layout", "manager", "place")
+        d.nudge((0,), 1, 1)
+        self.assertEqual(d.node((0,))["placement"], {"x": 8, "y": 16})
+
+    def test_layout_properties(self):
+        out = self.app("""
+            print([f.label for f in app.rows.values() if (f.section or "").startswith("layout")])
+            put("layout.columns.0.weight", "2"); put("layout.columns.1.weight", ""); print(app.document.root["layout"])
+            put("layout.columns.0.weight", ""); print(app.document.root["layout"], put("layout.manager", ""))
+            app.tk.eval("event generate [focus] <Escape>")
+            print(put("layout.manager", "pack"), app.document.root["layout"], [c.get("placement") for c in app.document.root["children"]])
+            print([f.label for f in app.rows.values() if (f.section or "").startswith("layout")], S.problems)
+            """)
+        self.assertEqual(out.split("\n"), [
+            "['manager', 'propagate', '列0 weight', '列1 weight', '行0 weight', '行1 weight', '行2 weight']",
+            "{'manager': 'grid', 'columns': {'0': {'weight': 2}}}", "{'manager': 'grid'} False",
+            "True {'manager': 'pack'} [None, None, None, None]", "['manager', 'propagate'] []", ""])
+
+    def test_add_remove_undo_from_the_keyboard(self):
+        out = self.app("""
+            def key(*keys):
+                for k in keys: app.tk.eval(f"event generate [focus] {k}"); app.update()
+            def ids(): return " ".join(n["id"] for _, n in app.document.walk())
+            app.tree.focus_force(); app.update(); at(0); app.add("ttk.Entry"); app.update(); print(node()["id"], app.where, node()["placement"])
+            key("<Delete>"); print(ids(), app.where); key("<Control-z>"); print(node()["id"]); key("<Control-z>"); print(app.where, app.document.dirty)
+            key("<Control-z>"); print(app.status.cget("text")); key("<Control-y>", "<Alt-Up>"); print(node()["id"], node()["placement"])
+            key("<Escape>"); print(app.where); key("<Delete>"); print(app.status.cget("text"))
+            at(1); pick("options.width"); app.entry.focus_set(); app.update(); key("5", "<Control-z>"); print(repr(app.value.get()), app.where, "entry1" in ids())
+            """)
+        self.assertEqual(out.split("\n"), [
+            "entry1 (1,) {'row': 3, 'column': 0}", "main name_label name_entry ok tabs page1 in1 page2 in2 ()", "entry1", "(0,) False",
+            "元に戻すものはありません", "entry1 {'row': 2, 'column': 0}", "()", "ウィンドウ自身は消せません", "'' (1,) True", ""])
+
+    DRAG = """
+            def drag(start, x, y):
+                app.update(); sx, sy = start; x, y = x // 8, y // 16
+                drag.count += 1; sx += drag.count % 2 * 8       # ダブルクリックにならないよう、押す位置をずらす
+                app.tk.eval(f"tktui::inject press 1 {sx // 8} {sy // 16}; tktui::inject motion {x} {y}"); app.update()
+                print(app.status.cget("text")); app.tk.eval(f"tktui::inject release 1 {x} {y}"); app.update()
+            drag.count = 0
+            def pos(*where, dx=0, dy=0): w = S.widgets[where]; return w.winfo_rootx() + dx, w.winfo_rooty() + dy
+            def cells(): return {c["id"]: cell[:2] for c, cell in zip(app.document.root["children"], tkui.grid_cells(app.document.root["children"]))}
+            def order(): return " ".join(c["id"] for c in app.document.root["children"])
+            def palette(name): app.palette.master.master.select(1); app.palette.see(name); app.update(); b = app.palette.bbox(name); return app.palette.winfo_rootx() + b[0] + 16, app.palette.winfo_rooty() + b[1]
+    """
+
+    def test_drag_in_grid(self):
+        data = self.grid(("a", 0, 0), ("b", 1, 0), ("c", 2, 0))
+        for child in data["root"]["children"]:
+            child["options"] = {"text": child["id"] * 5}
+        out = self.app(self.DRAG + """
+            drag(pos(0), *pos(1)); print(cells(), app.where)
+            app.undo(); drag(pos(2), *pos(0)); print(cells(), app.where, app.document.dirty)
+            app.undo(); drag(pos(0), *pos(0, dx=300)); print(cells())
+            app.undo(); print(app.document.dirty); drag(pos(0), 0, 0); print(app.document.dirty)
+            drag(palette("ttk.Entry"), *pos(1)); print(cells(), node()["class"], app.dragging)
+            app.undo(); drag(palette("ttk.Entry"), *pos(2, dy=16)); print(cells())
+            """, data)
+        self.assertEqual(out.split("\n"), [
+            "置く場所: bの下(rに行を挿入)", "{'b': (1, 0), 'c': (3, 0), 'a': (2, 0)} (2,)",
+            "置く場所: aの上(rに行を挿入)", "{'a': (1, 0), 'b': (2, 0), 'c': (0, 0)} (2,) True",
+            "置く場所: rの0行1列", "{'b': (1, 0), 'c': (2, 0), 'a': (0, 1)}", "False", "ここには置けません", "False",
+            "置く場所: bの上(rに行を挿入)", "{'a': (0, 0), 'b': (2, 0), 'c': (3, 0), 'entry1': (1, 0)} ttk.Entry None",
+            "置く場所: rの3行0列", "{'a': (0, 0), 'b': (1, 0), 'c': (2, 0), 'entry1': (3, 0)}", ""])
+
+    def test_drag_in_pack_and_into_containers(self):
+        data = {"formatVersion": 1, "root": {"id": "r", "class": "tk.Tk", "window": {"geometry": "320x240"}, "layout": {"manager": "pack"}, "children": [
+            {"id": n, "class": "ttk.Label", "options": {"text": n * 5}, "placement": {"padx": 8}} for n in "abc"] + [
+            {"id": "box", "class": "tk.Frame", "options": {"width": 160, "height": 64}, "layout": {"manager": "place"}}]}}
+        out = self.app(self.DRAG + """
+            drag(pos(0), *pos(1)); print(order(), node()["placement"]); app.undo()
+            drag(pos(2), *pos(0)); print(order()); app.undo(); drag(pos(0), pos(2)[0], pos(3, dy=80)[1]); print(order()); app.undo()
+            drag(pos(1), *pos(3, dx=24, dy=16)); print(order(), app.where, node())
+            drag(pos(2, 0), *pos(2, 0, dx=16, dy=16)); print(node()["placement"]); drag(palette("ttk.Button"), *pos(2, dx=8, dy=48)); print(app.where, node()["placement"])
+            drag(pos(2, 0), *pos(0)); print(order(), node())
+            """, data)
+        self.assertEqual(out.split("\n"), [
+            "置く場所: bの後(r)", "b a c box {'padx': 8}", "置く場所: aの前(r)", "c a b box", "置く場所: rの4番目", "b c box a",
+            "置く場所: boxの x=24 y=16", "a c box (2, 0) {'id': 'b', 'class': 'ttk.Label', 'options': {'text': 'bbbbb'}, 'placement': {'x': 24, 'y': 16}}",
+            "置く場所: boxの x=32 y=32", "{'x': 32, 'y': 32}", "置く場所: boxの x=8 y=48", "(2, 1) {'x': 8, 'y': 48}",
+            "置く場所: aの前(r)", "b a c box {'id': 'b', 'class': 'ttk.Label', 'options': {'text': 'bbbbb'}}", ""])
+
+    def test_every_palette_class_can_be_added(self):
+        out = self.app("""
+            for _, names in fields.PALETTE:
+                for name in names: at(); app.add(name); app.update(); assert node()["class"] == name
+            print(S.problems, len(app.document.root["children"])); at(3); app.add("ttk.Frame"); print(app.where, node()["placement"])
+            """)
+        self.assertEqual(out, "[] 25\n(3, 2) {'text': 'frame3'}\n")
 
     def test_command_line(self):
         env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", PYTHONIOENCODING="utf-8")
