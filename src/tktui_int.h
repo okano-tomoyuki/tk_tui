@@ -119,6 +119,13 @@ int  TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[
 int  TuiOpt_Cget(Tcl_Interp *interp, Win *w, Tcl_Obj *name);
 void TuiOpt_Override(Win *w, const char *name, const char *value);  /* 検証なしの内部更新 */
 const char *TuiOpt_Get(Win *w, const char *name);                  /* 無ければNULL */
+
+/* optionコマンドで登録された値。clsは、wのクラスの代わりに使う名前(NULLならwのクラス)。無ければNULL。 */
+const char *TuiOptDb_Get(Win *w, const char *name, const char *optClass, const char *cls);
+/* specsと同じ並びの値の配列(無い所はNULL)。ckfreeで解放する。1つも登録が無ければNULL。 */
+const char **TuiOptDb_Values(Win *w, const OptSpec *specs);
+void TuiOptDb_Clear(App *app);
+int  TuiOption_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]);
 void TuiOpt_Free(Win *w);
 
 /*
@@ -347,6 +354,7 @@ struct App {
     Tcl_Time clickTime;
     int layoutDirty, drawDirty, scrollDirty, styleDirty, idlePending;
     char *appName;
+    struct OptDb *optDb;      /* optionコマンドの内容。空ならNULL */
 };
 
 App *TuiApp_Get(Tcl_Interp *interp);

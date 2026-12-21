@@ -43,6 +43,7 @@ add_library(tktui
     src/tktui_image.c
     src/tktui_imgfile.c
     src/tktui_library.c
+    src/tktui_optdb.c
     src/tktui_option.c
     src/tktui_scroll.c
     src/tktui_style.c

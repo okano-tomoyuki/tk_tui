@@ -1,0 +1,103 @@
+# option(オプションデータベース)
+
+proc done {} {cleanupWindows; option clear}
+proc made {w opt args} {destroy $w; {*}$args $w; $w cget $opt}
+proc readopt {text args} {
+    set f [open [makeFile {} opt.txt] w]
+    fconfigure $f -translation lf
+    puts -nonewline $f $text
+    close $f
+    option readfile [file join [temporaryDirectory] opt.txt] {*}$args
+}
+
+test option-1.1 {誤った指定} -body {
+    set r {}
+    foreach a {{} foo add {add *x} {add *x 1 zz} {add *x 1 101} {add *x 1 -1} {clear x} {get . x} {get .no x X} readfile {readfile /no/such}} {
+        catch {option {*}$a} m; lappend r $m
+    }
+    join $r \n
+} -cleanup {unset r m a} -result {wrong # args: should be "option cmd arg ?arg ...?"
+bad option "foo": must be add, clear, get, or readfile
+wrong # args: should be "option add pattern value ?priority?"
+wrong # args: should be "option add pattern value ?priority?"
+bad priority level "zz": must be widgetDefault, startupFile, userDefault, interactive, or a number between 0 and 100
+bad priority level "101": must be widgetDefault, startupFile, userDefault, interactive, or a number between 0 and 100
+bad priority level "-1": must be widgetDefault, startupFile, userDefault, interactive, or a number between 0 and 100
+wrong # args: should be "option clear "
+wrong # args: should be "option get window name class"
+bad window path name ".no"
+wrong # args: should be "option readfile fileName ?priority?"
+couldn't open "/no/such": no such file or directory}
+test option-1.2 {作るウィジェットの既定値になる。直接の指定が優先} -body {
+    option add *Button.text db; option add *Entry.width 7
+    set r [list [made .b -text button] [.b configure -text] [made .b -text button] [made .e -width entry]]
+    lappend r [made .l -text label]; button .c -text own; lappend r [.c cget -text]
+} -cleanup {done; unset r} -result {db {-text text Text {} db} db 7 {} own}
+test option-1.3 {既にあるウィジェットには効かない} -body {
+    button .b -text a; option add *Button.width 9; .b configure -text b; .b cget -width
+} -cleanup done -result 0
+test option-1.4 {別名では指定できない} -body {
+    option add *Button.bg red; made .b -bg button
+} -cleanup done -result default
+
+test option-2.1 {名前、クラス、*、アプリケーション名} -body {
+    frame .f; frame .f.g -class Foo; label .f.g.l; set r {}; set old [tk appname]; tk appname app
+    foreach p [list *f.g.l.o *f*o *Foo.l.o *Label.o *Frame.Foo.Label.O *f.l.o *g.o f.g.l.o .f.g.l.o app.f.g.l.o app*o *f..o ** {}] {
+        option clear; option add $p 1; lappend r [string length [option get .f.g.l o O]]
+    }
+    join $r ""
+} -cleanup {done; tk appname $old; unset r p old} -result 11111000011000
+test option-2.2 {優先度。同じなら後から追加した方} -body {
+    frame .f; set r {}
+    foreach {v p} {1 60 2 20 3 userDefault 4 59 5 interactive 6 startup 7 80} {option add *f.o $v $p; lappend r [option get .f o O]}
+    option add *o 8; lappend r [option get .f o O]; option add *f.o 9 widgetDefault; lappend r [option get .f o O]
+} -cleanup {done; unset r v p} -result {1 1 3 3 5 5 7 8 8}
+test option-2.3 {-classもデータベースで決められる。ttkでは効かない} -body {
+    option add *f.class Zed; option add *Zed.width 12; option add *Frame.class Q; option add *TFrame.class Q; option add *t.class Q
+    frame .f; frame .g; ttk::frame .t; list [winfo class .f] [.f cget -class] [.f cget -width] [winfo class .g] [winfo class .t]
+} -cleanup done -result {Zed Zed 12 Frame TFrame}
+test option-2.4 {ttk。見た目のオプションは名前が違うので、*backgroundでは変わらない} -body {
+    option add *TButton.text T; option add *background red; option add *TEntry.width 4
+    ttk::button .b; ttk::label .l; ttk::entry .e; ttk::frame .f; label .c
+    list [.b cget -text] [.l cget -background] [.e cget -width] [.f cget -background] [.c cget -background]
+} -cleanup done -result {T {} 4 default red}
+
+test option-3.1 {使えない値} -body {
+    option add *Label.relief zz; option add *Label.width q
+    list [catch {label .l} m] $m [lrange [split $::errorInfo \n] 0 1] [winfo exists .l]
+} -cleanup {done; unset m} -result {1 {bad relief "zz": must be flat, groove, raised, ridge, solid, or sunken} {{bad relief "zz": must be flat, groove, raised, ridge, solid, or sunken} {    (database entry for "-relief" in widget ".l")}} 0}
+test option-3.2 {どのウィジェットも、使えない値で作りかけになっても壊れない} -body {
+    foreach c {button entry spinbox listbox scale text canvas menu panedwindow labelframe ttk::button ttk::combobox ttk::treeview ttk::notebook ttk::scale} {
+        foreach o {Cursor Background Height State BorderWidth ScrollCommand TakeFocus Orient} {
+            option clear; option add *$o "a b \{"; catch {$c .w}; destroy .w
+        }
+    }
+    winfo children .
+} -cleanup {done; unset c o} -result {}
+test option-3.3 {寸法は、直接指定したときと同じ換算をする} -body {
+    set old [tktui::pixelcell]; tktui::pixelcell 8 16; option add *Frame.width 80; frame .f; pack .f; update; list [.f cget -width] [winfo width .f]
+} -cleanup {done; tktui::pixelcell {*}$old; unset old} -result {80 80}
+
+test option-4.1 {ファイル} -body {
+    readopt "! c\n# c \\\n still\n*A.b : hello  \n*long: one \\\ntwo\n*nl: a\\nb\\\\c\\101\n\n  *sp:   \\ x y\n*u: あ\n"
+    frame .f -class A; list [option get .f b B] [option get . long X] [option get . nl X] [option get . sp X] [option get . u X]
+} -cleanup done -result {{hello  } {one two} {a
+b\cA} { x y} あ}
+test option-4.2 {ファイルの誤りと優先度} -body {
+    set r {}
+    foreach t {"*a 1\n" "*a:" "*a:1" "\n*b: 2\n*c\n"} {catch {readopt $t} m; lappend r $m}
+    option add *b 3 50; readopt "*b: 4\n" 40; lappend r [option get . b B]; readopt "*b: 5\n" userDefault; lappend r [option get . b B]
+    lappend r [catch {readopt "" zz}]
+} -cleanup {done; unset r t m} -result {{missing colon on line 1} {missing value on line 1} {missing newline on line 1} {missing colon on line 3} 2 2 1}
+
+test option-5.1 {tk_setPaletteは後から作るウィジェットにも効く} -body {
+    set bg [. cget -background]; tk_setPalette #203040; button .b; ttk::frame .t; button .c -background red
+    list [.b cget -background] [.b cget -foreground] [.c cget -background] [.t cget -background] [option get . background X]
+} -cleanup {. configure -background $bg; done; unset -nocomplain bg ::tk::Palette} -result {{#203040} white red default #203040}
+test option-5.2 {comboboxの一覧} -body {
+    option add *TCombobox*Listbox.background navy; pack [ttk::combobox .c -values {a b}]; update; focus .c; key Down
+    set l [lindex [lsearch -all -inline [info commands .c.*] *.l*] 0]; $l cget -background
+} -cleanup {done; unset l} -result navy
+
+removeFile opt.txt
+rename done {}; rename made {}; rename readopt {}

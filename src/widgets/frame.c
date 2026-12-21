@@ -38,13 +38,13 @@ typedef struct Frame {
 
 #define TTK_OPTS(cls) \
     {"-borderwidth", "borderWidth", "BorderWidth", "", OPT_PIXELSUNSET, OFF(bd)}, \
-    {"-class", "class", "Class", cls, OPT_STRING, -1}, \
+    {"-class", "", "", cls, OPT_STRING, -1}, \
     {"-height", "height", "Height", "0", OPT_PIXELS, OFF(height)}, \
     {"-padding", "padding", "Pad", "", OPT_LIST, OFF(padding)}, \
     {"-relief", "relief", "Relief", "", OPT_RELIEFUNSET, OFF(relief)}, \
     {"-style", "style", "Style", "", OPT_STRING, -1}, \
     {"-width", "width", "Width", "0", OPT_PIXELS, OFF(width)}, \
-    {"-background", "background", "Background", "default", OPT_COLOR, OFF(bg)}, \
+    {"-background", "", "", "default", OPT_COLOR, OFF(bg)}, \
     IGNORED_COMMON
 
 #define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
@@ -77,7 +77,7 @@ static const OptSpec ttkLabelframeSpecs[] = {
     END
 };
 static const OptSpec separatorSpecs[] = {
-    {"-class", "class", "Class", "", OPT_STRING, -1},
+    {"-class", "", "", "", OPT_STRING, -1},
     {"-orient", "orient", "Orient", "horizontal", OPT_STRING, OFF(orient)},
     {"-style", "style", "Style", "", OPT_STRING, -1},
     IGNORED_COMMON,

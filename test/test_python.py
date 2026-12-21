@@ -348,6 +348,19 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual((rc, out), (0, "((1, 2, 3), '#010203')\n(None, None)\n((255, 255, 255), '#ffffff')\n"), err)
 
+    def test_option_database(self):
+        rc, out, err = run("""
+            import tktuiinter as tk
+            r = tk.Tk(); r.option_add("*Label.background", "#102030"); r.option_add("*Entry.width", 7)
+            r.option_add("*Font", "TkFixedFont", "startupFile")
+            l = tk.Label(r); e = tk.Entry(r); print(l["background"], e["width"], l["font"], r.option_get("nosuch", "NoSuch") == "")
+            class Panel(tk.Frame):
+                def __init__(self, master): super().__init__(master, class_="Panel")
+            r.option_add("*Panel.borderWidth", 1); print(Panel(r)["borderwidth"], tk.Frame(r)["borderwidth"], r.option_get("background", "Background") == "")
+            r.option_clear(); print(tk.Entry(r)["width"])
+            """)
+        self.assertEqual((rc, out), (0, "#102030 7 TkFixedFont True\n1 0 True\n20\n"), err)
+
     def test_scrolledtext(self):
         out = gui("""
             t = scrolledtext.ScrolledText(root, width=20, height=4)

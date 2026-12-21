@@ -462,7 +462,7 @@ static char *Dup(const char *s)
 Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
                    int objc, Tcl_Obj *const objv[])
 {
-    const char *dot = strrchr(path, '.'), *cls = wc->className;
+    const char *dot = strrchr(path, '.'), *cls = NULL;
     Win *parent = NULL, *w;
     Tcl_HashEntry *e;
     int isNew, i, isMenu = strcmp(wc->cmdName, "menu") == 0;
@@ -503,7 +503,7 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
     w->app = app;
     w->path = Dup(path);
     w->name = path[1] ? w->path + (dot - path) + 1 : w->path;
-    w->className = Dup(*cls ? cls : wc->className);
+    w->className = Dup(cls && *cls ? cls : wc->className);
     w->wc = wc;
     w->rec = ckalloc(wc->recSize);
     memset(w->rec, 0, wc->recSize);
@@ -526,6 +526,14 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
         *pp = w;
     }
     if (!app->root) app->root = w;
+    /* クラスもデータベースで指定できる。まだ決まっていないので、クラスを使った指定には当てはまらない。 */
+    if (!cls && parent && !isMenu && strncmp(wc->cmdName, "ttk::", 5) != 0) {
+        for (i = 0; wc->specs[i].name && strcmp(wc->specs[i].name, "-class") != 0; i++) {}
+        if (wc->specs[i].name && (cls = TuiOptDb_Get(w, "class", "Class", "")) != NULL && *cls) {
+            ckfree(w->className);
+            w->className = Dup(cls);
+        }
+    }
     if (wc->init) wc->init(w);
     if (TuiOpt_Init(interp, w, objc, objv) != TCL_OK) {
         Tcl_Obj *msg = Tcl_GetObjResult(interp);
@@ -774,6 +782,7 @@ static void AppDeleted(ClientData cd, Tcl_Interp *interp)
     if (app->root) TuiWin_Destroy(app->root);
     TuiBind_FreeAll(app);
     TuiStyle_FreeAll(app);
+    TuiOptDb_Clear(app);
     TuiFont_FreeAll();
     Canv_DrawFree();
     for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s))
@@ -801,7 +810,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"destroy", TuiDestroy_Cmd}, {"event", TuiEvent_Cmd}, {"focus", TuiFocus_Cmd},
         {"font", TuiFont_Cmd},
         {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"image", TuiImage_Cmd},
-        {"lower", TuiLower_Cmd},
+        {"lower", TuiLower_Cmd}, {"option", TuiOption_Cmd},
         {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},
         {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},

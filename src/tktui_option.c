@@ -395,21 +395,37 @@ static int Apply(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[
     return code;
 }
 
-int TuiSet_Init(Tcl_Interp *interp, OptSet *set)
+/* 既定値を入れる。wがNULLでなければ、optionコマンドで登録された値を既定値より優先する。 */
+static int InitSet(Tcl_Interp *interp, OptSet *set, Win *w)
 {
     const OptSpec *sp = set->specs;
-    int i, n = Count(sp);
+    const char **db = w ? TuiOptDb_Values(w, sp) : NULL;
+    int i, n = Count(sp), code = TCL_OK;
 
     set->opts = (Tcl_Obj **)ckalloc(sizeof(Tcl_Obj *) * (size_t)(n + 1));
     memset(set->opts, 0, sizeof(Tcl_Obj *) * (size_t)(n + 1));
     TuiFont_Watch(set);
     for (i = 0; i < n; i++) {
+        const char *v = db ? db[i] : NULL;
         if (sp[i].type == OPT_SYNONYM) continue;
+        if (w && strcmp(sp[i].name, "-class") == 0) v = strcmp(w->className, w->wc->className) != 0 ? w->className : NULL;
+        if (v) {
+            SetObj(set, i, Tcl_NewStringObj(v, -1));
+            if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) == TCL_OK) continue;
+            /* 作りかけのまま片付けられるように、失敗しても残りの値は入れておく。 */
+            if (code == TCL_OK)
+                Tcl_AppendObjToErrorInfo(interp, Tcl_ObjPrintf(
+                    "\n    (database entry for \"%s\" in widget \"%s\")", sp[i].name, w->path));
+            code = TCL_ERROR;
+        }
         SetObj(set, i, Default(&sp[i]));
-        if (Parse(interp, set, &sp[i], set->opts[i]) != TCL_OK) return TCL_ERROR;
+        if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) != TCL_OK) code = TCL_ERROR;
     }
-    return TCL_OK;
+    if (db) ckfree((char *)db);
+    return code;
 }
+
+int TuiSet_Init(Tcl_Interp *interp, OptSet *set) { return InitSet(interp, set, NULL); }
 
 void TuiSet_Free(OptSet *set)
 {
@@ -564,7 +580,7 @@ static void WinChanged(Win *w)
 int TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
     OptSet set = WinSet(w);
-    int code = TuiSet_Init(interp, &set);
+    int code = InitSet(interp, &set, w);
     w->opts = set.opts;
     if (code == TCL_OK) code = Apply(interp, &set, objc, objv, 0, WinApplied, w);
     if (code == TCL_OK) WinChanged(w);
