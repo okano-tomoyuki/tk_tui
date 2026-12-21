@@ -239,16 +239,32 @@ static void Display(Win *w, Draw *d)
     Parts p = Layout(w, NULL);
     int pos = ValueToPos(s, p, s->value), dim = w->state & ST_DISABLED ? TUI_DIM : 0, attr = s->attr | dim;
     int i, end = p.start + p.len, last = -1, num = NumberW(w);
+    int fg = s->fg, bg = s->bg, trough = s->trough >= 0 ? s->trough : s->bg, sfg, sbg;
+    unsigned on = 0;
     char buf[400];
 
-    TuiDraw_Fill(d, 0, 0, w->w, w->h, s->fg, s->bg, 0);
-    if (p.start) TuiDraw_Box(d, 0, 0, w->w, w->h, s->relief, s->fg, s->bg, 0);
+    if (IsTtk(w)) {
+        const char *style = TuiStyle_Name(w, "");
+        bg = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+        trough = TuiStyle_Color(style, "-troughcolor", w->state, 0, NULL);
+        if (trough < 0) trough = bg;
+        sbg = TuiStyle_Color(style, "-background", w->state, STYLE_NOROOT, &on);
+        if (sbg < 0) sbg = trough;
+        sfg = TuiStyle_Contrast(sbg);
+        fg = TuiStyle_Contrast(trough);
+    } else {
+        sfg = fg;
+        sbg = bg;
+    }
+
+    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, 0);
+    if (p.start) TuiDraw_Box(d, 0, 0, w->w, w->h, s->relief, fg, bg, 0);
     for (i = p.start; i < end; i++) {
         int x = s->vertical ? p.trough : i, y = s->vertical ? i : p.trough;
-        TuiDraw_Char(d, x, y, s->vertical ? 0x2502 : 0x2500, s->fg, s->trough >= 0 ? s->trough : s->bg, TUI_DIM);
+        TuiDraw_Char(d, x, y, s->vertical ? 0x2502 : 0x2500, fg, trough, TUI_DIM);
     }
-    TuiDraw_Text(d, s->vertical ? p.trough : pos, s->vertical ? pos : p.trough, "[]", 2, s->fg, s->bg,
-                 w->state & ST_DISABLED ? TUI_DIM : w->state & ST_FOCUS ? TUI_REVERSE : TUI_BOLD);
+    TuiDraw_Text(d, s->vertical ? p.trough : pos, s->vertical ? pos : p.trough, "[]", 2, sfg, sbg,
+                 w->state & ST_DISABLED ? TUI_DIM : (w->state & ST_FOCUS) && !(on & ST_FOCUS) ? TUI_REVERSE : TUI_BOLD);
     if (p.label >= 0)
         TuiDraw_Text(d, s->vertical ? p.label : p.start, s->vertical ? p.start : p.label,
                      s->label, (int)strlen(s->label), s->fg, s->bg, attr);

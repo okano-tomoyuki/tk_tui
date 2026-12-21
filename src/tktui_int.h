@@ -62,7 +62,7 @@ void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg
 typedef enum OptType {
     OPT_STRING, OPT_DOUBLE, OPT_PIXELS, OPT_INT, OPT_BOOL, OPT_COLOR, OPT_ANCHOR,
     OPT_JUSTIFY, OPT_RELIEF, OPT_STATE, OPT_FONT,
-    OPT_BOOLUNSET, OPT_JUSTIFYUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
+    OPT_BOOLUNSET, OPT_JUSTIFYUNSET, OPT_PIXELSUNSET, OPT_RELIEFUNSET,   /* 空文字列を「未指定」(-1)として受け付ける */
     OPT_IMAGE,                         /* 画像の名前(文字列として書き込む)。存在を確かめ、使用数を数える */
     OPT_IMAGES,                        /* ttkの形式。「画像 ?状態 画像 ...?」 */
     OPT_IMAGESLAZY,                    /* 同じ形式だが、存在は確かめない(ttk::treeviewの見出しやタグ) */
@@ -149,6 +149,7 @@ int  TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical);
 /* from..toの値をstep刻みで表すのに足りる書式。digitsが正なら、その有効桁数にする。 */
 void TuiGet_NumberFormat(char buf[32], double from, double to, double step, int digits);
 int  TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4]);  /* ttkの-padding。左上右下 */
+int  TuiState_Spec(Tcl_Interp *interp, Tcl_Obj *spec, unsigned *on, unsigned *off);  /* 「active !disabled」など */
 int  TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *const objv[]);
 int  TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
 extern const char *const tuiAnchorNames[];
@@ -180,6 +181,31 @@ void TuiFont_Unwatch(const OptSet *set);
 void TuiFont_FreeAll(void);
 void Canv_DrawFree(void);
 Tcl_ObjCmdProc TuiImage_Cmd, TuiImageCell_Cmd, TuiImageText_Cmd;
+
+/* ------------------------------------------------------------ ttk::style */
+
+#define STYLE_NOROOT  1       /* 「.」の設定は使わない */
+#define STYLE_MAPONLY 2       /* mapだけを調べる */
+
+/* 既定でない見た目。onは、mapのどの状態の条件で決まったか。反転などの既定の示し方を、代わりにやめるのに使う。 */
+typedef struct TuiLook { int fg, bg, attr; unsigned on; } TuiLook;
+
+/* 以下のstyleは、TuiStyle_Nameの結果。 */
+const char *TuiStyle_Name(Win *w, const char *part);                   /* partは".Heading"など。数回呼ぶまで有効 */
+int  TuiStyle_Check(Tcl_Interp *interp, Win *w);                       /* -styleに合う配置があるか */
+Tcl_Obj *TuiStyle_Find(const char *style, const char *option, unsigned state, int flags, unsigned *on);
+int  TuiStyle_Color(const char *style, const char *option, unsigned state, int flags, unsigned *on);
+int  TuiStyle_Contrast(int bg);                                        /* bgの上で読める文字の色 */
+/* fgとbgは、ウィジェットのオプションで決まっている色。なければ-1。 */
+TuiLook TuiStyle_Look(const char *style, unsigned state, int fg, int bg);
+/* reliefとbdも、決まっていなければ-1。枠が無いときはRELIEF_FLATを返す。 */
+int  TuiStyle_Relief(const char *style, unsigned state, int dflt, int relief, int bd);
+const char *TuiStyle_String(const char *style, const char *option, unsigned state);   /* 無ければ空文字列 */
+int  TuiStyle_Has(const char *style, const char *element);             /* 配置に部品があるか */
+int  TuiStyle_Empty(const char *style);                                /* 配置が空(null)か */
+void TuiStyle_Init(void);
+void TuiStyle_FreeAll(App *app);
+Tcl_ObjCmdProc TuiStyle_Cmd;
 
 /* ---------------------------------------------------------- ウィジェット */
 
@@ -318,7 +344,7 @@ struct App {
     unsigned buttons;
     int clickCount, clickX, clickY, clickButton;
     Tcl_Time clickTime;
-    int layoutDirty, drawDirty, scrollDirty, idlePending;
+    int layoutDirty, drawDirty, scrollDirty, styleDirty, idlePending;
     char *appName;
 };
 

@@ -45,6 +45,7 @@ add_library(tktui
     src/tktui_library.c
     src/tktui_option.c
     src/tktui_scroll.c
+    src/tktui_style.c
     src/tktui_text.c
     src/tktui_wm.c
     src/widgets/button.c

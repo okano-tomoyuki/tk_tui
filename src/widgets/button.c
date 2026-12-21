@@ -1,4 +1,5 @@
 /* button.c -- label / button / menubutton / checkbutton / radiobutton と、それぞれのttk版 */
+#include <stdlib.h>
 #include <string.h>
 #include "../tktui_int.h"
 
@@ -105,13 +106,13 @@ static const OptSpec ttkMenubuttonSpecs[] = { TTK_OPTS("ttk::takefocus"), MENU_O
 static const OptSpec ttkLabelSpecs[] = {
     TTK_OPTS("0"),
     {"-anchor", "anchor", "Anchor", "w", OPT_ANCHOR, OFF(anchor)},
-    {"-background", "frameColor", "FrameColor", "default", OPT_COLOR, OFF(bg)},
-    {"-borderwidth", "borderWidth", "BorderWidth", "1", OPT_PIXELS, OFF(bd)},
+    {"-background", "frameColor", "FrameColor", "", OPT_COLOR, OFF(bg)},
+    {"-borderwidth", "borderWidth", "BorderWidth", "", OPT_PIXELSUNSET, OFF(bd)},
     {"-font", "font", "Font", "", OPT_FONT, OFF(attr)},
-    {"-foreground", "textColor", "TextColor", "default", OPT_COLOR, OFF(fg)},
+    {"-foreground", "textColor", "TextColor", "", OPT_COLOR, OFF(fg)},
     {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)},
-    {"-relief", "relief", "Relief", "flat", OPT_RELIEF, OFF(relief)},
-    {"-wraplength", "wrapLength", "WrapLength", "0", OPT_PIXELS, OFF(wrap)},
+    {"-relief", "relief", "Relief", "", OPT_RELIEFUNSET, OFF(relief)},
+    {"-wraplength", "wrapLength", "WrapLength", "", OPT_PIXELS, OFF(wrap)},
     END
 };
 static const OptSpec ttkButtonSpecs[] = {
@@ -147,9 +148,8 @@ static void Init(Win *w)
     b->fg = b->bg = b->activeFg = b->activeBg = b->disabledFg = TUI_DEFAULT_COLOR;
     /* ttkに無いオプションは、ここで決めた値がそのまま使われる。 */
     b->anchor = IS_BUTTON(w->wc->kind) ? ANCHOR_CENTER : ANCHOR_W;
-    b->relief = IS_BUTTON(w->wc->kind) ? RELIEF_RAISED : RELIEF_FLAT;
     b->justify = JUSTIFY_LEFT;
-    b->bd = 1;
+    b->relief = b->bd = -1;
 }
 
 static void UpdateText(Win *w, const char *value)
@@ -200,16 +200,27 @@ static int Configured(Tcl_Interp *interp, Win *w)
     return TCL_OK;
 }
 
-/* 文字列の外側に確保する幅と高さ(枠・括弧・余白)。 */
-static void Margins(const Win *w, const Button *b, int *mx, int *my)
+/* 枠の種類。無ければRELIEF_FLAT。 */
+static int Relief(Win *w)
 {
-    int box = !IS_BUTTON(w->wc->kind) && b->bd > 0 && b->relief != RELIEF_FLAT;
+    const Button *b = (const Button *)w->rec;
+    if (!IsTtk(w)) return b->bd > 0 ? b->relief : RELIEF_FLAT;
+    return TuiStyle_Relief(TuiStyle_Name(w, ""), w->state, IS_BUTTON(w->wc->kind) ? RELIEF_RAISED : RELIEF_FLAT,
+                           b->relief, b->bd);
+}
+
+/* 文字列の外側に確保する幅と高さ(枠・括弧・余白)。 */
+static void Margins(Win *w, const Button *b, int *mx, int *my)
+{
+    int box = !IS_BUTTON(w->wc->kind) && Relief(w) != RELIEF_FLAT;
     int px = 0, py = 0;
-    if (*b->padding) {
+    const char *padding = *b->padding || !IsTtk(w) ? b->padding
+                        : TuiStyle_String(TuiStyle_Name(w, ""), "-padding", w->state);
+    if (*padding) {
         /* ラベル類の-paddingは左右・上下それぞれ最初の値を使う。 */
         Tcl_Size n;
         const char **v;
-        if (Tcl_SplitList(NULL, b->padding, &n, &v) == TCL_OK) {
+        if (Tcl_SplitList(NULL, padding, &n, &v) == TCL_OK) {
             Tcl_Obj *o;
             if (n > 0) {
                 o = Tcl_NewStringObj(v[0], -1);
@@ -254,14 +265,15 @@ static void Measure(Win *w)
     Button *b = (Button *)w->rec;
     TextLayout tl;
     Compound c;
-    int tw, th, mx, my, pixels = !IsTtk(w) && Image(w) != NULL;   /* 画像があると、大きさの単位が文字でなくなる */
+    int tw, th, mx, my, width = b->width, pixels = !IsTtk(w) && Image(w) != NULL;   /* 画像があると、大きさの単位が文字でなくなる */
     TuiText_Layout(&tl, b->text, b->wrap);
     c = Arrange(w, Image(w), &tl);
     tw = c.w;
     th = c.h;
     TuiText_Free(&tl);
-    if (b->width > 0) tw = pixels ? TuiCell_Size(b->width, PX_W) : b->width;
-    else if (b->width < 0 && tw < -b->width) tw = -b->width;   /* ttk: 負値は最小幅 */
+    if (width == 0 && IsTtk(w)) width = atoi(TuiStyle_String(TuiStyle_Name(w, ""), "-width", w->state));
+    if (width > 0) tw = pixels ? TuiCell_Size(width, PX_W) : width;
+    else if (width < 0 && tw < -width) tw = -width;   /* ttk: 負値は最小幅 */
     if (b->height > 0) th = pixels ? TuiCell_Size(b->height, PX_H) : b->height;
     Margins(w, b, &mx, &my);
     w->ownW = tw + IndicatorWidth(w) + 2 * mx + (w->wc->kind == KIND_MENU ? 2 : 0);
@@ -272,12 +284,27 @@ static void Display(Win *w, Draw *d)
 {
     Button *b = (Button *)w->rec;
     int kind = w->wc->kind, ind = IndicatorWidth(w), fg = b->fg, bg = b->bg, attr = b->attr;
-    int fill = 0, mx, my, x, y, i, reverse = 0;
+    int fill = 0, mx, my, x, y, i, reverse = 0, relief = Relief(w), anchor = b->anchor, justify = b->justify;
     TextLayout tl;
     TuiImage *img = Image(w);
     Compound c;
 
-    if (w->state & ST_DISABLED) {
+    if (IsTtk(w)) {
+        const char *style = TuiStyle_Name(w, ""), *s = TuiOpt_Get(w, "-font");
+        TuiLook k = TuiStyle_Look(style, w->state, fg, bg);
+        fg = k.fg;
+        bg = k.bg;
+        if (!s || !*s) attr = k.attr;
+        if (w->state & ST_DISABLED) attr |= k.on & ST_DISABLED ? 0 : TUI_DIM;
+        else if (w->state & (ST_ACTIVE | ST_PRESSED)) reverse = kind != KIND_LABEL && !(k.on & (ST_ACTIVE | ST_PRESSED));
+        if ((w->state & ST_FOCUS) && kind != KIND_LABEL && !(k.on & ST_FOCUS)) reverse = 1;
+        if (kind != KIND_LABEL) {
+            Tcl_Obj *o = TuiStyle_Find(style, "-anchor", w->state, 0, NULL);
+            if (o) TuiGet_Anchor(NULL, o, &anchor);
+            s = TuiStyle_String(style, "-justify", w->state);
+            justify = *s == 'r' ? JUSTIFY_RIGHT : *s == 'c' ? JUSTIFY_CENTER : JUSTIFY_LEFT;
+        }
+    } else if (w->state & ST_DISABLED) {
         if (b->disabledFg >= 0) fg = b->disabledFg; else attr |= TUI_DIM;
     } else if (w->state & (ST_ACTIVE | ST_PRESSED)) {
         if (b->activeFg >= 0 || b->activeBg >= 0) {
@@ -287,14 +314,14 @@ static void Display(Win *w, Draw *d)
             reverse = 1;
         }
     }
-    if ((w->state & ST_FOCUS) && kind != KIND_LABEL) reverse = 1;
+    if (!IsTtk(w) && (w->state & ST_FOCUS) && kind != KIND_LABEL) reverse = 1;
     if (IS_BUTTON(kind) && reverse) { attr |= TUI_REVERSE; fill = TUI_REVERSE; }
 
     TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, fill);
     Margins(w, b, &mx, &my);
-    if (b->relief != RELIEF_FLAT && b->bd > 0) {
+    if (relief != RELIEF_FLAT) {
         if (!IS_BUTTON(kind) || (w->h >= 3 && w->w >= 4)) {
-            TuiDraw_Box(d, 0, 0, w->w, w->h, b->relief, fg, bg, fill);
+            TuiDraw_Box(d, 0, 0, w->w, w->h, relief, fg, bg, fill);
         } else if (w->w >= 2) {
             TuiDraw_Char(d, 0, (w->h - 1) / 2, '[', fg, bg, attr);
             TuiDraw_Char(d, w->w - 1, (w->h - 1) / 2, ']', fg, bg, attr);
@@ -303,7 +330,7 @@ static void Display(Win *w, Draw *d)
     TuiText_Layout(&tl, b->text, b->wrap);
     c = Arrange(w, img, &tl);
     if (kind == KIND_MENU) TuiDraw_Char(d, w->w - mx - 1, (w->h - 1) / 2, 'v', fg, bg, attr & ~TUI_UNDERLINE);
-    TuiAnchor_Place(b->anchor, w->w - 2 * mx - (kind == KIND_MENU ? 2 : 0), w->h - 2 * my, c.w + ind, c.h, &x, &y);
+    TuiAnchor_Place(anchor, w->w - 2 * mx - (kind == KIND_MENU ? 2 : 0), w->h - 2 * my, c.w + ind, c.h, &x, &y);
     x += mx;
     y += my;
     /* 入り切らないときは先頭を見せる。 */
@@ -324,8 +351,8 @@ static void Display(Win *w, Draw *d)
     y += c.ty;
     for (i = 0; i < tl.count && c.text; i++) {
         const TextLine *ln = &tl.lines[i];
-        int lx = b->justify == JUSTIFY_LEFT ? 0
-               : b->justify == JUSTIFY_RIGHT ? tl.width - ln->width : (tl.width - ln->width) / 2;
+        int lx = justify == JUSTIFY_LEFT ? 0
+               : justify == JUSTIFY_RIGHT ? tl.width - ln->width : (tl.width - ln->width) / 2;
         TuiDraw_Text(d, x + lx, y + i, ln->s, ln->bytes, fg, bg, attr);
         if (b->underline >= 0) {
             const char *u = TuiUtf_At(b->text, b->underline);

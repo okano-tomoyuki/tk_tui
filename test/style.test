@@ -1,0 +1,181 @@
+# ttk::style
+
+# 位置(ウィンドウ内)のセルの {文字色 背景色 属性}
+proc look {w {x 0} {y 0}} {
+    update
+    set c [tktui::cell [expr {[winfo rootx $w] + $x}] [expr {[winfo rooty $w] + $y}]]
+    list [dict get $c fg] [dict get $c bg] [dict get $c attrs]
+}
+proc line {w {y 0}} {
+    update
+    string range [lindex [tktui::screen] [expr {[winfo rooty $w] + $y}]] [winfo rootx $w] \
+        [expr {[winfo rootx $w] + [winfo width $w] - 1}]
+}
+# テストごとに新しいテーマを使い、設定を残さない。
+set n 0
+proc fresh {} {ttk::style theme use [ttk::style theme create t[incr ::n]]}
+proc done {} {cleanupWindows; ttk::style theme use default; update}
+
+test style-1.1 {configure} -setup fresh -body {
+    ttk::style configure A.B -x 1 -y {a b}
+    list [ttk::style configure A.B] [ttk::style configure A.B -x] [ttk::style configure A.B -z] [ttk::style configure B]
+} -cleanup done -result {{-x 1 -y {a b}} 1 {} {}}
+test style-1.2 {検索の順。mapは、持っている最も近いスタイルだけを調べる} -setup fresh -body {
+    ttk::style configure . -x root; ttk::style configure B -x b; ttk::style map B -x {active m1 {focus !selected} m2}
+    set r {}
+    foreach {s st} {Z {} C.B {} B active A.C.B focus B {focus selected}} {lappend r [ttk::style lookup $s -x $st]}
+    ttk::style map A.B -x {pressed p}
+    lappend r [ttk::style lookup A.B -x active] [ttk::style lookup B -y {} dflt] [ttk::style lookup B -y]
+} -cleanup {done; unset r} -result {root b m1 m2 b b dflt {}}
+test style-1.3 {エラー} -setup fresh -body {
+    foreach c {{} {foo} {configure} {configure A -a 1 -b} {map A -a x} {map A -a {zz 1}} {lookup A} {lookup A -x zz}} {
+        catch {ttk::style {*}$c} m; lappend r $m
+    }
+    set r
+} -cleanup {done; unset r} -result {{wrong # args: should be "ttk::style option ?arg ...?"} {bad command "foo": must be configure, map, lookup, layout, theme, or element} {wrong # args: should be "ttk::style configure style ?-option ?value...??"} {wrong # args: should be "ttk::style configure style ?-option ?value...??"} {State map must have an even number of elements} {Invalid state name zz} {wrong # args: should be "ttk::style lookup style -option ?state? ?default?"} {Invalid state name zz}}
+test style-1.4 {テーマ} -body {
+    ttk::style theme create T1 -parent clam -settings {ttk::style configure X -a 1; set ::in [ttk::style theme use]}
+    set r [list $::in [ttk::style theme use] [ttk::style lookup X -a]]
+    ttk::setTheme T1
+    lappend r [ttk::style theme use] [ttk::style lookup X -a] $ttk::currentTheme [catch {ttk::setTheme vista} m] $m
+    ttk::setTheme default
+    foreach t {default clam alt classic} {lappend r [expr {$t in [ttk::themes]}]}
+    lappend r [catch {ttk::style theme use vista} m] $m
+} -cleanup {unset r ::in} -result {T1 default {} T1 1 T1 1 {can't find package ttk::theme::vista} 1 1 1 1 1 {theme "vista" doesn't exist}}
+test style-1.5 {配置と部品} -setup fresh -body {
+    ttk::style layout TT {a -children {b -side left c -sticky ew} -border 1}
+    list [ttk::style layout TT] [catch {ttk::style layout Nope} m] $m [lindex [ttk::style layout My.TButton] 0] \
+        [ttk::style element options Button.border] [catch {ttk::style element create e zz} m] $m
+} -cleanup done -result {{a -sticky nswe -border 1 -children {b -side left -sticky nswe c -sticky we}} 1 {Layout Nope not found} Button.border {-background -borderwidth -relief} 1 {No such element type zz}}
+test style-1.6 {-styleの確認} -body {
+    set r [list [catch {ttk::button .a -style My.Nope} m] $m [winfo exists .a]]
+    ttk::button .b; lappend r [catch {.b configure -style Nope}] [.b cget -style]
+    ttk::scrollbar .s -style My.Vertical.TScrollbar
+    lappend r [catch {ttk::scrollbar .s2 -style My.TScrollbar} m] $m
+} -cleanup {done; unset r} -result {1 {Layout My.Nope not found} 0 1 {} 1 {Layout Vertical.My.TScrollbar not found}}
+test style-1.7 {<<ThemeChanged>>は、まとめて1回} -setup fresh -body {
+    pack [ttk::frame .f]; update; set ::got {}
+    bind .f <<ThemeChanged>> {lappend ::got %W}
+    ttk::style configure . -x 1; ttk::style configure . -x 2; update
+    set ::got
+} -cleanup {done; unset ::got} -result .f
+
+test style-1.8 {通知の中で設定しても、通知は繰り返さない} -setup fresh -body {
+    set ::got 0; set old [bind .]
+    bind . <<ThemeChanged>> {if {"%W" eq "."} {incr ::got; if {$::got < 9} {ttk::style configure X -a $::got}}}
+    ttk::style configure X -a 0; update; update
+    set ::got
+} -cleanup {bind . <<ThemeChanged>> {}; done; unset ::got old} -result 1
+test style-1.9 {tk_setPalette} -body {
+    set bg [. cget -background]
+    button .b; button .c -background red; tk_setPalette #202020
+    set r [list [.b cget -background] [.b cget -foreground] [.c cget -background] [. cget -background]]
+    tk_setPalette background white foreground navy
+    lappend r [.b cget -background] [.b cget -foreground] [catch {tk_setPalette foreground red} m] $m
+} -cleanup {. configure -background $bg; cleanupWindows; unset r bg} -result {{#202020} white red #202020 white navy 1 {must specify a background color}}
+
+test style-2.1 {色。背景だけなら、読める文字の色にする} -setup fresh -body {
+    pack [ttk::label .l -text A] [ttk::label .m -text B -style Dark.TLabel] [ttk::label .n -text C -foreground red]
+    ttk::style configure TLabel -background white
+    ttk::style configure Dark.TLabel -background #000040
+    list [look .l] [look .m] [look .n]
+} -cleanup done -result {{{#000000} #ffffff {}} {{#ffffff} #000040 {}} {{#ff0000} #ffffff {}}}
+test style-2.2 {設定しなければ、端末の色のまま} -body {
+    ttk::style theme use clam
+    pack [ttk::button .b -text A] [ttk::entry .e]
+    list [look .b] [look .e] [ttk::style lookup TButton -background]
+} -cleanup done -result {{default default {}} {default default underline} {}}
+test style-2.3 {フォーカスは反転。mapで指定したときだけ、その色にする} -setup fresh -body {
+    pack [ttk::button .b -text A]; focus .b
+    ttk::style configure TButton -background blue
+    set r [list [look .b]]
+    ttk::style map TButton -background {pressed red focus green}
+    lappend r [look .b]
+    .b state pressed; lappend r [look .b]
+} -cleanup {done; unset r} -result {{{#ffffff} #0000ff reverse} {{#ffffff} #008000 {}} {{#ffffff} #ff0000 reverse}}
+test style-2.4 {disabled} -setup fresh -body {
+    pack [ttk::button .b -text A -state disabled]
+    set r [list [look .b]]
+    ttk::style map TButton -foreground {disabled gray50}
+    lappend r [look .b]
+} -cleanup {done; unset r} -result {{default default dim} {{#808080} default {}}}
+test style-2.5 {文字飾りと配置} -setup fresh -body {
+    ttk::style configure TButton -font {Arial 9 bold} -anchor w -width 8 -padding {1 1} -relief flat
+    pack [ttk::button .b -text AB]
+    list [look .b 3 1] [line .b 1] [winfo reqwidth .b] [winfo reqheight .b]
+} -cleanup done -result {{default default bold} {   AB         } 14 3}
+test style-2.10 {「.」の-reliefは、枠を消さない} -setup fresh -body {
+    ttk::style configure . -relief flat -borderwidth 0
+    pack [ttk::button .b -text AB]; line .b
+} -cleanup done -result {[ AB ]}
+test style-2.6 {後から変えると、大きさも変わる} -setup fresh -body {
+    pack [ttk::button .b -text AB]; update; set r [winfo width .b]
+    ttk::style configure TButton -width 20; lappend r [winfo reqwidth .b]; update; lappend r [winfo width .b]
+} -cleanup {done; unset r} -result {6 24 24}
+test style-2.7 {frameとlabelframe} -setup fresh -body {
+    ttk::style configure TFrame -background red -padding 2 -relief solid
+    ttk::style configure TLabelframe -background blue
+    ttk::style configure TLabelframe.Label -foreground yellow -font {Arial 9 italic}
+    pack [ttk::frame .f]; pack [ttk::label .f.l -text x]; pack [ttk::labelframe .g -text Title]; pack [ttk::label .g.l -text x]
+    list [look .f 1 1] [winfo reqwidth .f] [look .g 2 0] [look .g 0 0]
+} -cleanup done -result {{{#ffffff} #ff0000 {}} 7 {{#ffff00} #0000ff italic} {{#ffffff} #0000ff {}}}
+test style-2.8 {入力欄} -setup fresh -body {
+    ttk::style configure TEntry -fieldbackground white -selectbackground blue
+    ttk::style map TEntry -fieldbackground {readonly gray}
+    pack [ttk::entry .e -width 5]; .e insert 0 abc; .e selection range 0 1
+    set r [list [look .e 0] [look .e 1]]
+    .e state readonly; lappend r [look .e 1]
+    ttk::style configure . -background black; pack [ttk::combobox .c]; lappend r [look .c 1]
+} -cleanup {done; unset r} -result {{{#ffffff} #0000ff {}} {{#000000} #ffffff {}} {{#000000} #bebebe {}} {{#ffffff} #000000 underline}}
+test style-2.9 {溝と動く部分。「.」の背景は溝だけに使う} -setup fresh -body {
+    pack [ttk::progressbar .p -value 50] [ttk::scrollbar .s -orient horizontal] [ttk::scale .c] -fill x; .s set .5 1
+    ttk::style configure . -background black
+    set r [list [look .p] [look .s] [look .s [expr {[winfo width .s] - 1}]] [look .c]]
+    ttk::style configure Horizontal.TProgressbar -background green -troughcolor gray
+    ttk::style configure Horizontal.TScrollbar -background red -troughcolor gray
+    ttk::style configure TScale -background blue
+    lappend r [look .p] [look .p [expr {[winfo width .p] - 1}]] [look .s] [look .s [expr {[winfo width .s] - 1}]] [look .c]
+} -cleanup {done; unset r} -result {{{#ffffff} #000000 {}} {{#ffffff} #000000 dim} {{#ffffff} #000000 reverse} {{#ffffff} #000000 bold} {{#008000} #bebebe {}} {{#000000} #bebebe dim} {{#000000} #bebebe dim} {default #ff0000 {}} {{#ffffff} #0000ff bold}}
+
+proc tabs args {
+    pack [ttk::notebook .n {*}$args]
+    foreach i {1 2} {.n add [frame .n.$i -width 20 -height 1] -text T$i}
+}
+test style-3.1 {notebookの見出し} -setup fresh -body {
+    ttk::style configure TNotebook -background #101010
+    ttk::style configure TNotebook.Tab -background gray -padding {2 5}
+    ttk::style map TNotebook.Tab -background {selected white}
+    tabs
+    list [line .n] [look .n 3] [look .n 12] [look .n 21]
+} -cleanup done -result {{┌[  T1  ]─   T2   ───┐} {{#000000} #ffffff bold} {{#000000} #bebebe {}} {{#ffffff} #101010 {}}}
+test style-3.2 {見出しを隠す。切り替えはできる} -setup fresh -body {
+    ttk::style layout Tabless.TNotebook.Tab null
+    tabs -style Tabless.TNotebook
+    set r [list [line .n] [.n index @2,0]]
+    .n select 1; update; lappend r [winfo ismapped .n.2]
+} -cleanup {done; unset r} -result {┌────────────────────┐ {} 1}
+
+proc tree args {
+    pack [ttk::treeview .t -columns a -show headings -height 4 {*}$args]
+    .t heading a -text Head; .t column a -width 10
+    foreach i {1 2 3} {.t insert {} end -id $i -values r$i}
+}
+test style-3.3 {treeview。mapはタグより優先する} -setup fresh -body {
+    ttk::style configure Treeview -background white -fieldbackground gray
+    ttk::style configure Treeview.Heading -background navy
+    ttk::style map Treeview -background {selected orange}
+    tree
+    .t item 2 -tags x; .t item 3 -tags x; .t tag configure x -background red; .t selection set 3
+    list [look .t 1 1] [look .t 1 2] [look .t 1 3] [look .t 1 4] [look .t 1 5]
+} -cleanup done -result {{{#ffffff} #000080 underline} {{#000000} #ffffff {}} {{#ffffff} #ff0000 {}} {{#000000} #ffa500 {}} {{#000000} #bebebe {}}}
+test style-3.4 {treeviewの枠を消す} -setup fresh -body {
+    tree; update; set r [list [winfo reqwidth .t] [winfo reqheight .t]]
+    ttk::style layout Treeview {Treeview.treearea -sticky nswe}
+    lappend r [winfo reqwidth .t] [winfo reqheight .t] [line .t 1] [.t identify row 1 1] [.t bbox 1]
+} -cleanup {done; unset r} -result {12 7 10 5 {r1        } 1 {0 1 10 1}}
+test style-3.5 {treeviewで選んだ行は、色の指定が無ければ反転} -setup fresh -body {
+    ttk::style configure Treeview -background white; tree; .t selection set 1
+    look .t 1 2
+} -cleanup done -result {{#000000} #ffffff reverse}
+
+rename look {}; rename line {}; rename fresh {}; rename done {}; rename tabs {}; rename tree {}; unset n

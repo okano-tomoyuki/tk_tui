@@ -243,6 +243,38 @@ class Widgets(unittest.TestCase):
             """)
         self.assertEqual(out, "('str', 'a.txt', True) Text\n''\n['a.txt']\n('str', 'n.txt', True)\nTrue\n")
 
+    def test_style(self):
+        out = gui("""
+            s = ttk.Style()
+            print(sorted(s.theme_names()), s.theme_use())
+            s.theme_use("clam")
+            print(s.theme_use())
+            s.configure("My.TButton", background="#102030", padding=(1, 0), font=("Arial", 9, "bold"))
+            s.map("My.TButton", background=[("disabled", "red"), ("!disabled", "active", "#405060")])
+            print(s.lookup("My.TButton", "background"), s.lookup("My.TButton", "background", ["active"]))
+            print(s.map("My.TButton", "background"), s.configure("My.TButton", "padding"))
+            print(s.configure("My.TButton")["background"], repr(s.lookup("TFrame", "nosuch")))
+            print(s.layout("TButton")[0][0], "border" in s.element_names(), s.element_options("Button.border"))
+            s.layout("Plain.TNotebook.Tab", [])
+            s.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+            print(s.layout("Plain.TNotebook.Tab"), s.layout("Treeview"))
+            s.theme_create("mine", parent="clam", settings={"TLabel": {"configure": {"foreground": "blue"}}})
+            s.theme_use("mine")
+            print(s.lookup("TLabel", "foreground"))
+            b = ttk.Button(root, text="x")
+            try:
+                b.configure(style="No.Such")
+            except tk.TclError as e:
+                print(e)
+            print(repr(str(b.cget("style"))))
+            """)
+        self.assertEqual(out.splitlines(), [
+            "['alt', 'clam', 'classic', 'default'] default", "clam", "#102030 #405060",
+            "[('disabled', 'red'), ('!disabled', 'active', '#405060')] 1 0", "#102030 ''",
+            "Button.border True ('background', 'borderwidth', 'relief')",
+            "[('null', {'sticky': 'nswe'})] [('Treeview.treearea', {'sticky': 'nswe'})]",
+            "blue", "Layout No.Such not found", "''"])
+
     def test_canvas_and_treeview(self):
         out = gui("""
             c = tk.Canvas(root, width=160, height=64)

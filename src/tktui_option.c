@@ -274,6 +274,9 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
     }
     ip = sp->offset >= 0 ? (int *)(void *)((char *)set->rec + sp->offset) : &tmp;
     switch (sp->type) {
+    case OPT_PIXELSUNSET:
+        if (!*s) { *ip = -1; return TCL_OK; }
+        return TuiGet_Pixels(interp, val, AxisOf(sp->name), ip);
     case OPT_PIXELS:
         if (!*s) { *ip = 0; return TCL_OK; }
         return TuiGet_Pixels(interp, val, AxisOf(sp->name), ip);
@@ -290,6 +293,9 @@ static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_O
     case OPT_COLOR:   return TuiGet_Color(interp, s, ip);
     case OPT_ANCHOR:  return TuiGet_Anchor(interp, val, ip);
     case OPT_JUSTIFY: return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
+    case OPT_RELIEFUNSET:
+        if (!*s) { *ip = -1; return TCL_OK; }
+        return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
     case OPT_RELIEF:  return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
     case OPT_FONT:
         if (!*s && !*sp->def) { *ip = 0; return TCL_OK; }   /* 既定が空の所では、空は「指定なし」 */
@@ -545,7 +551,8 @@ static OptSet WinSet(Win *w)
 static int WinApplied(Tcl_Interp *interp, void *cd)
 {
     Win *w = (Win *)cd;
-    return w->wc->configured ? w->wc->configured(interp, w) : TCL_OK;
+    if (w->wc->configured && w->wc->configured(interp, w) != TCL_OK) return TCL_ERROR;
+    return TuiStyle_Check(interp, w);
 }
 
 static void WinChanged(Win *w)
@@ -599,39 +606,48 @@ void TuiOpt_Free(Win *w)
     w->opts = NULL;
 }
 
+static const struct { const char *name; unsigned bit; } stateNames[] = {
+    {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"focus", ST_FOCUS},
+    {"pressed", ST_PRESSED}, {"selected", ST_SELECTED}, {"background", 0x100},
+    {"alternate", ST_ALTERNATE}, {"invalid", ST_INVALID}, {"readonly", ST_READONLY},
+    {"hover", 0x200}, {"reserved1", 0x400}, {"reserved2", 0x800}, {"reserved3", 0x1000},
+    {"user3", 0x2000}, {"user2", 0x4000}, {"user1", 0x8000}
+};
+enum { STATE_COUNT = sizeof stateNames / sizeof stateNames[0] };
+
+int TuiState_Spec(Tcl_Interp *interp, Tcl_Obj *spec, unsigned *on, unsigned *off)
+{
+    Tcl_Size n, i;
+    Tcl_Obj **v;
+    int k;
+    *on = *off = 0;
+    if (Tcl_ListObjGetElements(interp, spec, &n, &v) != TCL_OK) return TCL_ERROR;
+    for (i = 0; i < n; i++) {
+        const char *s = Tcl_GetString(v[i]);
+        int neg = *s == '!';
+        for (k = 0; k < STATE_COUNT && strcmp(stateNames[k].name, s + neg) != 0; k++) {}
+        if (k == STATE_COUNT) {
+            if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("Invalid state name %s", s + neg));
+            return TCL_ERROR;
+        }
+        *(neg ? off : on) |= stateNames[k].bit;
+    }
+    return TCL_OK;
+}
+
 /* stateを状態指定に従って変える。objv[0]はサブコマンド名。結果は、引数なしなら今の状態、
    ありなら元に戻すための指定。"instate"なら判定だけを行う。 */
 int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *const objv[])
 {
-    static const struct { const char *name; unsigned bit; } names[] = {
-        {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"focus", ST_FOCUS},
-        {"pressed", ST_PRESSED}, {"selected", ST_SELECTED}, {"background", 0x100},
-        {"alternate", ST_ALTERNATE}, {"invalid", ST_INVALID}, {"readonly", ST_READONLY},
-        {"hover", 0x200}
-    };
-    const int count = (int)(sizeof names / sizeof names[0]);
-    int instate = strcmp(Tcl_GetString(objv[0]), "instate") == 0, i, k;
+    int instate = strcmp(Tcl_GetString(objv[0]), "instate") == 0, k;
     unsigned on = 0, off = 0, old = *state;
-    Tcl_Size n;
-    Tcl_Obj **v, *res;
+    Tcl_Obj *res;
 
     if (objc < (instate ? 2 : 1) || objc > (instate ? 3 : 2)) {
         TuiGet_Usage(interp, 1, objv, instate ? "state-spec ?script?" : "state-spec");
         return TCL_ERROR;
     }
-    if (objc >= 2) {
-        if (Tcl_ListObjGetElements(interp, objv[1], &n, &v) != TCL_OK) return TCL_ERROR;
-        for (i = 0; i < (int)n; i++) {
-            const char *s = Tcl_GetString(v[i]);
-            int neg = *s == '!';
-            for (k = 0; k < count && strcmp(names[k].name, s + neg) != 0; k++) {}
-            if (k == count) {
-                Tcl_SetObjResult(interp, Tcl_ObjPrintf("Invalid state name %s", s + neg));
-                return TCL_ERROR;
-            }
-            if (neg) off |= names[k].bit; else on |= names[k].bit;
-        }
-    }
+    if (objc >= 2 && TuiState_Spec(interp, objv[1], &on, &off) != TCL_OK) return TCL_ERROR;
     if (instate) {
         int match = (*state & on) == on && (*state & off) == 0;
         if (objc == 3) return match ? Tcl_EvalObjEx(interp, objv[2], 0) : TCL_OK;
@@ -641,11 +657,11 @@ int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *cons
     /* 引数なしは現在の状態、引数ありは元へ戻すためのstate-specを返す。 */
     res = Tcl_NewListObj(0, NULL);
     *state = (*state | on) & ~off;
-    for (k = 0; k < count; k++) {
-        unsigned b = names[k].bit;
+    for (k = 0; k < STATE_COUNT; k++) {
+        unsigned b = stateNames[k].bit;
         if (objc == 1 ? (*state & b) != 0 : ((old ^ *state) & b) != 0)
             Tcl_ListObjAppendElement(NULL, res, Tcl_ObjPrintf("%s%s",
-                objc == 2 && !(old & b) ? "!" : "", names[k].name));
+                objc == 2 && !(old & b) ? "!" : "", stateNames[k].name));
     }
     /* リストではなく文字列で返す。tkinterは、str()で文字列に直してから分けるため。 */
     Tcl_IncrRefCount(res);

@@ -39,7 +39,7 @@ typedef struct Tree {
     const char *columns, *displaycolumns, *show, *selectmode, *padding, *xscroll, *yscroll;
     int height;
     /* 以下はオプション以外の状態 */
-    int pad[4], tree, headings;
+    int pad[4], tree, headings, box;  /* boxは枠の太さ */
     Tcl_Obj *colSpec, *dispSpec;      /* いま有効な-columnsと-displaycolumns */
     Column *col0, **cols, **disp;     /* disp[0]は常に#0 */
     int nCols, nDisp;
@@ -395,10 +395,10 @@ static int PickupSlack(Tree *tv, int extra)
 
 /* ------------------------------------------------------------ 大きさと位置 */
 
-static int X0(const Tree *tv) { return 1 + tv->pad[0]; }
-static int Y0(const Tree *tv) { return 1 + tv->pad[1] + tv->headings; }   /* 最初の行 */
-static int AreaW(const Win *w) { int n = w->w - 2 - TV(w)->pad[0] - TV(w)->pad[2]; return n > 0 ? n : 0; }
-static int Rows(const Win *w) { int n = w->h - Y0(TV(w)) - 1 - TV(w)->pad[3]; return n > 0 ? n : 0; }
+static int X0(const Tree *tv) { return tv->box + tv->pad[0]; }
+static int Y0(const Tree *tv) { return tv->box + tv->pad[1] + tv->headings; }   /* 最初の行 */
+static int AreaW(const Win *w) { int n = w->w - 2 * TV(w)->box - TV(w)->pad[0] - TV(w)->pad[2]; return n > 0 ? n : 0; }
+static int Rows(const Win *w) { int n = w->h - Y0(TV(w)) - TV(w)->box - TV(w)->pad[3]; return n > 0 ? n : 0; }
 
 /* 列の幅をウィンドウに合わせ、スクロール位置を範囲内に収める。 */
 static void Layout(Win *w)
@@ -422,9 +422,12 @@ static void Measure(Win *w)
 {
     Tree *tv = TV(w);
     int i;
-    w->ownW = 2 + tv->pad[0] + tv->pad[2];
+    const char *style = TuiStyle_Name(w, "");
+    tv->box = TuiStyle_Has(style, ".field") && TuiStyle_Relief(style, w->state, RELIEF_SUNKEN, -1, -1) != RELIEF_FLAT;
+    TuiGet_Padding(NULL, *tv->padding ? tv->padding : TuiStyle_String(style, "-padding", w->state), tv->pad);
+    w->ownW = 2 * tv->box + tv->pad[0] + tv->pad[2];
     for (i = First(tv); i < tv->nDisp; i++) w->ownW += tv->disp[i]->wanted > 0 ? tv->disp[i]->wanted : 0;
-    w->ownH = Y0(tv) + (tv->height > 0 ? tv->height : 0) + 1 + tv->pad[3];
+    w->ownH = Y0(tv) + (tv->height > 0 ? tv->height : 0) + tv->box + tv->pad[3];
 }
 
 /* 横位置にある列の表示番号。ない場合は-1。leftには列の左端が入る。 */
@@ -485,13 +488,19 @@ static void DrawLabel(Draw *d, int x, int y, int width, int anchor, TuiImage *im
     DrawCell(d, x, y, width, anchor, s, fg, bg, attr);
 }
 
-static void DrawItem(Win *w, Draw *d, const Item *it, int y)
+/* fieldは、項目の無い所の背景色。 */
+static void DrawItem(Win *w, Draw *d, const Item *it, int y, int field)
 {
     Tree *tv = TV(w);
     int i, k, x = X0(tv) - tv->left, fg = TUI_DEFAULT_COLOR, bg = TUI_DEFAULT_COLOR, font = 0, attr = 0;
     const char *image = it->o.image;
     Tcl_Obj **v;
     Tcl_Size n;
+    const char *style = TuiStyle_Name(w, "");
+    unsigned on = 0, on2 = 0, state = (w->state & ~(unsigned)(ST_FOCUS | ST_SELECTED)) | (it->selected ? ST_SELECTED : 0)
+                                      | (it == tv->focus ? w->state & ST_FOCUS : 0);
+    int c;
+    Tcl_Obj *o;
 
     for (i = 0; i < tv->nTags; i++) {
         const Tag *t = tv->tags[i];
@@ -501,8 +510,17 @@ static void DrawItem(Win *w, Draw *d, const Item *it, int y)
         if (bg < 0) bg = t->o.bg;
         if (!font && *Tcl_GetString(t->set.opts[5])) { font = 1; attr = t->o.attr; }
     }
-    if (w->state & ST_DISABLED) attr |= TUI_DIM;
-    else if (it->selected) attr |= TUI_REVERSE;
+    /* Tkと同じく、mapはタグより、タグはconfigureより優先する。 */
+    if ((c = TuiStyle_Color(style, "-foreground", state, STYLE_MAPONLY, &on)) >= 0 || fg < 0)
+        fg = c >= 0 ? c : TuiStyle_Color(style, "-foreground", state, 0, NULL);
+    if ((c = TuiStyle_Color(style, "-background", state, STYLE_MAPONLY, &on2)) >= 0 || bg < 0)
+        bg = c >= 0 ? c : TuiStyle_Color(style, "-background", state, 0, NULL);
+    on |= on2;
+    if (bg < 0) bg = field;
+    if (fg < 0) fg = TuiStyle_Contrast(bg);
+    if (!font && (o = TuiStyle_Find(style, "-font", state, 0, NULL)) != NULL && TuiGet_Font(NULL, o, &attr) != TCL_OK) attr = 0;
+    if (w->state & ST_DISABLED) attr |= on & ST_DISABLED ? 0 : TUI_DIM;
+    else if (it->selected && !(on & ST_SELECTED)) attr |= TUI_REVERSE;
     if (it == tv->focus && (w->state & ST_FOCUS)) attr |= TUI_UNDERLINE;
     TuiDraw_Fill(d, X0(tv), y, AreaW(w), 1, fg, bg, attr);
     Tcl_ListObjGetElements(NULL, it->set.opts[IT_VALUES], &n, &v);
@@ -526,33 +544,44 @@ static void DrawItem(Win *w, Draw *d, const Item *it, int y)
 static void Display(Win *w, Draw *d)
 {
     Tree *tv = TV(w);
-    const int dfl = TUI_DEFAULT_COLOR;
-    int i, r, rows = Rows(w), x;
+    int i, r, rows = Rows(w), x, fg, field;
+    const char *hstyle = TuiStyle_Name(w, ".Heading");
+    TuiLook h;
     Draw cd = *d;
     Item *it;
 
     Layout(w);
-    TuiDraw_Fill(d, 0, 0, w->w, w->h, dfl, dfl, 0);
-    TuiDraw_Box(d, 0, 0, w->w, w->h, RELIEF_SUNKEN, dfl, dfl, w->state & ST_FOCUS ? TUI_BOLD : 0);
+    field = TuiStyle_Color(TuiStyle_Name(w, ""), "-fieldbackground", w->state, 0, NULL);
+    if (field < 0) field = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+    fg = TuiStyle_Contrast(field);
+    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, field, 0);
+    if (tv->box) TuiDraw_Box(d, 0, 0, w->w, w->h, RELIEF_SUNKEN, fg, field, w->state & ST_FOCUS ? TUI_BOLD : 0);
     if (cd.x0 < d->ox + X0(tv)) cd.x0 = d->ox + X0(tv);
     if (cd.x1 > d->ox + X0(tv) + tv->areaW) cd.x1 = d->ox + X0(tv) + tv->areaW;
-    if (cd.y1 > d->oy + w->h - 1) cd.y1 = d->oy + w->h - 1;
+    if (cd.y1 > d->oy + w->h - tv->box) cd.y1 = d->oy + w->h - tv->box;
     if (tv->headings) {
-        TuiDraw_Fill(&cd, X0(tv), Y0(tv) - 1, tv->areaW, 1, dfl, dfl, TUI_UNDERLINE);
+        h = TuiStyle_Look(hstyle, w->state & ST_DISABLED, -1, -1);
+        if (h.bg < 0) h.bg = field;
+        if (h.fg < 0) h.fg = fg;
+        TuiDraw_Fill(&cd, X0(tv), Y0(tv) - 1, tv->areaW, 1, h.fg, h.bg, TUI_UNDERLINE);
         for (i = First(tv), x = X0(tv) - tv->left; i < tv->nDisp; x += tv->disp[i++]->o.width) {
             const Column *c = tv->disp[i];
-            int attr = TUI_BOLD | TUI_UNDERLINE, right = x + c->o.width - 1;
+            int attr, right = x + c->o.width - 1;
+            h = TuiStyle_Look(hstyle, c->state | (w->state & ST_DISABLED), -1, -1);
+            if (h.bg < 0) h.bg = field;
+            if (h.fg < 0) h.fg = fg;
+            attr = TUI_BOLD | TUI_UNDERLINE | h.attr;
             if (c->state & (ST_PRESSED | ST_ACTIVE)) {
-                attr |= TUI_REVERSE;
-                TuiDraw_Fill(&cd, x, Y0(tv) - 1, c->o.width, 1, dfl, dfl, attr);
+                if (!(h.on & (ST_PRESSED | ST_ACTIVE))) attr |= TUI_REVERSE;
+                TuiDraw_Fill(&cd, x, Y0(tv) - 1, c->o.width, 1, h.fg, h.bg, attr);
             }
             DrawLabel(&cd, x, Y0(tv) - 1, c->o.width, c->h.anchor, TuiImage_Pick(c->h.image, c->state), c->h.text,
-                      dfl, dfl, attr);
+                      h.fg, h.bg, attr);
             if (c->o.width > 0 && IsSeparator(w, i, x, right))
-                TuiDraw_Char(&cd, right, Y0(tv) - 1, 0x2502, dfl, dfl, TUI_UNDERLINE);
+                TuiDraw_Char(&cd, right, Y0(tv) - 1, 0x2502, h.fg, h.bg, TUI_UNDERLINE);
         }
     }
-    for (r = 0, it = ItemAtRow(w, tv->top); it && r < rows; it = NextRow(it), r++) DrawItem(w, &cd, it, Y0(tv) + r);
+    for (r = 0, it = ItemAtRow(w, tv->top); it && r < rows; it = NextRow(it), r++) DrawItem(w, &cd, it, Y0(tv) + r, field);
     if (w->state & ST_FOCUS) TuiScreen_SetCursor(-1, -1);
 }
 
@@ -1204,6 +1233,7 @@ static void Init(Win *w)
 {
     Tree *tv = TV(w);
     Tcl_Obj *empty = Tcl_NewObj();
+    tv->box = 1;
     tv->columns = tv->displaycolumns = tv->show = tv->selectmode = tv->padding = tv->xscroll = tv->yscroll = "";
     Tcl_InitHashTable(&tv->items, TCL_STRING_KEYS);
     SetUp(&tv->root.set, itemSpecs, &tv->root.o, sizeof tv->root.o, &tv->root.unused);

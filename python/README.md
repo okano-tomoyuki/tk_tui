@@ -26,4 +26,5 @@ Requirements:
 - Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal (not mintty)
 
 Output from `print` is shown after the program leaves the screen. `filedialog` and `messagebox` work; the color
-chooser, `ttk.Style` settings and Pillow's `ImageTk` are not supported. Only one terminal `Tk()` can be open at a time.
+chooser and Pillow's `ImageTk` are not supported. `ttk.Style` applies colors, bold/italic/underline, padding and
+alignment; image-based elements are not drawn, and built-in themes such as `clam` keep the terminal's colors. Only one terminal `Tk()` can be open at a time.

@@ -223,6 +223,7 @@ static void ClearMeasured(Win *w)
 {
     Win *c;
     w->flags &= ~(unsigned)WF_MEASURED;
+    if (w->app->styleDirty && w->wc->measure && strncmp(w->wc->cmdName, "ttk::", 5) == 0) w->wc->measure(w);
     for (c = w->firstChild; c; c = c->next) ClearMeasured(c);
 }
 
@@ -241,6 +242,7 @@ void TuiGeom_MeasureAll(App *app)
 {
     if (!app->layoutDirty) return;
     ClearMeasured(app->root);
+    app->styleDirty = 0;
     TuiGeom_Measure(app->root);
 }
 
@@ -253,6 +255,7 @@ void TuiGeom_Update(App *app)
     if (!app->root) return;
     app->layoutDirty = 0;
     ClearMeasured(app->root);
+    app->styleDirty = 0;
     TuiGeom_Measure(app->root);
     TuiScreen_Size(&sw, &sh);
     for (w = app->firstTop; w; w = w->top->next) {

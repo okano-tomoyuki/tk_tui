@@ -94,16 +94,23 @@ static void Slider(const Win *w, const Scrollbar *s, int *pos, int *size)
 static void Display(Win *w, Draw *d)
 {
     Scrollbar *s = (Scrollbar *)w->rec;
-    int v = Vertical(s), pos, size, i, j;
+    int v = Vertical(s), pos, size, i, j, thumb = s->fg, trough = s->trough, line = TUI_DEFAULT_COLOR;
+    if (IsTtk(w)) {
+        const char *style = TuiStyle_Name(w, "");
+        thumb = TuiStyle_Color(style, "-background", w->state, STYLE_NOROOT, NULL);
+        trough = TuiStyle_Color(style, "-troughcolor", w->state, 0, NULL);
+        if (trough < 0) trough = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+        line = TuiStyle_Contrast(trough);
+    }
     Slider(w, s, &pos, &size);
     for (j = 0; j < w->h; j++)
         for (i = 0; i < w->w; i++) {
             int at = v ? j : i;
             if (at >= pos && at < pos + size && !(s->first <= 0 && s->last >= 1)) {
-                if (s->fg >= 0) TuiDraw_Char(d, i, j, ' ', -1, s->fg, 0);
-                else TuiDraw_Char(d, i, j, ' ', -1, -1, TUI_REVERSE);
+                if (thumb >= 0) TuiDraw_Char(d, i, j, ' ', -1, thumb, 0);
+                else TuiDraw_Char(d, i, j, ' ', line, IsTtk(w) ? trough : -1, TUI_REVERSE);
             } else {
-                TuiDraw_Char(d, i, j, v ? 0x2502 : 0x2500, -1, s->trough, TUI_DIM);
+                TuiDraw_Char(d, i, j, v ? 0x2502 : 0x2500, line, trough, TUI_DIM);
             }
         }
 }

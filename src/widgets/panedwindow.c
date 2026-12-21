@@ -473,18 +473,22 @@ static int SashAt(Win *w, int x, int y)
 static void Display(Win *w, Draw *d)
 {
     Paned *pw = PW(w);
-    int i, k, j, in = Inset(pw), fg = TUI_DEFAULT_COLOR;
-    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, pw->bg, 0);
+    int i, k, j, in = Inset(pw), fg = TUI_DEFAULT_COLOR, bg = pw->bg;
+    if (strncmp(w->wc->cmdName, "ttk::", 5) == 0) {
+        bg = TuiStyle_Color(TuiStyle_Name(w, ""), "-background", w->state, 0, NULL);
+        fg = TuiStyle_Contrast(bg);
+    }
+    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, 0);
     for (i = 0; i < pw->n - 1; i++) {
         int s = SashPos(pw, i);
         if (pw->v[i]->o.hide || NextPane(pw, i, 1) < 0) continue;
         for (k = 0; k < pw->sashwidth; k++)
             for (j = in; j < (pw->vertical ? w->w : w->h) - in; j++) {
-                if (pw->vertical) TuiDraw_Char(d, j, s + k, 0x2500, fg, pw->bg, 0);
-                else TuiDraw_Char(d, s + k, j, 0x2502, fg, pw->bg, 0);
+                if (pw->vertical) TuiDraw_Char(d, j, s + k, 0x2500, fg, bg, 0);
+                else TuiDraw_Char(d, s + k, j, 0x2502, fg, bg, 0);
             }
     }
-    if (in) TuiDraw_Box(d, 0, 0, w->w, w->h, pw->relief, fg, pw->bg, 0);
+    if (in) TuiDraw_Box(d, 0, 0, w->w, w->h, pw->relief, fg, bg, 0);
 }
 
 /* -------------------------------------------------------------- コマンド */

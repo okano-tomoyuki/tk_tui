@@ -755,6 +755,7 @@ static void AppDeleted(ClientData cd, Tcl_Interp *interp)
     TUI_UNUSED(interp);
     if (app->root) TuiWin_Destroy(app->root);
     TuiBind_FreeAll(app);
+    TuiStyle_FreeAll(app);
     TuiFont_FreeAll();
     Canv_DrawFree();
     for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s))
@@ -784,7 +785,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"image", TuiImage_Cmd},
         {"lower", TuiLower_Cmd},
         {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},
-        {"tk", TuiTk_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
+        {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
         {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
@@ -819,6 +820,7 @@ int Tktui_Init(Tcl_Interp *interp)
     Tcl_SetAssocData(interp, ASSOC_KEY, AppDeleted, app);
 
     Tcl_Eval(interp, "namespace eval ::ttk {}; namespace eval ::tk {}; namespace eval ::tktui {}");
+    TuiStyle_Init();
     for (i = 0; cmds[i].name; i++)
         Tcl_CreateObjCommand(interp, cmds[i].name, cmds[i].proc, app, NULL);
     RegisterWidgets(app, tuiFrameClasses);

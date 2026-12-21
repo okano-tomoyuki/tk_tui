@@ -82,7 +82,11 @@ static void Measure(Win *w)
 static void Display(Win *w, Draw *d)
 {
     Progress *p = PB(w);
-    int len = p->vertical ? w->h : w->w, a = 0, b = 0, i, j, dfl = TUI_DEFAULT_COLOR;   /* a..bは半セル単位 */
+    int len = p->vertical ? w->h : w->w, a = 0, b = 0, i, j;   /* a..bは半セル単位 */
+    const char *style = TuiStyle_Name(w, "");
+    int bar = TuiStyle_Color(style, "-background", w->state, STYLE_NOROOT, NULL);
+    int trough = TuiStyle_Color(style, "-troughcolor", w->state, 0, NULL);
+    int bg = trough >= 0 ? trough : TuiStyle_Color(".", "-background", w->state, 0, NULL), fg = TuiStyle_Contrast(bg);
     double f = p->maximum > 0 ? p->value / p->maximum : 0;
 
     if (p->moving) {
@@ -97,11 +101,12 @@ static void Display(Win *w, Draw *d)
     }
     for (i = 0; i < len; i++) {
         int full = a <= 2 * i && b >= 2 * i + 2, half = b == 2 * i + 1 && a <= 2 * i;
-        unsigned ch = full ? 0x2588 : half ? (p->vertical ? 0x2584u : 0x258Cu) : 0x2591;
+        unsigned ch = full ? 0x2588 : half ? (p->vertical ? 0x2584u : 0x258Cu) : trough >= 0 ? ' ' : 0x2591u;
+        int color = (full || half) && bar >= 0 ? bar : fg;
         int attr = (!full && !half) || (w->state & ST_DISABLED) ? TUI_DIM : 0;
         for (j = 0; j < (p->vertical ? w->w : w->h); j++) {
-            if (p->vertical) TuiDraw_Char(d, j, len - 1 - i, ch, dfl, dfl, attr);
-            else TuiDraw_Char(d, i, j, ch, dfl, dfl, attr);
+            if (p->vertical) TuiDraw_Char(d, j, len - 1 - i, ch, color, bg, attr);
+            else TuiDraw_Char(d, i, j, ch, color, bg, attr);
         }
     }
 }

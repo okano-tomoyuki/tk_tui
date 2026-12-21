@@ -196,18 +196,42 @@ static Compound Label(const Tab *t)
 {
     return TuiImage_Compound(Image(t), 1, t->o.compound, TuiUtf_Width(t->o.text, (int)strlen(t->o.text)), 1);
 }
-static int LabelWidth(const Tab *t) { return Label(t).w + 2; }
+static unsigned TabState(const Win *w, int i)
+{
+    const Notebook *n = NB(w);
+    unsigned s = w->state & ~(unsigned)(ST_FOCUS | ST_SELECTED);
+    if (n->tabs[i]->disabled) s |= ST_DISABLED;
+    if (i == n->current) s |= ST_SELECTED | (w->state & ST_FOCUS);
+    return s;
+}
+
+/* 見出しの左右の余白。上下は、1行に収めるため使わない。 */
+static void TabPad(Win *w, int i, int pad[4])
+{
+    if (TuiGet_Padding(NULL, TuiStyle_String(TuiStyle_Name(w, ".Tab"), "-padding", TabState(w, i)), pad) != TCL_OK)
+        pad[0] = pad[2] = 0;
+}
+
+static int LabelWidth(Win *w, int i)
+{
+    int pad[4];
+    TabPad(w, i, pad);
+    return Label(NB(w)->tabs[i]).w + 2 + pad[0] + pad[2];
+}
+
+/* 配置が空のスタイルでは、見出しを出さない。 */
+static int NoTabs(Win *w) { return TuiStyle_Empty(TuiStyle_Name(w, ".Tab")); }
 
 static void Request(Win *w, int *rw, int *rh)
 {
     Notebook *n = NB(w);
-    int i, strip = 1, cw = 0, ch = 0;
+    int i, strip = 1, cw = 0, ch = 0, tabless = NoTabs(w);
     for (i = 0; i < n->n; i++) {
         const Tab *t = n->tabs[i];
         int tw = t->win->reqW + t->pad[0] + t->pad[2], th = t->win->reqH + t->pad[1] + t->pad[3];
         if (tw > cw) cw = tw;
         if (th > ch) ch = th;
-        if (!t->hidden) strip += LabelWidth(t) + 1;
+        if (!t->hidden && !tabless) strip += LabelWidth(w, i) + 1;
     }
     if (n->width > 0) cw = TuiCell_Size(n->width, PX_W);
     if (n->height > 0) ch = TuiCell_Size(n->height, PX_H);
@@ -256,7 +280,7 @@ static int Strip(Win *w, int *xs)
 
     if (n->first >= n->n) n->first = n->n ? n->n - 1 : 0;
     /* 全部入るなら、ずらさない。 */
-    for (i = 0, x = left; i < n->n; i++) if (!n->tabs[i]->hidden) x += LabelWidth(n->tabs[i]) + 1;
+    for (i = 0, x = left; i < n->n; i++) if (!n->tabs[i]->hidden) x += LabelWidth(w, i) + 1;
     if (x - 1 <= right) n->first = 0;
     else if (n->current >= 0 && n->current < n->first) n->first = n->current;
     for (;;) {
@@ -264,7 +288,7 @@ static int Strip(Win *w, int *xs)
         x = left + (i < n->first ? 2 : 0);
         more = -1;
         for (i = 0; i < n->n; i++) {
-            int lw = LabelWidth(n->tabs[i]);
+            int lw = LabelWidth(w, i);
             xs[i] = -1;
             if (i < n->first || n->tabs[i]->hidden) continue;
             /* 1つも入らない幅でも、先頭だけは切り詰めて見せる。 */
@@ -274,7 +298,7 @@ static int Strip(Win *w, int *xs)
         /* 右端の「>」の分も空ける。 */
         if (more >= 0)
             for (i = more - 1; i > n->first; i--)
-                if (xs[i] >= 0 && xs[i] + LabelWidth(n->tabs[i]) > right - 2) { xs[i] = -1; more = i; }
+                if (xs[i] >= 0 && xs[i] + LabelWidth(w, i) > right - 2) { xs[i] = -1; more = i; }
         if (n->current < 0 || n->current <= n->first || more < 0 || n->current < more) return more;
         n->first++;
     }
@@ -286,37 +310,48 @@ static void Display(Win *w, Draw *d)
 {
     Notebook *n = NB(w);
     int x0 = n->pad[0], y0 = n->pad[1], bw = w->w - n->pad[0] - n->pad[2], bh = w->h - n->pad[1] - n->pad[3];
-    int *xs = StripBuf(n), i, more, dfl = TUI_DEFAULT_COLOR;
+    int *xs = StripBuf(n), i, more, fg, bg;
+    const char *style = TuiStyle_Name(w, ".Tab");
     Draw cd = *d;
 
-    TuiDraw_Fill(d, 0, 0, w->w, w->h, dfl, dfl, 0);
+    bg = TuiStyle_Color(TuiStyle_Name(w, ""), "-background", w->state, 0, NULL);
+    fg = TuiStyle_Contrast(bg);
+
+    TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, 0);
     if (bw > 1 && bh > 0) {
-        TuiDraw_Box(d, x0, y0, bw, bh, RELIEF_SOLID, dfl, dfl, 0);
+        TuiDraw_Box(d, x0, y0, bw, bh, RELIEF_SOLID, fg, bg, 0);
         more = Strip(w, xs);
+        if (NoTabs(w)) { for (i = 0; i < n->n; i++) xs[i] = -1; more = -1; n->first = 0; }
         if (cd.x1 > d->ox + x0 + bw - 1) cd.x1 = d->ox + x0 + bw - 1;
         for (i = 0; i < n->n; i++) {
             const Tab *t = n->tabs[i];
-            int lw = LabelWidth(t), len = (int)strlen(t->o.text), on = i == n->current, attr = 0, tx;
+            int lw = LabelWidth(w, i), len = (int)strlen(t->o.text), on = i == n->current, attr, tx, pad[4], tfg, tbg;
             Compound c;
+            TuiLook k;
             if (xs[i] < 0) continue;
-            if (on) attr = TUI_BOLD | (w->state & ST_FOCUS ? TUI_REVERSE : 0);
-            else if (t->disabled || (w->state & ST_DISABLED)) attr = TUI_DIM;
-            TuiDraw_Char(&cd, xs[i], y0, on ? '[' : ' ', dfl, dfl, attr);
+            k = TuiStyle_Look(style, TabState(w, i), -1, -1);
+            attr = k.attr;
+            tbg = k.bg >= 0 ? k.bg : bg;
+            tfg = k.fg >= 0 ? k.fg : fg;
+            if (on) attr |= TUI_BOLD | ((w->state & ST_FOCUS) && !(k.on & ST_FOCUS) ? TUI_REVERSE : 0);
+            else if ((t->disabled || (w->state & ST_DISABLED)) && !(k.on & ST_DISABLED)) attr |= TUI_DIM;
+            TabPad(w, i, pad);
+            TuiDraw_Char(&cd, xs[i], y0, on ? '[' : ' ', tfg, tbg, attr);
             c = Label(t);
-            tx = xs[i] + 1 + c.tx;
-            TuiDraw_Fill(&cd, xs[i] + 1, y0, c.w, 1, dfl, dfl, attr);
-            if (c.image) TuiImage_Draw(Image(t), 1, &cd, xs[i] + 1 + c.ix, y0, dfl, dfl, attr);
-            if (c.text) TuiDraw_Text(&cd, tx, y0, t->o.text, len, dfl, dfl, attr);
-            TuiDraw_Char(&cd, xs[i] + lw - 1, y0, on ? ']' : ' ', dfl, dfl, attr);
+            tx = xs[i] + 1 + pad[0] + c.tx;
+            TuiDraw_Fill(&cd, xs[i] + 1, y0, lw - 2, 1, tfg, tbg, attr);
+            if (c.image) TuiImage_Draw(Image(t), 1, &cd, xs[i] + 1 + pad[0] + c.ix, y0, tfg, tbg, attr);
+            if (c.text) TuiDraw_Text(&cd, tx, y0, t->o.text, len, tfg, tbg, attr);
+            TuiDraw_Char(&cd, xs[i] + lw - 1, y0, on ? ']' : ' ', tfg, tbg, attr);
             if (c.text && t->o.underline >= 0 && t->o.underline < TuiUtf_Count(t->o.text)) {
                 const char *p = TuiUtf_At(t->o.text, t->o.underline), *q = TuiUtf_At(t->o.text, t->o.underline + 1);
                 TuiDraw_Text(&cd, tx + TuiUtf_Width(t->o.text, (int)(p - t->o.text)), y0,
-                             p, (int)(q - p), dfl, dfl, attr | TUI_UNDERLINE);
+                             p, (int)(q - p), tfg, tbg, attr | TUI_UNDERLINE);
             }
         }
         for (i = 0; i < n->first && n->tabs[i]->hidden; i++) {}
-        if (i < n->first) TuiDraw_Char(d, x0 + 1, y0, '<', dfl, dfl, 0);
-        if (more >= 0) TuiDraw_Char(d, x0 + bw - 2, y0, '>', dfl, dfl, 0);
+        if (i < n->first) TuiDraw_Char(d, x0 + 1, y0, '<', fg, bg, 0);
+        if (more >= 0) TuiDraw_Char(d, x0 + bw - 2, y0, '>', fg, bg, 0);
     }
     if (w->state & ST_FOCUS) TuiScreen_SetCursor(-1, -1);
     ckfree((char *)xs);
@@ -328,10 +363,11 @@ static int TabAt(Win *w, int x, int y)
     Notebook *n = NB(w);
     int *xs, i, more, hit = -1;
     if (y != n->pad[1] || !(w->flags & WF_MAPPED) || x <= n->pad[0] || x >= w->w - n->pad[2] - 1) return -1;
+    if (NoTabs(w)) return -1;
     xs = StripBuf(n);
     more = Strip(w, xs);
     for (i = 0; i < n->n; i++)
-        if (xs[i] >= 0 && x >= xs[i] && x < xs[i] + LabelWidth(n->tabs[i])) hit = i;
+        if (xs[i] >= 0 && x >= xs[i] && x < xs[i] + LabelWidth(w, i)) hit = i;
     if (more >= 0 && x == w->w - n->pad[2] - 2) hit = more;
     if (x == n->pad[0] + 1 && hit < 0)
         for (i = 0; i < n->first; i++) if (!n->tabs[i]->hidden) hit = i;
@@ -545,6 +581,12 @@ static void Init(Win *w)
     w->container = &container;
 }
 
+static void Measure(Win *w)
+{
+    Notebook *n = NB(w);
+    TuiGet_Padding(NULL, *n->padding ? n->padding : TuiStyle_String(TuiStyle_Name(w, ""), "-padding", w->state), n->pad);
+}
+
 static int Configured(Tcl_Interp *interp, Win *w)
 {
     return TuiGet_Padding(interp, NB(w)->padding, NB(w)->pad);
@@ -558,7 +600,7 @@ static void Release(Win *w)
 }
 
 const WidgetClass tuiNotebookClasses[] = {
-    {"ttk::notebook", "TNotebook", specs, sizeof(Notebook), 0, Init, Configured, NULL, Display, Command,
+    {"ttk::notebook", "TNotebook", specs, sizeof(Notebook), 0, Init, Configured, Measure, Display, Command,
      NULL, NULL, Notify, Release, NULL},
     {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };

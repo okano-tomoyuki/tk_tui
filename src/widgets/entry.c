@@ -70,12 +70,12 @@ typedef struct Entry {
     {"-width", "width", "Width", "20", OPT_INT, OFF(width)}, \
     {"-xscrollcommand", "xScrollCommand", "ScrollCommand", "", OPT_STRING, OFF(xscroll)}
 #define TTK_ENTRY_OPTS \
-    {"-background", "windowColor", "WindowColor", "default", OPT_COLOR, OFF(bg)}, \
+    {"-background", "windowColor", "WindowColor", "", OPT_COLOR, OFF(bg)}, \
     {"-class", "", "", "", OPT_STRING, -1}, \
     {"-cursor", "cursor", "Cursor", "", OPT_STRING, -1}, \
     {"-exportselection", "exportSelection", "ExportSelection", "1", OPT_BOOL, -1}, \
     {"-font", "font", "Font", "TkTextFont", OPT_FONT, OFF(attr)}, \
-    {"-foreground", "textColor", "TextColor", "default", OPT_COLOR, OFF(fg)}, \
+    {"-foreground", "textColor", "TextColor", "", OPT_COLOR, OFF(fg)}, \
     {"-invalidcommand", "invalidCommand", "InvalidCommand", "", OPT_STRING, OFF(invcmd)}, \
     {"-justify", "justify", "Justify", "left", OPT_JUSTIFY, OFF(justify)}, \
     {"-show", "show", "Show", "", OPT_STRING, OFF(show)}, \
@@ -511,22 +511,38 @@ static void Display(Win *w, Draw *d)
     Entry *e = (Entry *)w->rec;
     const char *s, *end = e->text + strlen(e->text);
     int fg = e->fg, bg = e->bg, attr = e->attr, x0 = Scroll(w, e), x = x0, y = w->h / 2, i, width = TextW(w);
+    int selFg = e->selFg, selBg = e->selBg;
+    int around = TUI_DEFAULT_COLOR;       /* 周りの色 */
+    unsigned on = 0;
     Draw td = *d;
 
-    if (w->state & ST_DISABLED) {
+    if (IsTtk(w)) {
+        const char *style = TuiStyle_Name(w, "");
+        unsigned on2 = 0;
+        if (fg < 0) fg = TuiStyle_Color(style, "-foreground", w->state, 0, &on);
+        if (bg < 0) bg = TuiStyle_Color(style, "-fieldbackground", w->state, 0, &on2);
+        around = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+        if (bg < 0) bg = around;
+        if (fg < 0) fg = TuiStyle_Contrast(bg);
+        on |= on2;
+        selFg = TuiStyle_Color(style, "-selectforeground", w->state, 0, NULL);
+        selBg = TuiStyle_Color(style, "-selectbackground", w->state, 0, NULL);
+        if (selFg < 0) selFg = TuiStyle_Contrast(selBg);
+        if ((w->state & ST_DISABLED) && !(on & ST_DISABLED)) attr |= TUI_DIM;
+    } else if (w->state & ST_DISABLED) {
         if (e->disabledFg >= 0) fg = e->disabledFg; else attr |= TUI_DIM;
         if (e->disabledBg >= 0) bg = e->disabledBg;
     } else if ((w->state & ST_READONLY) && e->readonlyBg >= 0) {
         bg = e->readonlyBg;
     }
     TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, 0);
-    /* 背景色が無いと入力欄の範囲が分からないため、下線で示す。 */
-    if (bg < 0) attr |= TUI_UNDERLINE;
+    /* 背景色が無いか周りと同じだと、入力欄の範囲が分からないため、下線で示す。 */
+    if (bg < 0 || bg == around) attr |= TUI_UNDERLINE;
     if (w->wc->kind == KIND_COMBOBOX) {
         TuiDraw_Text(d, width, y, "[v]", 3, fg, bg, w->state & ST_DISABLED ? TUI_DIM : 0);
         if (w->state & ST_READONLY) {   /* 編集できないときは全体をボタンのように見せる */
             attr &= ~TUI_UNDERLINE;
-            if (w->state & ST_FOCUS) attr |= TUI_REVERSE;
+            if ((w->state & ST_FOCUS) && !(on & ST_FOCUS)) attr |= TUI_REVERSE;
         }
         if (td.x1 > d->ox + width) td.x1 = d->ox + width;
     }
@@ -542,9 +558,9 @@ static void Display(Win *w, Draw *d)
         s += TuiUtf_Next(s, end, &cp);
         if (*e->show) TuiUtf_Next(e->show, e->show + strlen(e->show), &cp);
         if (e->selFrom >= 0 && i >= e->selFrom && i < e->selTo) {
-            if (e->selFg >= 0 || e->selBg >= 0) {
-                if (e->selFg >= 0) f = e->selFg;
-                if (e->selBg >= 0) b = e->selBg;
+            if (selFg >= 0 || selBg >= 0) {
+                if (selFg >= 0) f = selFg;
+                if (selBg >= 0) b = selBg;
             } else {
                 a |= TUI_REVERSE;
             }
