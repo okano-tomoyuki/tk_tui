@@ -102,6 +102,6 @@ if(TKTUI_BUILD_TESTS)
         add_test(NAME ${test_name}
                  COMMAND tuish "${CMAKE_CURRENT_SOURCE_DIR}/test/all.tcl" ${test_name}.test)
         set_tests_properties(${test_name} PROPERTIES TIMEOUT 120
-            ENVIRONMENT "TKTUI_BACKEND=headless;TKTUI_SIZE=80x24")
+            ENVIRONMENT "TKTUI_BACKEND=headless;TKTUI_SIZE=80x24;TKTUI_SNAPSHOT_OUT=${CMAKE_CURRENT_BINARY_DIR}/snapshots")
     endforeach()
 endif()

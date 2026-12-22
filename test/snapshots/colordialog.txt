@@ -1,0 +1,128 @@
+size 80x24
+-- text
+
+
+
+                       ┌─ Color ─────────────────────[x]┐
+                       │                                │
+                       │                                │
+                       │                                │
+                       │                                │
+                       │                  []            │
+                       │                                │
+                       │                                │
+                       │ Red:    ───[]─────────────  51 │
+                       │ Green:  ──────[]────────── 102 │
+                       │ Blue:   ──────────[]────── 153 │
+                       │ Color:  #336699                │
+                       │                                │
+                       │ Old/New:                       │
+                       │                                │
+                       │     [   OK   ]  [ Cancel ]     │
+                       └────────────────────────────────┘
+
+
+
+
+-- style
+
+
+
+.......................AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+.......................A....BBCCDDEEFFGGHHIIJJKKLLMM....A
+.......................A....NNOOPPQQRRSSTTUUVVWWXXYY....A
+.......................A....ZZaabbccddeeffgghhiijjkk....A
+.......................A....llmmnnooppqqrrssttuuvvww....A
+.......................A....xxyyzz001122334455667788....A
+.......................A....99??????????????????????....A
+.......................A................................A
+.......................A.........???AA?????????????.....A
+.......................A.........??????AA??????????.....A
+.......................A.........??????????AA??????.....A
+.......................A.........??????????????????????.A
+.......................A................................A
+.......................A.........????????????????.......A
+.......................A................................A
+.......................A................................A
+.......................AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+
+
+
+
+-- legend
+A fg=default bg=default bold
+B fg=#000000 bg=#ffffff
+C fg=#000000 bg=#e8e8e8
+D fg=#000000 bg=#d1d1d1
+E fg=#000000 bg=#b9b9b9
+F fg=#000000 bg=#a2a2a2
+G fg=#000000 bg=#8b8b8b
+H fg=#ffffff bg=#747474
+I fg=#ffffff bg=#5d5d5d
+J fg=#ffffff bg=#464646
+K fg=#ffffff bg=#2e2e2e
+L fg=#ffffff bg=#171717
+M fg=#ffffff bg=#000000
+N fg=#000000 bg=#ffb3b3
+O fg=#000000 bg=#ffd9b3
+P fg=#000000 bg=#ffffb3
+Q fg=#000000 bg=#d9ffb3
+R fg=#000000 bg=#b3ffb3
+S fg=#000000 bg=#b3ffd9
+T fg=#000000 bg=#b3ffff
+U fg=#000000 bg=#b3d9ff
+V fg=#000000 bg=#b3b3ff
+W fg=#000000 bg=#d9b3ff
+X fg=#000000 bg=#ffb3ff
+Y fg=#000000 bg=#ffb3d9
+Z fg=#000000 bg=#ff6666
+a fg=#000000 bg=#ffb366
+b fg=#000000 bg=#ffff66
+c fg=#000000 bg=#b3ff66
+d fg=#000000 bg=#66ff66
+e fg=#000000 bg=#66ffb3
+f fg=#000000 bg=#66ffff
+g fg=#000000 bg=#66b3ff
+h fg=#ffffff bg=#6666ff
+i fg=#000000 bg=#b366ff
+j fg=#000000 bg=#ff66ff
+k fg=#000000 bg=#ff66b3
+l fg=#ffffff bg=#ff0000
+m fg=#000000 bg=#ff8000
+n fg=#000000 bg=#ffff00
+o fg=#000000 bg=#80ff00
+p fg=#000000 bg=#00ff00
+q fg=#000000 bg=#00ff80
+r fg=#000000 bg=#00ffff
+s fg=#ffffff bg=#0080ff
+t fg=#ffffff bg=#0000ff
+u fg=#ffffff bg=#8000ff
+v fg=#ffffff bg=#ff00ff
+w fg=#ffffff bg=#ff0080
+x fg=#ffffff bg=#b30000
+y fg=#ffffff bg=#b35900
+z fg=#000000 bg=#b3b300
+0 fg=#000000 bg=#59b300
+1 fg=#ffffff bg=#00b300
+2 fg=#ffffff bg=#00b359
+3 fg=#ffffff bg=#00b3b3
+4 fg=#ffffff bg=#0059b3
+5 fg=#ffffff bg=#0000b3
+6 fg=#ffffff bg=#5900b3
+7 fg=#ffffff bg=#b300b3
+8 fg=#ffffff bg=#b30059
+9 fg=#ffffff bg=#660000
+? fg=#ffffff bg=#663300
+? fg=#ffffff bg=#666600
+? fg=#ffffff bg=#336600
+? fg=#ffffff bg=#006600
+? fg=#ffffff bg=#006633
+? fg=#ffffff bg=#006666
+? fg=#ffffff bg=#003366
+? fg=#ffffff bg=#000066
+? fg=#ffffff bg=#330066
+? fg=#ffffff bg=#660066
+? fg=#ffffff bg=#660033
+? fg=default bg=default dim
+? fg=default bg=default underline
+? fg=default bg=#336699

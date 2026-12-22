@@ -63,6 +63,14 @@ $(BUILD)/%.o: %.c
 test: $(TUISH)
 	TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl
 
+# 保存した画面(test/snapshots)を、今の画面で書き直す。意図した見た目の変更のあとで使い、git diffで確かめる
+snapshot-update: $(TUISH)
+	TKTUI_SNAPSHOT_UPDATE=1 TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl snapshot.test
+
+# 保存した画面と、違った画面(build/snapshots)をHTMLで見る: build/snapshots/index.html
+snapshot-html: $(TUISH)
+	TKTUI_BACKEND=headless $(TUISH) tools/snapshot_html.tcl test/snapshots build/snapshots
+
 # Tclのloadで読み込める拡張(stubを使い、読み込んだ側のTclで動く)と、それを使うPythonのパッケージ。
 # stubを使うとTclのヘッダが-pedanticの警告を出すので、ここでは付けない。
 PYTHON ?= python3
@@ -96,4 +104,4 @@ clean:
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean python python-test wheel
+.PHONY: all test clean python python-test wheel snapshot-update snapshot-html

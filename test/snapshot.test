@@ -1,0 +1,219 @@
+# 代表的な画面を丸ごと保存して比べる(test/snapshot.tcl)。
+# 見た目を意図して変えたときは make snapshot-update で保存し直し、git diffで変わった所を確かめる。
+
+source -encoding utf-8 [file join [file dirname [info script]] snapshot.tcl]
+
+proc snapshotCleanup {} {
+    cleanupWindows
+    foreach w [winfo children .] {destroy $w}
+    . configure -menu {}
+    wm state . normal
+    wm geometry . {}
+    wm title . [tk appname]
+    wm attributes . -fullscreen 1
+    tktui::taskbar off
+    update
+}
+
+test snapshot-1.1 {classicの部品} -body {
+    label .l -text "ラベル" -relief groove
+    button .b -text ボタン -underline 0
+    button .d -text 無効 -state disabled
+    checkbutton .c -text チェック -variable ::sc
+    radiobutton .r1 -text 一つ目 -variable ::sr -value 1
+    radiobutton .r2 -text 二つ目 -variable ::sr -value 2
+    entry .e; .e insert end 入力した文字
+    scale .s -orient horizontal -from 0 -to 10 -variable ::ss
+    set ::sc 1; set ::sr 2; set ::ss 4
+    pack .l .b .d .c .r1 .r2 .e .s -anchor w -padx 1
+    snapshot classic-widgets
+} -cleanup {snapshotCleanup; unset -nocomplain ::sc ::sr ::ss} -result {}
+
+test snapshot-1.2 {ttkの部品} -body {
+    ttk::label .l -text ラベル
+    ttk::button .b -text ボタン
+    ttk::button .d -text 無効 -state disabled
+    ttk::checkbutton .c -text チェック -variable ::sc
+    ttk::radiobutton .r -text ラジオ -variable ::sr -value 1
+    ttk::entry .e; .e insert end abc
+    ttk::combobox .cb -values {りんご みかん} ; .cb set りんご
+    ttk::spinbox .sp -from 0 -to 9; .sp set 3
+    ttk::scale .s -from 0 -to 10 -value 7
+    ttk::progressbar .p -value 40
+    set ::sc 1; set ::sr 1
+    pack .l .b .d .c .r .e .cb .sp .s .p -anchor w -padx 1
+    focus .b
+    snapshot ttk-widgets
+} -cleanup {snapshotCleanup; unset -nocomplain ::sc ::sr} -result {}
+
+test snapshot-1.3 {枠の種類} -body {
+    foreach r {flat raised sunken groove ridge solid} {
+        frame .$r -relief $r -bd 1 -width 10 -height 3
+        label .$r.l -text $r
+        place .$r.l -x 1 -y 1
+        pack .$r -side left -padx 1 -pady 1
+    }
+    labelframe .lf -text 見出し -width 12 -height 4
+    pack .lf -side left
+    snapshot reliefs
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.4 {listboxとscrollbar、選択} -body {
+    listbox .l -height 6 -yscrollcommand {.s set}
+    scrollbar .s -command {.l yview}
+    foreach i {札幌 仙台 東京 横浜 名古屋 京都 大阪 神戸 広島 福岡} {.l insert end $i}
+    .l selection set 2
+    .l activate 2
+    pack .l .s -side left -fill y
+    focus .l
+    snapshot listbox
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.5 {treeview} -body {
+    ttk::treeview .t -columns {size} -height 6
+    .t heading #0 -text 名前
+    .t heading size -text 大きさ
+    .t insert {} end -id a -text 書類 -open 1
+    .t insert a end -text 報告.txt -values 12KB
+    .t insert a end -text 予定.txt -values 3KB
+    .t insert {} end -id b -text 写真
+    .t insert b end -text 隠れている
+    .t selection set a
+    pack .t -fill both -expand 1
+    snapshot treeview
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.6 {notebook} -body {
+    ttk::notebook .n
+    foreach t {一般 表示 詳細} {
+        ttk::frame .n.$t
+        ttk::label .n.$t.l -text "$t のページ"
+        pack .n.$t.l
+        .n add .n.$t -text $t
+    }
+    .n select 1
+    pack .n -fill both -expand 1
+    snapshot notebook
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.7 {textのタグと選択} -body {
+    text .t -width 40 -height 8
+    .t insert end "普通の文字\n"
+    .t insert end "赤い文字" red " と " {} "下線" ul "\n"
+    .t insert end "背景色のある行\n" bg
+    .t insert end "とても長い行なので折り返して次の行に続きます。とても長い行なので折り返します。\n"
+    .t tag configure red -foreground red
+    .t tag configure ul -underline 1
+    .t tag configure bg -background navy -foreground white
+    .t tag add sel 1.0 1.2
+    pack .t
+    snapshot text
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.8 {メニューバーと開いたメニュー} -body {
+    menu .m
+    menu .m.f -tearoff 0
+    .m add cascade -label ファイル -underline 0 -menu .m.f
+    .m add cascade -label 編集
+    .m.f add command -label 開く -accelerator Ctrl+O
+    .m.f add checkbutton -label 自動保存 -variable ::auto
+    .m.f add separator
+    .m.f add command -label 終了 -state disabled
+    set ::auto 1
+    . configure -menu .m
+    label .l -text 本文
+    pack .l
+    update
+    key {F10}
+    key Down
+    snapshot menu
+} -cleanup {key Escape Escape; snapshotCleanup; unset -nocomplain ::auto} -result {}
+
+test snapshot-1.9 {開いたcombobox} -body {
+    ttk::combobox .c -values {一 二 三 四 五}
+    .c current 1
+    pack .c -anchor nw -padx 2 -pady 1
+    update
+    focus .c
+    key Down
+    snapshot combobox-open
+} -cleanup {key Escape; snapshotCleanup} -result {}
+
+test snapshot-1.10 {panedwindow} -body {
+    ttk::panedwindow .p -orient horizontal
+    ttk::label .p.a -text 左 -relief solid
+    ttk::label .p.b -text 右 -relief solid
+    .p add .p.a -weight 1
+    .p add .p.b -weight 2
+    pack .p -fill both -expand 1
+    snapshot panedwindow
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.11 {canvas} -body {
+    # canvasの中は、8x16ピクセルが1セル
+    canvas .c -width 320 -height 192
+    .c create rectangle 16 16 120 96 -outline white
+    .c create oval 144 16 240 112 -fill blue
+    .c create line 16 128 300 176 -fill yellow -width 1
+    .c create text 160 152 -text 文字
+    pack .c
+    snapshot canvas
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.12 {ttk::styleで色を変えた部品} -body {
+    ttk::style configure Alert.TButton -foreground white -background darkred
+    ttk::style configure Alert.TLabel -foreground yellow
+    ttk::button .b -text 警告 -style Alert.TButton
+    ttk::label .l -text 注意 -style Alert.TLabel
+    pack .b .l -padx 1 -pady 1
+    snapshot style
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-1.13 {全角と罫線を含む文字} -body {
+    label .a -text "ASCII と 全角 が 混ざる"
+    label .b -text "○△□ ─│┌ ①② ★"
+    label .c -text "半角ｶﾅ と 絵文字😀"
+    pack .a .b .c -anchor w
+    snapshot wide-chars
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-2.1 {メッセージボックス} -body {
+    after 10 {update; set ::shot [catch {snapshot messagebox} ::err]; key Return}
+    tk_messageBox -title 確認 -message "保存しますか?" -type yesno -icon question
+    if {$::shot} {error $::err}
+} -cleanup {snapshotCleanup; unset -nocomplain ::shot ::err} -result {}
+
+test snapshot-2.2 {色の選択} -body {
+    after 10 {update; set ::shot [catch {snapshot colordialog} ::err]; key Escape}
+    tk_chooseColor -initialcolor #336699
+    if {$::shot} {error $::err}
+} -cleanup {snapshotCleanup; unset -nocomplain ::shot ::err} -result {}
+
+test snapshot-3.1 {普通の窓、ダイアログとタスクバー} -body {
+    wm attributes . -fullscreen 0
+    tktui::taskbar auto
+    wm title . 主な窓
+    wm geometry . 36x8+2+1
+    label .l -text 中身
+    pack .l
+    toplevel .t; wm title .t 別の窓; wm geometry .t 30x5+30+10
+    toplevel .i; wm title .i 最小化; wm iconify .i
+    toplevel .d; wm title .d ダイアログ; wm transient .d .t; wm geometry .d 20x2+45+3
+    update
+    snapshot windows
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-3.2 {最大化した窓} -body {
+    wm attributes . -fullscreen 0
+    tktui::taskbar on
+    wm title . 最大化
+    wm state . zoomed
+    label .l -text 中身
+    pack .l
+    snapshot zoomed
+} -cleanup snapshotCleanup -result {}
+
+test snapshot-4.1 {example/widgets.tcl} -body {
+    source -encoding utf-8 [file join [file dirname $testDir] example widgets.tcl]
+    snapshot example-widgets
+} -cleanup snapshotCleanup -result {}

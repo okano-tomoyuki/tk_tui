@@ -1,0 +1,56 @@
+size 80x24
+-- text
+ ラベル
+ [ ボタン ]
+ [ 無効 ]
+ [x] チェック
+ (*) ラジオ
+ abc
+ りんご              [v]
+ 3                   [-+]
+ ──────[]──
+ ████░░░░░░
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+
+.AAAAAAAAAA
+.B.BBBB.B
+
+
+.CCCCCCCCCCCCCCCCCCCC
+.CCCCCCCCCCCCCCCCCCCC
+.CCCCCCCCCCCCCCCCCCCC
+.BBBBBBDDBB
+.....BBBBBB
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default reverse
+B fg=default bg=default dim
+C fg=default bg=default underline
+D fg=default bg=default bold

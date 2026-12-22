@@ -1,0 +1,55 @@
+size 80x24
+-- text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                 名前                 │                大きさ                 │
+│v 書類                                                                        │
+│    報告.txt                           12KB                                   │
+│    予定.txt                           3KB                                    │
+│> 写真                                                                        │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+-- style
+
+.AAAAAAAAAAAAAAAAABBBBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABBBBBBAAAAAAAAAAAAAAAAA
+.CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default underline
+B fg=default bg=default bold underline
+C fg=default bg=default reverse

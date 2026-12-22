@@ -1,0 +1,55 @@
+size 80x24
+-- text
+ ファイル  編集
+┌──────────────────────┐              本文
+│     開く      Ctrl+O │
+│ [x] 自動保存         │
+├──────────────────────┤
+│     終了             │
+└──────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+.AA.......BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB
+
+.BBBBBBBBBBBBBBBBBBBBBB
+
+
+.CCCCCCCCCCCCCCCCCCCCCC
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default underline
+B fg=default bg=default reverse
+C fg=default bg=default dim

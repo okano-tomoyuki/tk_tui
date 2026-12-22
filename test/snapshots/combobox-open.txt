@@ -1,0 +1,55 @@
+size 80x24
+-- text
+
+  二                  [v]
+  ┌─────────────────────┐
+  │一                   │
+  │二                   │
+  │三                   │
+  │四                   │
+  │五                   │
+  └─────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+
+..AAAAAAAAAAAAAAAAAAAA
+
+
+...BBCCCCCCCCCCCCCCCCCCC
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default underline
+B fg=default bg=default underline reverse
+C fg=default bg=default reverse

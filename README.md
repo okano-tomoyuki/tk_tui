@@ -44,6 +44,10 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 `make SAN=1 test`でAddressSanitizer付きのテストを実行します。pkg-configでのTclの名前が違う環境では、
 `make TCL_PC=tcl86`のように指定します。
 
+`make test`は、代表的な画面を丸ごと保存したもの(`test/snapshots`)とも比べます。見た目を意図して変えたときは、
+`make snapshot-update`で保存し直し、`git diff`で変わった所を確かめてください。`make snapshot-html`で、
+保存した画面と、違った画面を並べたHTML(`build/snapshots/index.html`)ができます。
+
 ## 使い方
 
 スクリプトは、`wish`の代わりに`tuish`で実行します。
@@ -236,7 +240,7 @@ let g:tkdesign_env = {'PYTHONPATH': expand('~/tk_tui/build/python')}   " wheel�
 | `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
 | `python/` | Pythonとの連携(`tktuiinter`)。テストは`make python-test` |
 | `designer/` | 画面のデザイナー(開発中) |
-| `test/` | 自動テスト、本物のTkとの比較(`test/compare`) |
+| `test/` | 自動テスト、本物のTkとの比較(`test/compare`)、保存した画面(`test/snapshots`) |
 
 ## ライセンス
 

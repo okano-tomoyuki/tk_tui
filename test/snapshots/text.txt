@@ -1,0 +1,56 @@
+size 80x24
+-- text
+                   ┌────────────────────────────────────────┐
+                   │普通の文字                              │
+                   │赤い文字 と 下線                        │
+                   │背景色のある行                          │
+                   │とても長い行なので折り返して次の行に続き│
+                   │ます。とても長い行なので折り返します。  │
+                   │                                        │
+                   │                                        │
+                   │                                        │
+                   └────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+
+....................AAAA
+....................BBBBBBBB....CCCC
+....................DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default reverse
+B fg=#ff0000 bg=default
+C fg=default bg=default underline
+D fg=#ffffff bg=#000080

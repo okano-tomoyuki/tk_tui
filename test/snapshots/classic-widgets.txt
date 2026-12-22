@@ -1,0 +1,55 @@
+size 80x24
+-- text
+ ┌──────┐
+ │ラベル│
+ └──────┘
+ [ ボタン ]
+ [ 無効 ]
+ [x] チェック
+ ( ) 一つ目
+ (*) 二つ目
+ 入力した文字
+    4
+ ───[]─────
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+
+
+
+...AA
+.B.BBBB.B
+
+
+
+.AAAAAAAAAAAAAAAAAAAA
+
+.BBBCCBBBBB
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default underline
+B fg=default bg=default dim
+C fg=default bg=default bold
