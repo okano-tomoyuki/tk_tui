@@ -20,7 +20,7 @@ def run(code, *args, module=False, **env):
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(code))
         cmd = [sys.executable] + (["-m", "tktuiinter", *(module if isinstance(module, list) else [])] if module else []) + [path, *args]
-        e = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="80x24", PYTHONIOENCODING="utf-8")
+        e = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="80x24", TKTUI_ROOT="fullscreen", TKTUI_TASKBAR="off", PYTHONIOENCODING="utf-8")
         e.update(env)
         p = subprocess.run(cmd, env=e, capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
         return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
@@ -119,6 +119,19 @@ class Loading(unittest.TestCase):
             r.update()
             print(f.winfo_width(), f.winfo_x(), r.winfo_screenwidth())
             """
+
+    def test_root(self):
+        """--rootで最初の窓の状態を選ぶ。指定が無ければTKTUI_ROOTに従う"""
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); tk.Label(r, text="x").pack(); r.update()
+            print(r.state(), r.attributes("-fullscreen"), r.winfo_width())
+            """
+        self.assertEqual(run(app, module=["--root", "zoomed"])[:2], (0, "zoomed 0 78\n"))
+        self.assertEqual(run(app, module=["--root=normal"], TKTUI_ROOT="zoomed")[:2], (0, "normal 0 1\n"))
+        self.assertEqual(run(app, module=True, TKTUI_ROOT="zoomed")[:2], (0, "zoomed 0 78\n"))
+        self.assertEqual(run(app, module=True)[:2], (0, "normal 1 80\n"))
+        self.assertEqual(run("", module=["--root", "big"])[0], 2)
 
     def test_pixels(self):
         out = "200 8 640\n"

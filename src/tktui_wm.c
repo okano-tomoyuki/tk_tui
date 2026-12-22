@@ -80,6 +80,91 @@ bad:
     return TCL_ERROR;
 }
 
+/* 最小化を解き、手前に出してフォーカスを移す(タスクバー、F6)。 */
+void TuiWm_Show(Win *w)
+{
+    App *app = w->app;
+    w->top->iconic = 0;
+    TuiWin_Restack(w, NULL, 1);
+    TuiApp_Relayout(app);
+    /* まだ表示していない窓は、配置して表示したときにフォーカスを移す。 */
+    if (w->flags & WF_MAPPED) TuiFocus_Activate(app, w);
+}
+
+void TuiWm_Iconify(Win *w)
+{
+    w->top->iconic = 1;
+    TuiApp_Relayout(w->app);
+}
+
+void TuiWm_ToggleZoom(Win *w)
+{
+    w->top->zoomed = !w->top->zoomed;
+    TuiApp_Relayout(w->app);
+}
+
+/* 画面のうち、窓を置ける範囲(タスクバーの行を除く)。 */
+static void WorkSize(App *app, int *w, int *h)
+{
+    ScreenSize(app, w, h);
+    if (*h > 1 && TuiTaskbar_Shown(app)) (*h)--;
+}
+
+static const char *State(Top *t)
+{
+    return t->withdrawn ? "withdrawn" : t->iconic ? "iconic" : t->zoomed ? "zoomed" : "normal";
+}
+
+/* wm attributes。-zoomedと-fullscreenは実際に変えられる。他は端末に該当するものが無いので、設定は無視する。 */
+static int WmAttributes(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
+{
+    static const char *const names[] = {"-alpha", "-fullscreen", "-topmost", "-type", "-zoomed", NULL};
+    Top *t = w->top;
+    int i, k, v;
+    if (objc == 3) {
+        Tcl_Obj *l = Tcl_NewListObj(0, NULL);
+        for (i = 0; names[i]; i++) {
+            Tcl_Obj *value;
+            switch (i) {
+            case 0: value = Tcl_NewStringObj("1.0", -1); break;
+            case 1: value = Tcl_NewIntObj(t->fullscreen); break;
+            case 4: value = Tcl_NewIntObj(t->zoomed); break;
+            case 3: value = Tcl_NewStringObj("", -1); break;
+            default: value = Tcl_NewIntObj(0); break;
+            }
+            Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(names[i], -1));
+            Tcl_ListObjAppendElement(NULL, l, value);
+        }
+        Tcl_SetObjResult(interp, l);
+        return TCL_OK;
+    }
+    if (objc == 4) {
+        if (Tcl_GetIndexFromObj(interp, objv[3], names, "attribute", 0, &k) != TCL_OK) return TCL_ERROR;
+        switch (k) {
+        case 0: SetStr(interp, "1.0"); break;
+        case 1: SetInt(interp, t->fullscreen); break;
+        case 4: SetInt(interp, t->zoomed); break;
+        case 3: SetStr(interp, ""); break;
+        default: SetInt(interp, 0); break;
+        }
+        return TCL_OK;
+    }
+    if (objc % 2 == 0) {
+        Tcl_WrongNumArgs(interp, 2, objv, "window ?-attribute ?value ...??");
+        return TCL_ERROR;
+    }
+    for (i = 3; i < objc; i += 2) {
+        if (Tcl_GetIndexFromObj(interp, objv[i], names, "attribute", 0, &k) != TCL_OK) return TCL_ERROR;
+        if (k == 1 || k == 2 || k == 4) {
+            if (Tcl_GetBooleanFromObj(interp, objv[i + 1], &v) != TCL_OK) return TCL_ERROR;
+            if (k == 1) t->fullscreen = v;
+            if (k == 4) t->zoomed = v;
+        }
+    }
+    TuiApp_Relayout(w->app);
+    return TCL_OK;
+}
+
 static int GeometryResult(Tcl_Interp *interp, Win *w)
 {
     int m = TuiWin_HasDecoration(w) ? 1 : 0;
@@ -158,7 +243,6 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         return TCL_OK;
     case GEOMETRY:
         if (objc == 3) return GeometryResult(interp, w);
-        /* "."は常に全画面なので、書式だけ検査して値は使わない。 */
         if (ParseGeometry(interp, t, Tcl_GetString(objv[3])) != TCL_OK) return TCL_ERROR;
         TuiApp_Relayout(app);
         return TCL_OK;
@@ -170,38 +254,37 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
             t->iconName = strcpy(ckalloc(strlen(s) + 1), s);
         }
         return TCL_OK;
-    case ATTRIBUTES: {
-        /* 端末には該当するものが無いので、設定は無視し、値は常に既定のものを返す。 */
-        static const char *const attrs[] = {"-alpha", "1.0", "-topmost", "0", "-zoomed", "0", "-fullscreen", "0", "-type", "", NULL};
-        Tcl_Obj *l;
-        int i;
-        if (objc > 4) return TCL_OK;
-        if (objc == 4) {
-            const char *s = Tcl_GetString(objv[3]);
-            for (i = 0; attrs[i]; i += 2) if (strcmp(attrs[i], s) == 0) SetStr(interp, attrs[i + 1]);
-            return TCL_OK;
-        }
-        l = Tcl_NewListObj(0, NULL);
-        for (i = 0; attrs[i]; i++) Tcl_ListObjAppendElement(NULL, l, Tcl_NewStringObj(attrs[i], -1));
-        Tcl_SetObjResult(interp, l);
-        return TCL_OK;
-    }
+    case ATTRIBUTES:
+        return WmAttributes(interp, w, objc, objv);
     case WITHDRAW:
-    case ICONIFY:
         t->withdrawn = 1;
         TuiApp_Relayout(app);
         return TCL_OK;
-    case DEICONIFY:
+    case ICONIFY:
+        if (t->transient) {
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("can't iconify \"%s\": it is a transient", w->path));
+            return TCL_ERROR;
+        }
+        t->iconic = 1;
         t->withdrawn = 0;
-        TuiWin_Restack(w, NULL, 1);
         TuiApp_Relayout(app);
         return TCL_OK;
-    case STATE:
-        if (objc == 3) { SetStr(interp, t->withdrawn ? "withdrawn" : "normal"); return TCL_OK; }
-        t->withdrawn = strcmp(Tcl_GetString(objv[3]), "withdrawn") == 0
-                    || strcmp(Tcl_GetString(objv[3]), "iconic") == 0;
+    case DEICONIFY:
+        t->withdrawn = t->iconic = 0;
+        TuiWm_Show(w);
+        return TCL_OK;
+    case STATE: {
+        static const char *const states[] = {"normal", "iconic", "withdrawn", "zoomed", NULL};
+        int s;
+        if (objc == 3) { SetStr(interp, State(t)); return TCL_OK; }
+        if (Tcl_GetIndexFromObj(interp, objv[3], states, "argument", 0, &s) != TCL_OK) return TCL_ERROR;
+        t->withdrawn = s == 2;
+        t->iconic = s == 1;
+        if (s == 0 || s == 3) t->zoomed = s == 3;
+        if (s == 0 || s == 3) TuiWin_Restack(w, NULL, 1);
         TuiApp_Relayout(app);
         return TCL_OK;
+    }
     case PROTOCOL:
         if (objc > 5) {
             Tcl_WrongNumArgs(interp, 2, objv, "window ?name? ?command?");
@@ -245,7 +328,7 @@ int TuiWm_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[]
         if (objc == 3) {
             if (k == MINSIZE) { a = t->minW > 0 ? t->minW : 1; b = t->minH > 0 ? t->minH : 1; }
             else {
-                ScreenSize(app, &a, &b);
+                WorkSize(app, &a, &b);
                 if (t->maxW) a = t->maxW;
                 if (t->maxH) b = t->maxH;
             }

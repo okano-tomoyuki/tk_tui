@@ -5,6 +5,7 @@ Run Tkinter programs in the terminal. No X11, Wayland or other GUI environment i
 ```sh
 python -m tktuiinter app.py                  # app.py is not modified
 python -m tktuiinter --pixels 8x16 app.py    # for programs that specify sizes in pixels
+python -m tktuiinter --root zoomed app.py    # fill the terminal (normal, zoomed or fullscreen)
 ```
 
 Or replace the import:

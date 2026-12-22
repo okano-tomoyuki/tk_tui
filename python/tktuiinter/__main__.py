@@ -1,4 +1,4 @@
-"""python -m tktuiinter ?--pixels 幅x高さ? app.py ?引数...? / python -m tktuiinter ... -m モジュール ?引数...?"""
+"""python -m tktuiinter ?--pixels 幅x高さ? ?--root 状態? app.py ?引数...? / python -m tktuiinter ... -m モジュール ?引数...?"""
 import os
 import re
 import runpy
@@ -8,12 +8,14 @@ import types
 from . import _loader
 
 USAGE = """\
-usage: python -m tktuiinter [--pixels WxH] (-m module | file.py) [args ...]
+usage: python -m tktuiinter [--pixels WxH] [--root STATE] (-m module | file.py) [args ...]
 
 Run an unmodified tkinter program in the terminal.
 
   --pixels WxH   treat one character cell as WxH pixels (for example 8x16).
-                 Use it for programs that specify sizes in pixels."""
+                 Use it for programs that specify sizes in pixels.
+  --root STATE   how to show the main window: normal (default), zoomed
+                 (fill the terminal) or fullscreen (no frame or title)."""
 
 
 def fail(message):
@@ -38,12 +40,17 @@ def block_imagetk():
 
 def main():
     args = sys.argv[1:]
-    while args and args[0].startswith("--pixels"):
+    while args and args[0].startswith("--") and args[0] not in ("--help",):
         option, equal, value = args.pop(0).partition("=")
-        if option != "--pixels":
+        if option not in ("--pixels", "--root"):
             return fail("unknown option " + option)
         if not equal:
             value = args.pop(0) if args else ""
+        if option == "--root":
+            if value not in ("normal", "zoomed", "fullscreen"):
+                return fail("--root needs normal, zoomed or fullscreen")
+            _loader.root_state = value
+            continue
         m = re.fullmatch(r"(\d+)x(\d+)", value)
         if not m:
             return fail("--pixels needs a size such as 8x16")

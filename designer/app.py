@@ -13,6 +13,11 @@ from tkui import LAYOUT_CLASSES, Document, TkuiError, can_have_children, contain
 class App(tk.Tk):
     def __init__(self, path=None, jump=None, language=None):
         super().__init__()
+        # 端末いっぱいに開く(tktuiでも、Windowsのtkinterでも'zoomed'。X11のTkは属性で指定する)
+        try:
+            self.state("zoomed")
+        except tk.TclError:
+            self.attributes("-zoomed", 1)
         self.jump = jump            # 処理へ移るとき、場所を書くファイル(Vimから開いたとき)
         self.language = language    # 処理を探す言語。Noneなら、いくつもあるときに尋ねる
         self.document = None

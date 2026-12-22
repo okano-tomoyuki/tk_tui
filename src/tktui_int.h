@@ -308,6 +308,8 @@ typedef struct Top {          /* トップレベル固有の情報 */
     Tcl_HashTable protocols;  /* 名前 -> Tcl_Obj* */
     Win *transient;
     Win *bar;                 /* メニューバー。内容の領域のすぐ上の1行を占める */
+    int iconic, zoomed, fullscreen;   /* 最小化、最大化、全画面。withdrawnが優先する */
+    int serial;               /* 作った順。タスクバーの並び */
 } Top;
 
 struct Win {
@@ -353,6 +355,10 @@ struct App {
     Win *pressWin;            /* ボタンを押したウィンドウ(離すまで入力を独占) */
     Win *pointerWin;
     Win *dragTop;
+    int taskbar;              /* TASKBAR_AUTO、TASKBAR_ON、TASKBAR_OFF */
+    int topSerial;
+    Tcl_Time titleClick;      /* 題名の行のダブルクリックを見分ける */
+    Win *titleClickWin;
     int dragX, dragY;         /* つかんだ位置。大きさを変えているときは、枠からのずれ */
     int dragSize;             /* 大きさを変えている向き(1:幅、2:高さ)。0なら移動中 */
     int ptrX, ptrY;
@@ -377,7 +383,11 @@ Win *TuiWin_Top(Win *w);
 int  TuiWin_Viewable(Win *w);
 int  TuiWin_Contains(Win *anc, Win *w);              /* ancがw自身または祖先なら真 */
 void TuiWin_RootPos(Win *w, int *x, int *y);
-Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose);
+/* onButtonには、題名の行のボタン(WIN_CLOSE、WIN_ZOOM、WIN_ICONIFY)か0が入る。 */
+Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onButton);
+enum { WIN_CLOSE = 1, WIN_ZOOM, WIN_ICONIFY };
+/* 題名の行の右端に並べるボタン("[_][^][x]"など)。枠の左端からの開始位置を*startに入れる */
+const char *TuiWin_Buttons(Win *w, int *start);
 void TuiWin_Restack(Win *w, Win *ref, int above);
 int  TuiWin_HasDecoration(Win *w);
 Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
@@ -471,6 +481,18 @@ void TuiFocus_Set(App *app, Win *w);
 void TuiFocus_Activate(App *app, Win *top);          /* topがNULLなら最前面を選ぶ */
 void TuiFocus_Forget(App *app, Win *w);
 void TuiWm_Close(Win *top);                          /* WM_DELETE_WINDOW */
+void TuiWm_Show(Win *top);                           /* 元に戻して手前に出し、フォーカスを移す */
+void TuiWm_Iconify(Win *top);
+void TuiWm_ToggleZoom(Win *top);
+
+/* tktui_taskbar.c */
+enum { TASKBAR_AUTO, TASKBAR_ON, TASKBAR_OFF };
+int  TuiTaskbar_Listed(Win *top);                    /* タスクバーに並べる窓か */
+int  TuiTaskbar_Shown(App *app);
+void TuiTaskbar_Draw(App *app, int sw, int sh);
+void TuiTaskbar_Click(App *app, int x);
+void TuiTaskbar_Init(App *app);
+Tcl_ObjCmdProc TuiTaskbar_Cmd;
 Tcl_ObjCmdProc TuiFocus_Cmd, TuiGrab_Cmd, TuiWm_Cmd, TuiWinfo_Cmd, TuiTk_Cmd,
                TuiTkwait_Cmd, TuiRaise_Cmd, TuiLower_Cmd, TuiBell_Cmd, TuiDestroy_Cmd;
 

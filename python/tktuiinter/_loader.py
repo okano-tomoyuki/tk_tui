@@ -65,9 +65,18 @@ def pixelcell(width=None, height=None):
     _cell = (width, height)
 
 
+# python -m tktuiinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TKTUI_ROOTに従う
+root_state = None
+
+
 def _load_tk(tk):
     tk.call("load", LIBRARY, "Tktui")
     tk.call("tktui::pixelcell", *_cell)
+    if root_state == "fullscreen":
+        tk.call("wm", "attributes", ".", "-fullscreen", 1)
+    elif root_state:
+        tk.call("wm", "attributes", ".", "-fullscreen", 0)
+        tk.call("wm", "state", ".", root_state)
     # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tktuiの窓は数えないので、自分で終わらせる。
     tk.createcommand(_QUIT, lambda *args: _loops and tk.quit())
     tk.call("trace", "add", "command", ".", "delete", _QUIT)

@@ -61,15 +61,19 @@ static void DrawTop(App *app, Win *w, int sw, int sh)
         f.x1 = f.ox + tw < sw ? f.ox + tw : sw;
         f.y1 = f.oy + w->h + 2 + mb < sh ? f.oy + w->h + 2 + mb : sh;
         TuiDraw_Box(&f, 0, 0, tw, w->h + 2 + mb, RELIEF_SOLID, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, attr);
-        room = tw - 7;   /* 右端の"[x]"と角を除いた幅 */
-        if (room > 2) {
-            Draw td = f;
-            if (td.ox + 1 + room < td.x1) td.x1 = td.ox + 1 + room;
-            TuiDraw_Char(&td, 2, 0, ' ', -1, -1, attr);
-            room = TuiDraw_Text(&td, 3, 0, t, (int)strlen(t), -1, -1, attr);
-            TuiDraw_Char(&td, 3 + room, 0, ' ', -1, -1, attr);
+        {
+            int start;
+            const char *b = TuiWin_Buttons(w, &start);
+            room = start - 4;   /* 右端のボタンと、題名の前後の空白を除いた幅 */
+            if (room > 0) {
+                Draw td = f;
+                if (td.ox + 3 + room < td.x1) td.x1 = td.ox + 3 + room;
+                TuiDraw_Char(&f, 2, 0, ' ', -1, -1, attr);
+                room = TuiDraw_Text(&td, 3, 0, t, (int)strlen(t), -1, -1, attr);
+                TuiDraw_Char(&f, 3 + room, 0, ' ', -1, -1, attr);
+            }
+            if (*b) TuiDraw_Text(&f, start, 0, b, (int)strlen(b), -1, -1, attr);
         }
-        if (tw >= 5) TuiDraw_Text(&f, tw - 4, 0, "[x]", 3, -1, -1, attr);
     }
     d.ox = w->x;
     d.oy = w->y;
@@ -132,6 +136,7 @@ static void UpdateIdle(ClientData cd)
         TuiScreen_Begin();
         for (w = app->firstTop; w; w = w->top->next)
             if (w->flags & WF_MAPPED) DrawTop(app, w, sw, sh);
+        TuiTaskbar_Draw(app, sw, sh);
         TuiScreen_End();
     }
     Tcl_Release(app);
@@ -209,17 +214,39 @@ void TuiWin_RootPos(Win *w, int *x, int *y)
 
 int TuiWin_HasDecoration(Win *w)
 {
-    return w != w->app->root && !w->top->override;
+    return !w->top->override && !w->top->fullscreen;
 }
 
 /* 画面座標にあるウィンドウ。枠の上ならトップレベル自身を返し、onTitle等を立てる。 */
-Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose)
+/*
+ * 題名の行の右端に並べるボタン。最小化"[_]"、最大化"[^]"(最大化している間は元に戻す"[v]")、閉じる"[x]"。
+ * ダイアログ(wm transient)は閉じるだけ。大きさを変えられない窓には最大化を出さない。
+ * 題名を書く場所が足りなければ、閉じるだけにする。
+ */
+const char *TuiWin_Buttons(Win *w, int *start)
+{
+    Top *t = w->top;
+    int tw = w->w + 2;
+    const char *b = "[x]";
+    if (!t->transient) {
+        if (t->resizableW || t->resizableH) b = t->zoomed ? "[_][v][x]" : "[_][^][x]";
+        else b = "[_][x]";
+    }
+    /* 題名に4桁は残す。 */
+    if (tw < (int)strlen(b) + 2 + 7) b = tw >= 5 ? "[x]" : "";
+    *start = tw - 1 - (int)strlen(b);
+    return b;
+}
+
+Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onButton)
 {
     Win *w, *hit = NULL;
-    int deco = 0, sx = x, sy = y;
+    int deco = 0, sx = x, sy = y, sw, sh;
 
     if (onTitle) *onTitle = 0;
-    if (onClose) *onClose = 0;
+    if (onButton) *onButton = 0;
+    TuiScreen_Size(&sw, &sh);
+    if (y == sh - 1 && sh > 1 && TuiTaskbar_Shown(app)) return NULL;   /* タスクバー */
     for (w = app->firstTop; w; w = w->top->next) {
         int m = TuiWin_HasDecoration(w) ? 1 : 0, mb = w->top->bar ? 1 : 0;
         if (!(w->flags & WF_MAPPED)) continue;
@@ -231,7 +258,14 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onClose)
     if (!hit) return NULL;
     if (deco) {
         if (onTitle) *onTitle = 1;
-        if (onClose) *onClose = y == hit->y - 1 - (hit->top->bar != NULL) && x >= hit->x + hit->w - 3 && x < hit->x + hit->w;
+        if (onButton && y == hit->y - 1 - (hit->top->bar != NULL)) {
+            int start, col = x - (hit->x - 1);
+            const char *b = TuiWin_Buttons(hit, &start);
+            if (col >= start && col < start + (int)strlen(b)) {
+                char c = b[(col - start) / 3 * 3 + 1];
+                *onButton = c == 'x' ? WIN_CLOSE : c == '_' ? WIN_ICONIFY : WIN_ZOOM;
+            }
+        }
         return hit;
     }
     x -= hit->x;
@@ -520,6 +554,13 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
         memset(w->top, 0, sizeof(Top));
         w->top->resizableW = w->top->resizableH = 1;
         w->top->withdrawn = w->top->override = isMenu;   /* postされるまで表示しない */
+        w->top->serial = ++app->topSerial;
+        if (!app->root) {
+            /* ルートの最初の状態は、環境変数で変えられる。 */
+            const char *s = getenv("TKTUI_ROOT");
+            w->top->zoomed = s && strcmp(s, "zoomed") == 0;
+            w->top->fullscreen = s && strcmp(s, "fullscreen") == 0;
+        }
         Tcl_InitHashTable(&w->top->protocols, TCL_STRING_KEYS);
         w->flags |= WF_TOPLEVEL;
         w->mgr = MGR_WM;
@@ -856,7 +897,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
-        {"tktui::clipboard", ClipboardCmd},
+        {"tktui::clipboard", ClipboardCmd}, {"tktui::taskbar", TuiTaskbar_Cmd},
         {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
         {"tktui::canvascell", TuiCanvasCell_Cmd}, {"tktui::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
     };
@@ -877,6 +918,7 @@ int Tktui_Init(Tcl_Interp *interp)
     }
     app = (App *)ckalloc(sizeof(App));
     memset(app, 0, sizeof(App));
+    TuiTaskbar_Init(app);
     app->interp = interp;
     Tcl_InitHashTable(&app->windows, TCL_STRING_KEYS);
     Tcl_InitHashTable(&app->bindings, TCL_STRING_KEYS);

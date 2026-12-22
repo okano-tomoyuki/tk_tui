@@ -53,6 +53,7 @@ build/make/tuish example/widgets.tcl     # ウィジェット一覧
 build/make/tuish example/explorer.tcl .  # ファイルの閲覧(タブとツリー)
 build/make/tuish example/image.tcl a.png # 画像の表示
 build/make/tuish example/canvas.tcl      # 時計と、ドラッグで動かせる図形
+build/make/tuish example/windows.tcl     # 窓の移動・最大化・最小化とタスクバー
 ```
 
 スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
@@ -72,7 +73,12 @@ Linuxでは、xterm互換の端末(たいていの端末、tmux、Windows Termin
 (画面は乱れます)。
 
 Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+CかAlt+F4で手前の窓を閉じます。
-`toplevel`の窓は、題名の行のドラッグで動き、右端・下端・右下の角の枠のドラッグで大きさが変わります(`wm resizable`で禁止できます)。
+窓(最初の窓`.`と`toplevel`)は、題名の行のドラッグで動き、右端・下端・右下の角の枠のドラッグで大きさが変わります(`wm resizable`で禁止できます)。
+題名の行の右端の`[_]`で最小化、`[^]`で最大化(`[v]`で元に戻す)、`[x]`で閉じます。題名の行のダブルクリックでも最大化します。
+最小化した窓があるときや、窓が2つ以上あるときは、端末の最下行にタスクバーが出ます。クリックで窓を切り替え、
+F6とShift+F6でも順に移れます(`tktui::taskbar on|off|auto`と環境変数`TKTUI_TASKBAR`で、出し方を変えられます)。
+最初の窓を端末いっぱいに出したいときは、環境変数`TKTUI_ROOT`に`zoomed`(枠あり)か`fullscreen`(枠なし)を指定してください
+(Pythonでは`python -m tktuiinter --root zoomed app.py`も使えます)。
 文字列を選択しているときのCtrl+Cはコピーになります。アプリケーションがCtrl+Cを`bind`しているときは閉じません。
 コピー・切り取り・貼り付けはCtrl+Insert、Shift+Delete、Shift+Insertでも行えます。`<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>`などの
 標準の仮想イベントにも対応し、`event add`で割り当てを変えられます(やり直しの`<<Redo>>`はCtrl+Yです。キーを区別できる端末では、Tkと同じCtrl+Shift+Zも使えます)。

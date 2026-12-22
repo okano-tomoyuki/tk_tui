@@ -189,13 +189,15 @@ static void PlaceTop(Win *w, int sw, int sh)
     Top *t = w->top;
     int m = TuiWin_HasDecoration(w) ? 1 : 0, mb = t->bar ? 1 : 0, x, y, ww, hh;
 
-    if (t->withdrawn) {
+    if (t->withdrawn || t->iconic) {
         SetGeometry(w, 0, 0, 0, 0, 0);
         return;
     }
-    if (w == w->app->root) {
-        SetGeometry(w, 0, mb, sw, sh > mb ? sh - mb : 1, 1);
-        if (mb) SetGeometry(t->bar, 0, -1, sw, 1, 1);
+    /* 全画面は枠も無く、最大化は枠を残して、使える範囲いっぱいにする。 */
+    if (t->fullscreen || (t->zoomed && !t->override)) {
+        hh = sh - 2 * m - mb;
+        SetGeometry(w, m, m + mb, sw - 2 * m > 1 ? sw - 2 * m : 1, hh > 1 ? hh : 1, 1);
+        if (mb) SetGeometry(t->bar, 0, -1, w->w, 1, 1);
         return;
     }
     ww = t->userW ? t->userW : w->reqW;
@@ -260,6 +262,7 @@ void TuiGeom_Update(App *app)
     app->styleDirty = 0;
     TuiGeom_Measure(app->root);
     TuiScreen_Size(&sw, &sh);
+    if (sh > 1 && TuiTaskbar_Shown(app)) sh--;             /* 最下行はタスクバー */
     for (w = app->firstTop; w; w = w->top->next) {
         PlaceTop(w, sw, sh);
         Arrange(w);

@@ -69,6 +69,7 @@ void TuiFocus_Set(App *app, Win *w)
 /* wが破棄されたときの後始末。呼び出し時点でwは木から外れている。 */
 void TuiFocus_Forget(App *app, Win *w)
 {
+    if (app->titleClickWin == w) app->titleClickWin = NULL;
     if (app->activeTop == w) {
         app->activeTop = NULL;
         if (app->focus == w) app->focus = NULL;
@@ -244,15 +245,15 @@ static void DragResize(App *app, Win *w, const TuiInput *in)
 
 static void Mouse(App *app, const TuiInput *in)
 {
-    int title = 0, closeBox = 0;
-    Win *w = TuiWin_At(app, in->x, in->y, &title, &closeBox), *top;
+    int title = 0, button = 0, sw, sh;
+    Win *w = TuiWin_At(app, in->x, in->y, &title, &button), *top;
 
     app->ptrX = in->x;
     app->ptrY = in->y;
     if (w && app->grab && !TuiWin_Contains(app->grab, w)) {
         /* グラブ中の範囲外の操作は、Tkと同じくグラブしたウィンドウへ届ける。 */
         w = app->grab;
-        title = closeBox = 0;
+        title = button = 0;
     }
     if (app->dragTop) {
         Top *t = app->dragTop->top;
@@ -267,6 +268,12 @@ static void Mouse(App *app, const TuiInput *in)
         }
         return;
     }
+    TuiScreen_Size(&sw, &sh);
+    if (!w && in->y == sh - 1 && sh > 1 && TuiTaskbar_Shown(app)) {
+        /* タスクバー。グラブ中(モーダルなダイアログを開いている間)は、他の窓へ移らせない。 */
+        if (in->type == TUI_IN_PRESS && in->button == 1 && !app->grab) TuiTaskbar_Click(app, in->x);
+        return;
+    }
     switch (in->type) {
     case TUI_IN_PRESS: {
         Tcl_Time now;
@@ -278,13 +285,26 @@ static void Mouse(App *app, const TuiInput *in)
         if (!w || (w->flags & WF_DEAD)) return;
         if (title) {
             if (in->button != 1) return;
-            if (closeBox) TuiWm_Close(w);
+            if (button == WIN_CLOSE) TuiWm_Close(w);
+            else if (button == WIN_ICONIFY) TuiWm_Iconify(w);
+            else if (button == WIN_ZOOM) TuiWm_ToggleZoom(w);
             else if (in->y == w->y - 1 - (w->top->bar != NULL)) {
+                /* 題名の行のダブルクリックで、最大化と元に戻すを切り替える。 */
+                Tcl_GetTime(&now);
+                if (app->titleClickWin == w && ElapsedMs(&app->titleClick, &now) <= DOUBLE_CLICK_MS
+                    && !w->top->transient && (w->top->resizableW || w->top->resizableH)) {
+                    app->titleClickWin = NULL;
+                    TuiWm_ToggleZoom(w);
+                    return;
+                }
+                app->titleClickWin = w;
+                app->titleClick = now;
+                if (w->top->zoomed) return;   /* 最大化している間は動かさない */
                 app->dragTop = w;
                 app->dragSize = 0;
                 app->dragX = in->x - (w->x - 1);
                 app->dragY = 0;
-            } else if ((app->dragSize = ResizeEdges(w, in)) != 0) {
+            } else if (!w->top->zoomed && (app->dragSize = ResizeEdges(w, in)) != 0) {
                 app->dragTop = w;
                 app->dragX = w->x + w->w - in->x;
                 app->dragY = w->y + w->h - in->y;

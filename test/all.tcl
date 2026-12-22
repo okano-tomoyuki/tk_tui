@@ -13,6 +13,11 @@ if {![info exists env(TKTUI_BACKEND)] || $env(TKTUI_BACKEND) ne "headless"} {
 set testDir [file dirname [file normalize [info script]]]
 ::tcltest::configure -testdir $testDir -verbose {body error}
 
+# 既存のテストは、"."が画面全体を占める前提で書いてある(以前の動き)。
+# 窓の状態とタスクバーを確かめるテストは、wm.testで個別に切り替える。
+wm attributes . -fullscreen 1
+tktui::taskbar off
+
 # ---- 各テストで使う補助 ----
 
 proc cleanupWindows {} {
