@@ -11,6 +11,9 @@
 static const TuiBackend *backend;
 static int started, atexitDone, scrW, scrH, curX, curY, forceAll;
 static TuiCell *back, *front;
+static int interval;                 /* 端末へ送る最短の間隔(ミリ秒)。0なら毎回送る */
+static Tcl_Time lastSent;
+static Tcl_TimerToken sendTimer;
 static char *pendingClip;            /* 画面を開く前に頼まれたクリップボードの中身 */
 static size_t pendingLen;
 
@@ -40,7 +43,9 @@ static void Allocate(void)
     back = (TuiCell *)ckrealloc((char *)back, n * sizeof(TuiCell));
     front = (TuiCell *)ckrealloc((char *)front, n * sizeof(TuiCell));
     memset(front, 0, n * sizeof(TuiCell));
+    memset(back, 0, n * sizeof(TuiCell));
     forceAll = 1;
+    if (sendTimer) { Tcl_DeleteTimerHandler(sendTimer); sendTimer = NULL; }   /* 描き直してから送る */
 }
 
 int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
@@ -71,6 +76,13 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
         atexitDone = 1;
     }
     Allocate();
+    interval = 0;
+    if (backend->watches_terminal) {
+        const char *fps = getenv("TKTUI_MAX_FPS");
+        int n = fps && *fps ? atoi(fps) : 60;
+        interval = n > 0 ? (1000 + n - 1) / n : 0;
+    }
+    lastSent.sec = lastSent.usec = 0;
     if (pendingClip) {
         if (backend->set_clipboard) backend->set_clipboard(pendingClip, pendingLen);
         ckfree(pendingClip);
@@ -104,6 +116,7 @@ void TuiScreen_Stop(void)
 {
     if (!started) return;
     started = 0;
+    if (sendTimer) { Tcl_DeleteTimerHandler(sendTimer); sendTimer = NULL; }
     if (backend->watches_terminal) TuiPlatform_UnwatchInput();
     backend->stop();
 }
@@ -147,9 +160,40 @@ static int Same(const TuiCell *a, const TuiCell *b)
         && a->fg == b->fg && a->bg == b->bg;
 }
 
+static void Send(void);
+
+static void SendLater(ClientData cd)
+{
+    (void)cd;
+    sendTimer = NULL;
+    if (started) Send();
+}
+
+/*
+ * 1回分の描画を終える。端末へは、前回からinterval以上たっていれば送り、そうでなければ残りの時間の後に
+ * まとめて送る(間に描いたものは、最後の内容だけが送られる)。セルへの描画は毎回済んでいるので、
+ * updateの直後でも配置や描画の結果は変わらない。
+ */
 void TuiScreen_End(void)
 {
+    Tcl_Time now;
+    long elapsed;
+    if (interval > 0) {
+        Tcl_GetTime(&now);
+        elapsed = (now.sec - lastSent.sec) * 1000 + (now.usec - lastSent.usec) / 1000;
+        if (elapsed >= 0 && elapsed < interval) {
+            if (!sendTimer) sendTimer = Tcl_CreateTimerHandler((int)(interval - elapsed), SendLater, NULL);
+            return;
+        }
+    }
+    if (sendTimer) { Tcl_DeleteTimerHandler(sendTimer); sendTimer = NULL; }
+    Send();
+}
+
+static void Send(void)
+{
     int x, y;
+    if (interval > 0) Tcl_GetTime(&lastSent);
     for (y = 0; y < scrH; y++) {
         TuiCell *b = back + y * scrW, *f = front + y * scrW;
         for (x = 0; x < scrW; ) {

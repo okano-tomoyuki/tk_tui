@@ -233,6 +233,27 @@ class TerminalOutput(unittest.TestCase):
         frame = text[text.index("\033[?2026h"):]          # 描画は同期出力で囲む
         self.assertLess(frame.index("\033[1;1H"), frame.index("\033[?2026l"))
 
+    def test_frame_rate(self):
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); l = tk.Label(r, text="start"); l.pack()
+            def step(i):
+                l.configure(text=f"n{i:03d}")
+                if i < 150: r.after(1, step, i + 1)
+                else: l.configure(text="ZZZZZZ"); r.after(200, r.destroy)
+            r.after(50, step, 0); r.mainloop()
+            """
+        frames = {}
+        for fps in ("", "20", "0"):
+            code, text = self.pty(app, env={"TKTUI_MAX_FPS": fps} if fps else {})
+            self.assertEqual(code, 0)
+            self.assertIn("ZZZZZZ", text)                        # 最後の内容は必ず送る
+            frames[fps] = text.count("\033[?2026h")
+        self.assertLess(frames["20"], frames[""])
+        self.assertLess(frames[""], frames["0"])
+        self.assertLessEqual(frames["20"], 2 + 20 * 0.6)
+        self.assertGreater(frames["0"], 100)
+
     def test_pass(self):
         code, during, after = self.run_in_pty(TKTUI_OUTPUT="pass")
         self.assertEqual((code, during), (0, ["os-write", "child", "tcl", "os-error"]))
