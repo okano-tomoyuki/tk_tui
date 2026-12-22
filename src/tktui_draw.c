@@ -66,7 +66,7 @@ static void ReadyLater(ClientData cd)
 
 int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
 {
-    char err[200] = "";
+    char err[512] = "";
 
     if (started) return TCL_OK;
     if (!backend) {

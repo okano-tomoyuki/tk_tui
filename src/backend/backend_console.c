@@ -8,6 +8,10 @@
  * 画面は、専用のスクリーンバッファを作って描く。アプリケーションや子プロセスが
  * 標準出力に書いたものは元のバッファに残り、画面を閉じると見える。
  */
+#if !defined(_WIN32_WINNT) || _WIN32_WINNT < 0x0600
+#  undef _WIN32_WINNT
+#  define _WIN32_WINNT 0x0600    /* GetFileInformationByHandleEx */
+#endif
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,6 +27,7 @@
 
 static HANDLE hIn, hOut, hMain;  /* hOutは描くバッファ、hMainは元の標準出力 */
 static int ownBuffer;            /* hOutを自分で作ったか。作れなければ、元のバッファの代替画面に描く */
+static int newConsole;           /* 標準入出力がコンソールでないので、別の窓を開いた(TKTUI_CONSOLE=new) */
 static DWORD oldIn, oldOut;
 static int scrW, scrH;
 static DWORD buttons;            /* 直前のマウスボタンの状態 */
@@ -135,19 +140,88 @@ static void CloseBuffer(void)
     ownBuffer = 0;
 }
 
+/* MSYS2やGit Bashの端末(mintty)の、疑似コンソールを使わない接続か。パイプの名前が"msys-…-pty…"になる */
+static int MsysPty(HANDLE h)
+{
+    union { FILE_NAME_INFO info; char buf[sizeof(FILE_NAME_INFO) + 512 * sizeof(WCHAR)]; } u;
+    WCHAR name[513];
+    DWORD n;
+    if (GetFileType(h) != FILE_TYPE_PIPE) return 0;
+    if (!GetFileInformationByHandleEx(h, FileNameInfo, &u, sizeof u)) return 0;
+    n = u.info.FileNameLength / sizeof(WCHAR);
+    if (n > 512) n = 512;
+    memcpy(name, u.info.FileName, n * sizeof(WCHAR));
+    name[n] = 0;
+    return wcsstr(name, L"-pty") && (wcsstr(name, L"msys-") || wcsstr(name, L"cygwin-"));
+}
+
+/*
+ * 別のコンソールの窓を開いて、そこに描く(tvisionと同じ方式)。標準入出力は元のまま残すので、
+ * アプリケーションが書いたものは元の端末に出る。
+ */
+static int OpenNewConsole(void)
+{
+    HANDLE std[3];
+    DWORD ids[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
+    int i;
+    for (i = 0; i < 3; i++) std[i] = GetStdHandle(ids[i]);
+    FreeConsole();                                  /* 見えないコンソールにつながっていることがある */
+    if (!AllocConsole()) return 0;
+    for (i = 0; i < 3; i++) SetStdHandle(ids[i], std[i]);   /* AllocConsoleが書き換えた分を戻す */
+    hIn = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                      OPEN_EXISTING, 0, NULL);
+    hMain = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                        OPEN_EXISTING, 0, NULL);
+    if (hIn == INVALID_HANDLE_VALUE || hMain == INVALID_HANDLE_VALUE) {
+        if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
+        if (hMain != INVALID_HANDLE_VALUE) CloseHandle(hMain);
+        FreeConsole();
+        return 0;
+    }
+    SetConsoleTitleW(L"tktui");
+    newConsole = 1;
+    return 1;
+}
+
+static void CloseNewConsole(void)
+{
+    if (!newConsole) return;
+    CloseHandle(hIn);
+    CloseHandle(hMain);
+    FreeConsole();
+    newConsole = 0;
+}
+
 static int Start(char *err, size_t errlen)
 {
+    const char *mode = getenv("TKTUI_CONSOLE");
     hIn = GetStdHandle(STD_INPUT_HANDLE);
-    hOut = hMain = GetStdHandle(STD_OUTPUT_HANDLE);
-    if (!TuiPlatform_IsTerminal() || !GetConsoleMode(hIn, &oldIn) || !GetConsoleMode(hOut, &oldOut)) {
-        snprintf(err, errlen, "standard input/output is not a Windows console "
-                 "(when using mintty, start the program through winpty)");
-        return -1;
+    hMain = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (!GetConsoleMode(hIn, &oldIn) || !GetConsoleMode(hMain, &oldOut)) {
+        if (mode && strcmp(mode, "new") == 0) {
+            if (!OpenNewConsole()) {
+                snprintf(err, errlen, "cannot open a new console window");
+                return -1;
+            }
+            GetConsoleMode(hIn, &oldIn);
+            GetConsoleMode(hMain, &oldOut);
+        } else if (MsysPty(hIn) || MsysPty(hMain)) {
+            snprintf(err, errlen, "standard input/output is not a Windows console. This terminal (mintty of "
+                     "Git Bash or MSYS2) runs programs without a pseudo console: start the program through "
+                     "winpty, set MSYS=enable_pcon, or set TKTUI_CONSOLE=new to open a separate console window");
+            return -1;
+        } else {
+            snprintf(err, errlen, "standard input/output is not a Windows console "
+                     "(set TKTUI_CONSOLE=new to open a separate console window)");
+            return -1;
+        }
     }
+    hOut = hMain;
     OpenBuffer();
     if (!SetConsoleMode(hOut, ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT
                               | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
         CloseBuffer();
+        CloseNewConsole();
         snprintf(err, errlen, "this console does not support escape sequences (Windows 10 or later is required)");
         return -1;
     }
@@ -170,6 +244,7 @@ static void Stop(void)
     CloseBuffer();
     SetConsoleMode(hOut, oldOut);
     SetConsoleMode(hIn, oldIn | ENABLE_EXTENDED_FLAGS);
+    CloseNewConsole();
     TuiVtOut_Free();
 }
 

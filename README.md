@@ -60,8 +60,11 @@ build/make/tuish example/canvas.tcl      # 時計と、ドラッグで動かせ�
 build/make/tuish example/windows.tcl     # 窓の移動・最大化・最小化とタスクバー
 ```
 
-スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプトやWindows Terminalから実行します。
-MSYS2のmintty上では直接は動きません。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
+スクリプトはUTF-8で書いてください。Windowsでは、コマンドプロンプト、Windows Terminal、MSYS2の端末(mintty)から
+実行できます。Git Bashは既定でコンソールを使わずにプログラムを動かすので、`winpty build/make/tuish.exe app.tcl`のように
+winptyを通すか、環境変数`MSYS=enable_pcon`を指定してください。環境変数`TKTUI_CONSOLE=new`を指定すると、
+コンソールでない端末から起動したときに、別のコンソールの窓を開いてそこに表示します。
+`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
 
 Linuxでは、xterm互換の端末(たいていの端末、tmux、Windows Terminalなど)で動きます。色数は自動で判別します。
 違う場合は、環境変数`TKTUI_COLORS`に`truecolor` `256` `16` `8` `0`のどれかを指定してください。
