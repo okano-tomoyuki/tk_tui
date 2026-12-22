@@ -23,9 +23,6 @@
 
 const TuiBackend *const tuiBackends[] = {
     &tuiAnsiBackend,
-#ifdef TKTUI_WITH_CURSES
-    &tuiCursesBackend,
-#endif
     &tuiHeadlessBackend, NULL
 };
 

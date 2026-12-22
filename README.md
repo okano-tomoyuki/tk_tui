@@ -44,9 +44,6 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 `make SAN=1 test`でAddressSanitizer付きのテストを実行します。pkg-configでのTclの名前が違う環境では、
 `make TCL_PC=tcl86`のように指定します。
 
-ncurses版のバックエンドも残してあります。表示に問題がある端末では、`libncurses-dev`を入れて`make CURSES=1`でビルドし、
-環境変数`TKTUI_BACKEND=curses`を付けて実行してください。
-
 ## 使い方
 
 スクリプトは、`wish`の代わりに`tuish`で実行します。

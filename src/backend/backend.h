@@ -1,7 +1,7 @@
 /*
  * backend.h -- 描画・入力バックエンドの境界
  *
- * コアはこのインターフェースだけを通して端末に触れる。cursesの型や定数を
+ * コアはこのインターフェースだけを通して端末に触れる。OSや端末に固有の型や定数を
  * ここより上へ漏らさないこと。
  */
 #ifndef TKTUI_BACKEND_H
@@ -63,7 +63,6 @@ typedef struct TuiBackend {
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */
-extern const TuiBackend tuiCursesBackend;     /* TKTUI_WITH_CURSESを付けたときだけ */
 extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
 

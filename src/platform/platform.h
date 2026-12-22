@@ -17,7 +17,7 @@ int TuiPlatform_TermSize(int *w, int *h);
 
 /*
  * 端末から入力があるか画面サイズが変わったとき、Tclのイベントループからready()を呼ぶ。
- * バックエンドの起動前に呼ぶこと(cursesが、自分でシグナルを扱わないようにするため)。
+ * バックエンドの起動前に呼ぶこと。
  */
 int  TuiPlatform_WatchInput(void (*ready)(void));
 void TuiPlatform_UnwatchInput(void);

@@ -46,7 +46,7 @@ TKTUI_API void Tktui_MainLoop(void);
 TKTUI_API int Tktui_GetNumMainWindows(void);
 
 /*
- * 描画バックエンドを名前で選ぶ("ansi" / "console" / "headless"、ビルド時に加えれば"curses")。画面の使用を始める前に呼ぶこと。
+ * 描画バックエンドを名前で選ぶ("ansi" / "console" / "headless")。画面の使用を始める前に呼ぶこと。
  * 未指定なら環境変数TKTUI_BACKEND、それも無ければPOSIXでは"ansi"、Windowsでは"console"。未知の名前や、
  * 既に画面を使い始めている場合はTCL_ERRORを返す。
  */

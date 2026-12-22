@@ -1,7 +1,7 @@
 /*
  * backend_ansi.c -- 端末の制御を自分で行うバックエンド。POSIXでの既定
  *
- * cursesもterminfoも使わない。xtermと同じ制御シーケンスを使える端末が対象。
+ * terminfoは使わない。xtermと同じ制御シーケンスを使える端末が対象。
  */
 #include <stdio.h>
 #include <stdlib.h>

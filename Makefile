@@ -2,7 +2,6 @@
 #
 #   make            ライブラリとtuishをビルドする
 #   make test       自動テストを実行する
-#   make CURSES=1   cursesのバックエンドも組み込む(出力先はbuild/make-curses)
 #   make python     Pythonのtkinterを端末に表示するパッケージを作る(make python-testでテスト)
 #   make wheel      pipで入れられるパッケージをdist/に作る
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
@@ -13,7 +12,6 @@ CC      ?= cc
 AR      ?= ar
 PKGCONF ?= pkg-config
 TCL_PC  ?= tcl
-CURSES_PC ?= ncursesw
 
 CFLAGS  ?= -O2 -g
 WARN     = -std=c99 -pedantic -Wall -Wextra
@@ -37,15 +35,9 @@ else
   SCREEN   = ansi
   EXE      =
 endif
-ifeq ($(CURSES),1)
-  BUILD  := $(BUILD)-curses
-  CURSES_SRC    := src/backend/backend_curses.c
-  CURSES_CFLAGS := -DTKTUI_WITH_CURSES $(shell $(PKGCONF) --cflags $(CURSES_PC))
-  CURSES_LIBS   := $(shell $(PKGCONF) --libs $(CURSES_PC))
-endif
 
 SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
-      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c $(CURSES_SRC) \
+      src/backend/backend_$(SCREEN).c src/backend/backend_headless.c \
       src/backend/vtin.c src/backend/vtout.c \
       src/platform/platform_$(PLATFORM).c
 OBJ = $(SRC:%.c=$(BUILD)/%.o)
@@ -59,14 +51,14 @@ $(LIB): $(OBJ)
 	$(AR) rcs $@ $^
 
 $(TUISH): $(BUILD)/app/tuish.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS) -lm
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) -lm
 
 $(BUILD)/hello$(EXE): $(BUILD)/example/hello.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(CURSES_LIBS) -lm
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) -lm
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)
-	$(CC) $(WARN) $(CFLAGS) -Iinclude $(TCL_CFLAGS) $(CURSES_CFLAGS) -MMD -MP -c -o $@ $<
+	$(CC) $(WARN) $(CFLAGS) -Iinclude $(TCL_CFLAGS) -MMD -MP -c -o $@ $<
 
 test: $(TUISH)
 	TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl
