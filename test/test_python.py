@@ -230,6 +230,8 @@ class TerminalOutput(unittest.TestCase):
         self.assertIn("\033]52;c;" + base64.b64encode("日本\n".encode()).decode() + "\a", text)
         self.assertIn("'ab\\n貼りx' 'ab\\n貼り'", text)
         self.assertIn("\033[?2004l", text)
+        frame = text[text.index("\033[?2026h"):]          # 描画は同期出力で囲む
+        self.assertLess(frame.index("\033[1;1H"), frame.index("\033[?2026l"))
 
     def test_pass(self):
         code, during, after = self.run_in_pty(TKTUI_OUTPUT="pass")

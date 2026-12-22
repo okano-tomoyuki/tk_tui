@@ -178,6 +178,21 @@ void TuiVtOut_Put(int x, int y, const TuiCell *c, int n)
     }
 }
 
+/*
+ * 1回分の描画を同期出力(mode 2026)で囲む。対応する端末は、終わりが届くまで画面を更新しないので、
+ * 描いている途中の画面が見えない。対応しない端末は無視する。
+ */
+static void Synchronize(void)
+{
+    static const char begin[] = "\033[?2026h";
+    size_t n = sizeof begin - 1;
+    if (!len) return;
+    TuiVtOut_Add("\033[?2026l");
+    TuiVtOut_Add(begin);                          /* 場所を確保してから、先頭へ移す */
+    memmove(out + n, out, len - n);
+    memcpy(out, begin, n);
+}
+
 void TuiVtOut_Flush(int cx, int cy)
 {
     char buf[40];
@@ -193,6 +208,7 @@ void TuiVtOut_Flush(int cx, int cy)
     curX = cx;
     curY = cy;
     painting = 0;
+    Synchronize();
 }
 
 char *TuiVtOut_Clipboard(const char *s, size_t n, size_t *len)
