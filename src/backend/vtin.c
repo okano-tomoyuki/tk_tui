@@ -7,8 +7,10 @@
  *   rxvt      ESC [ 3 ^ (Ctrl)  ESC [ 3 $ (Shift)  ESC [ a (Shift)  ESC O a (Ctrl)
  *   Linux     ESC [ [ A (F1)
  *   拡張      ESC [ 27 ; 5 ; 9 ~   ESC [ 9 ; 5 u   (Ctrl+Tabなどを区別する端末)
+ *   貼り付け  ESC [ 200 ~ 中身 ESC [ 201 ~   (bracketed paste)
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "vtin.h"
 
@@ -18,10 +20,19 @@ static int pressed;                  /* 最後に押したボタン(古い形式
 static TuiInput queue[16];
 static int qHead, qCount;
 
+static char *paste;                  /* 貼り付けの途中なら、それまでの中身 */
+static size_t pasteLen, pasteCap;
+static int pasting;
+
 enum { QUEUE = sizeof queue / sizeof queue[0] };
 
-void TuiVtIn_Reset(void) { n = alt = pressed = qHead = qCount = 0; }
-int  TuiVtIn_Waiting(void) { return n > 0 || alt; }
+void TuiVtIn_Reset(void)
+{
+    while (qCount) { free(queue[qHead].text); qHead = (qHead + 1) % QUEUE; qCount--; }
+    n = alt = pressed = qHead = pasting = 0;
+}
+
+int  TuiVtIn_Waiting(void) { return n > 0 || alt || pasting; }
 
 int TuiVtIn_Next(TuiInput *in)
 {
@@ -158,6 +169,7 @@ static void Csi(void)
     }
     if (kind == '<') { if (last == 'M' || last == 'm') Mouse(v[0], v[1], v[2], last == 'm'); return; }
     if (kind) return;
+    if (last == '~' && count == 0 && v[0] == 200) { pasting = 1; pasteLen = 0; return; }
     mods = Mods(v[1]);
     if (last == '~' && v[0] == 27 && count >= 2) Char((unsigned)v[2], mods);
     else if (last == '~') Numbered(v[0], mods);
@@ -226,8 +238,43 @@ static int Parse(void)
     return Parse();
 }
 
+/* 貼り付けを1つの入力にする。改行は、端末が送るCRやCRLFをLFにそろえる。 */
+static void EndPaste(void)
+{
+    static const char end[] = "\033[201~";
+    TuiInput *in;
+    char *t;
+    size_t i, k = 0;
+    pasting = 0;
+    pasteLen -= sizeof end - 1;
+    if (!(t = (char *)malloc(pasteLen + 1))) return;
+    for (i = 0; i < pasteLen; i++) {
+        if (paste[i] != '\r') t[k++] = paste[i];
+        else if (i + 1 >= pasteLen || paste[i + 1] != '\n') t[k++] = '\n';
+    }
+    t[k] = 0;
+    if ((in = Push(TUI_IN_PASTE, 0)) != NULL) in->text = t;
+    else free(t);
+}
+
+static void AddPaste(unsigned char b)
+{
+    static const char end[] = "\033[201~";
+    if (pasteLen == pasteCap) {
+        size_t cap = pasteCap ? pasteCap * 2 : 256;
+        char *p = (char *)realloc(paste, cap);
+        if (!p) { pasting = 0; return; }
+        paste = p;
+        pasteCap = cap;
+    }
+    paste[pasteLen++] = (char)b;
+    if (pasteLen >= sizeof end - 1 && memcmp(paste + pasteLen - (sizeof end - 1), end, sizeof end - 1) == 0)
+        EndPaste();
+}
+
 void TuiVtIn_Feed(unsigned char b)
 {
+    if (pasting) { AddPaste(b); return; }
     if (n == (int)sizeof buf) Done();
     buf[n++] = b;
     Parse();
@@ -237,6 +284,7 @@ void TuiVtIn_Timeout(void)
 {
     int i, count = n;
     unsigned char rest[sizeof buf];
+    if (pasting) return;                              /* 貼り付けは、終わりの並びが来るまで続く */
     if (!n) { alt = 0; return; }
     if (buf[0] != 27) { Done(); return; }
     if (n == 1) { Char(27, 0); Done(); return; }

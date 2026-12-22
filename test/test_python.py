@@ -173,19 +173,31 @@ class TerminalOutput(unittest.TestCase):
         """
 
     def run_in_pty(self, *args, **env):
+        code, text = self.pty(self.APP, args, env)
+        before, _, rest = text.partition("\033[?1049h")
+        screen, _, after = rest.rpartition("\033[?1049l")
+        words = ("os-write", "child", "tcl", "os-error", "py-print")
+        return code, [w for w in words if w in before + screen], [w for w in sorted(words, key=lambda w: after.find(w)) if w in after]
+
+    def pty(self, app, args=(), env={}, send=b""):
+        """端末(pty)の中でappを動かし、(終了コード, 端末に届いた文字列)を返す。sendは、画面が開いたら端末から送る"""
         import fcntl, pty, select, struct, termios
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "app.py")
             with open(path, "w", encoding="utf-8") as f:
-                f.write(textwrap.dedent(self.APP))
+                f.write(textwrap.dedent(app))
             e = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm", PYTHONIOENCODING="utf-8", **env)
             e.pop("TKTUI_BACKEND", None)
             p = subprocess.Popen([sys.executable, "-m", "tktuiinter", path, *args], env=e, stdin=slave, stdout=slave,
                                  stderr=slave, close_fds=True)
             os.close(slave)
             data = b""
+            while send and b"\033[?2004h" not in data and select.select([master], [], [], 20)[0]:
+                data += os.read(master, 65536)
+            if send:
+                os.write(master, send)
             while select.select([master], [], [], 20)[0]:
                 try:
                     chunk = os.read(master, 65536)
@@ -196,11 +208,7 @@ class TerminalOutput(unittest.TestCase):
                 data += chunk
             os.close(master)
             code = p.wait(10)
-        text = data.decode("utf-8", "replace").replace("\r\n", "\n")
-        before, _, rest = text.partition("\033[?1049h")
-        screen, _, after = rest.rpartition("\033[?1049l")
-        words = ("os-write", "child", "tcl", "os-error", "py-print")
-        return code, [w for w in words if w in before + screen], [w for w in sorted(words, key=lambda w: after.find(w)) if w in after]
+        return code, data.decode("utf-8", "replace").replace("\r\n", "\n")
 
     def test_held_until_the_screen_closes(self):
         self.assertEqual(self.run_in_pty(), (0, [], ["os-write", "child", "tcl", "os-error", "py-print"]))
@@ -208,6 +216,20 @@ class TerminalOutput(unittest.TestCase):
     def test_held_output_is_shown_after_a_crash(self):
         code, during, after = self.run_in_pty("crash")
         self.assertEqual((code, during, after), (-11, [], ["os-write", "child", "tcl", "os-error"]))
+
+    def test_clipboard_and_paste(self):
+        import base64
+        code, text = self.pty("""
+            import tkinter as tk
+            r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
+            r.clipboard_clear(); r.clipboard_append("日本\\n")
+            r.bind("<Key-x>", lambda ev: (print(repr(e.get()), repr(r.clipboard_get())), r.destroy()))
+            r.mainloop()
+            """, send="\033[200~ab\r貼り\033[201~x".encode())
+        self.assertEqual(code, 0)
+        self.assertIn("\033]52;c;" + base64.b64encode("日本\n".encode()).decode() + "\a", text)
+        self.assertIn("'ab\\n貼りx' 'ab\\n貼り'", text)
+        self.assertIn("\033[?2004l", text)
 
     def test_pass(self):
         code, during, after = self.run_in_pty(TKTUI_OUTPUT="pass")

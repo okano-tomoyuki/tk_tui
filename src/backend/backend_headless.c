@@ -29,5 +29,5 @@ static void Put(int x, int y, const TuiCell *cells, int n)
 }
 
 const TuiBackend tuiHeadlessBackend = {
-    "headless", 0, Start, Stop, Size, Put, Flush, Poll, Beep
+    "headless", 0, Start, Stop, Size, Put, Flush, Poll, Beep, NULL, NULL
 };

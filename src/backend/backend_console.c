@@ -332,6 +332,67 @@ static int Poll(TuiInput *result)
     return 1;
 }
 
+/* ---------------------------------------------------------- クリップボード */
+
+static int OpenClip(void)
+{
+    int i;
+    for (i = 0; i < 10; i++) {                   /* 他のアプリケーションが開いている間は失敗する */
+        if (OpenClipboard(NULL)) return 1;
+        Sleep(10);
+    }
+    return 0;
+}
+
+/* 改行はLFからCRLFにする */
+static void SetClipboard(const char *s, size_t n)
+{
+    int len = n ? MultiByteToWideChar(CP_UTF8, 0, s, (int)n, NULL, 0) : 0;
+    wchar_t *w = (wchar_t *)malloc(((size_t)len + 1) * sizeof(wchar_t));
+    HGLOBAL g;
+    wchar_t *p;
+    int i, lf = 0;
+    if (!w) return;
+    if (len) MultiByteToWideChar(CP_UTF8, 0, s, (int)n, w, len);
+    for (i = 0; i < len; i++) lf += w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r');
+    if ((g = GlobalAlloc(GMEM_MOVEABLE, ((size_t)len + (size_t)lf + 1) * sizeof(wchar_t))) && (p = (wchar_t *)GlobalLock(g))) {
+        for (i = 0; i < len; i++) {
+            if (w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r')) *p++ = L'\r';
+            *p++ = w[i];
+        }
+        *p = 0;
+        GlobalUnlock(g);
+        if (OpenClip()) {
+            EmptyClipboard();
+            if (SetClipboardData(CF_UNICODETEXT, g)) g = NULL;    /* 渡したものはOSが持つ */
+            CloseClipboard();
+        }
+    }
+    if (g) GlobalFree(g);
+    free(w);
+}
+
+/* 改行はCRLFからLFにする */
+static char *GetClipboard(void)
+{
+    HANDLE h;
+    const wchar_t *w;
+    char *s = NULL;
+    if (!OpenClip()) return NULL;
+    if ((h = GetClipboardData(CF_UNICODETEXT)) && (w = (const wchar_t *)GlobalLock(h))) {
+        int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
+        if (n > 0 && (s = (char *)malloc((size_t)n))) {
+            char *p = s, *q = s;
+            WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
+            for (; *p; p++) if (!(*p == '\r' && p[1] == '\n')) *q++ = *p;
+            *q = 0;
+        }
+        GlobalUnlock(h);
+    }
+    CloseClipboard();
+    return s;
+}
+
 const TuiBackend tuiConsoleBackend = {
-    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_
+    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard
 };

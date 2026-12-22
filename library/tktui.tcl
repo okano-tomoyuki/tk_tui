@@ -1560,21 +1560,24 @@ bind Text <ButtonRelease-1> {unset -nocomplain ::tk::Priv(textUnit)}
 bind Text <MouseWheel> {%W yview scroll [expr {-%D / 40}] units}
 bind Text <Destroy> {unset -nocomplain ::tk::Priv(textGoal,%W)}
 
-# 端末のクリップボードには触れられないため、アプリケーション内で完結させる。
+# アプリケーションの中に持ち、OSのクリップボードにも書く。WindowsではOSのものを読み、
+# それ以外では、アプリケーションの中のものか、端末から貼り付けられたものを読む。
 proc clipboard {sub args} {
     variable ::tk::Priv
     if {[lindex $args 0] eq "-displayof"} {set args [lrange $args 2 end]}
     switch -- $sub {
-        clear {unset -nocomplain Priv(clipboard); return}
+        clear {unset -nocomplain Priv(clipboard); tktui::clipboard set ""; return}
         append {
             while {[string match -* [lindex $args 0]] && [llength $args] > 1} {
                 set opt [lindex $args 0]
                 set args [lrange $args [expr {$opt eq "--" ? 1 : 2}] end]
             }
             append Priv(clipboard) [lindex $args 0]
+            tktui::clipboard set $Priv(clipboard)
             return
         }
         get {
+            if {![catch {tktui::clipboard get} s]} {return $s}
             if {![info exists Priv(clipboard)]} {
                 return -code error "CLIPBOARD selection doesn't exist or form \"STRING\" not defined"
             }
@@ -1584,6 +1587,14 @@ proc clipboard {sub args} {
             return -code error "bad option \"$sub\": must be append, clear, or get"
         }
     }
+}
+
+# 端末から貼り付けられた(bracketed paste)。中身はOSのクリップボードのものなので、そのまま置いて貼り付ける。
+proc ::tk::TuiPaste text {
+    variable ::tk::Priv
+    set Priv(clipboard) $text
+    set w [focus]
+    if {$w ne "" && [winfo exists $w]} {event generate $w <<Paste>>}
 }
 
 # ------------------------------------------------- 受け付けるが効果のない設定

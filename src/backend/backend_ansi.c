@@ -12,8 +12,8 @@
 #include "../platform/platform.h"
 
 /* ボタンを押していない間の移動(1003)に対応しない端末では、ドラッグ中の移動(1002)だけになる。 */
-#define ENTER "\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h"
-#define LEAVE "\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h\033[?1049l"
+#define ENTER "\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h\033[?2004h"
+#define LEAVE "\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h\033[?1049l"
 
 /* Escで始まる並びの、続きを待つ時間(ミリ秒)。 */
 #define ESC_DELAY 25
@@ -119,6 +119,16 @@ static int Poll(TuiInput *in)
     return 1;
 }
 
+/* OSC 52。読み取りは対応する端末が少なく、返事を待つ必要もあるので行わない。 */
+static void SetClipboard(const char *s, size_t n)
+{
+    size_t len;
+    char *seq = TuiVtOut_Clipboard(s, n, &len);
+    if (!seq) return;
+    TuiPlatform_WriteTerminal(seq, len);
+    free(seq);
+}
+
 const TuiBackend tuiAnsiBackend = {
-    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep
+    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL
 };

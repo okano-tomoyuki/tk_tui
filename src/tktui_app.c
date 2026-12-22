@@ -1,6 +1,7 @@
 /* tktui_app.c -- 初期化、ウィンドウ木、再描画の制御 */
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "tktui_int.h"
 #include "backend/vtin.h"
@@ -756,6 +757,46 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
     return TCL_OK;
 }
 
+/*
+ * tktui::clipboard set 文字列    OSのクリップボードに書く
+ * tktui::clipboard get           OSのクリップボードを読む。読めなければエラー
+ * tktui::clipboard sent          最後にsetした文字列(テスト用)
+ */
+static int ClipboardCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
+{
+    static const char *const subs[] = {"set", "get", "sent", NULL};
+    static Tcl_Obj *sent;
+    int k;
+    (void)cd;
+    if (objc < 2 || Tcl_GetIndexFromObj(interp, objv[1], subs, "subcommand", 0, &k) != TCL_OK) {
+        if (objc < 2) Tcl_WrongNumArgs(interp, 1, objv, "set|get|sent ?string?");
+        return TCL_ERROR;
+    }
+    if (objc != (k == 0 ? 3 : 2)) {
+        Tcl_WrongNumArgs(interp, 2, objv, k == 0 ? "string" : NULL);
+        return TCL_ERROR;
+    }
+    if (k == 0) {
+        Tcl_Size n;
+        const char *s = Tcl_GetStringFromObj(objv[2], &n);
+        if (sent) Tcl_DecrRefCount(sent);
+        sent = objv[2];
+        Tcl_IncrRefCount(sent);
+        TuiScreen_SetClipboard(s, (size_t)n);
+    } else if (k == 1) {
+        char *s = TuiScreen_GetClipboard();
+        if (!s) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("the system clipboard cannot be read", -1));
+            return TCL_ERROR;
+        }
+        Tcl_SetObjResult(interp, Tcl_NewStringObj(s, -1));
+        free(s);
+    } else if (sent) {
+        Tcl_SetObjResult(interp, sent);
+    }
+    return TCL_OK;
+}
+
 static int CloseCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     Win *w;
@@ -815,6 +856,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
+        {"tktui::clipboard", ClipboardCmd},
         {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
         {"tktui::canvascell", TuiCanvasCell_Cmd}, {"tktui::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
     };

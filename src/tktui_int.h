@@ -51,6 +51,8 @@ void TuiScreen_Resized(void);
 void TuiScreen_Beep(void);
 int  TuiScreen_Poll(TuiInput *in);
 const TuiCell *TuiScreen_Cell(int x, int y);                        /* 最後に送出した内容 */
+void TuiScreen_SetClipboard(const char *s, size_t n);
+char *TuiScreen_GetClipboard(void);                                 /* mallocした文字列か、NULL */
 
 void TuiDraw_Fill(Draw *d, int x, int y, int w, int h, int fg, int bg, int attr);
 int  TuiDraw_Text(Draw *d, int x, int y, const char *s, int bytes, int fg, int bg, int attr);

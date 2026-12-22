@@ -34,7 +34,7 @@ test vtin-1.7 {拡張の並び} -body {
     keys "\x1b\[27;5;9~\x1b\[9;5u\x1b\[105;5u\x1b\[97;2u\x1b\[97:65;1:1u"
 } -cleanup cleanupWindows -result {C-Tab C-Tab C-i A a}
 test vtin-1.8 {知らない並びと壊れた並びは、後ろに影響しない} -body {
-    keys "\x1b\[?1;2c\x1b\[200~\x1b\[99z\x1b\[12;34R\x1b\[?2026;1\$y" "a" "\x1b\[5\x1b\[A" "\xe3\x81b" "\xff\xfe" "c" "\x1b\[1;\x01d" [string cat "\x1b\[" [string repeat 1 200] "~"] "e"
+    keys "\x1b\[?1;2c\x1b\[201~\x1b\[99z\x1b\[12;34R\x1b\[?2026;1\$y" "a" "\x1b\[5\x1b\[A" "\xe3\x81b" "\xff\xfe" "c" "\x1b\[1;\x01d" [string cat "\x1b\[" [string repeat 1 200] "~"] "e"
 } -cleanup cleanupWindows -match glob -result {a Up b c d *e}
 
 proc mouse {args} {
@@ -62,3 +62,39 @@ test vtin-2.3 {古い形式} -body {
 rename keys {}
 rename mouse {}
 cleanupWindows
+
+# 端末の貼り付け(bracketed paste)
+proc pasted {class args} {
+    set ::r {}
+    $class .w
+    pack .w
+    focus -force .w
+    update
+    tktui::inject raw {*}$args
+    update
+    if {$class in {text}} {return [.w get 1.0 end-1c]}
+    return [.w get]
+}
+
+test vtin-3.1 {貼り付けは、1つずつのキーでなく、まとめて入る} -body {
+    entry .other
+    bind Entry <Key-a> {lappend ::keys a}
+    set ::keys {}
+    list [pasted entry [encoding convertto utf-8 "\x1b\[200~ab\x1bc日本\x1b\[201~"]] $::keys [clipboard get]
+} -cleanup {bind Entry <Key-a> {}; cleanupWindows} -result [list "ab\x1bc日本" {} "ab\x1bc日本"]
+test vtin-3.2 {途中で区切れても、終わりの並びまで続く。改行はLFにそろえる} -body {
+    pasted text "\x1b\[200~a\r\nb" "\rc\x1b" "\[201" "~d"
+} -cleanup cleanupWindows -result "a\nb\ncd"
+test vtin-3.3 {手前に部品が無くても、クリップボードには入る} -body {
+    focus .
+    tktui::inject raw "\x1b\[200~xyz\x1b\[201~"
+    clipboard get
+} -cleanup cleanupWindows -result xyz
+
+test vtin-4.1 {clipboardは、OSのクリップボードにも書く} -body {
+    clipboard clear
+    set r [list [tktui::clipboard sent]]
+    clipboard append -- abc
+    clipboard append def
+    lappend r [tktui::clipboard sent] [clipboard get] [catch {tktui::clipboard get}]
+} -cleanup {clipboard clear} -result {{} abcdef abcdef 1}

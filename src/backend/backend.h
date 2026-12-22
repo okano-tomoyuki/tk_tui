@@ -32,7 +32,8 @@ typedef struct TuiCell {
 #define TUI_BUTTON_MASK(n) (0x80u << (n))
 
 typedef enum TuiInputType {
-    TUI_IN_KEY, TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE
+    TUI_IN_KEY, TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE,
+    TUI_IN_PASTE           /* 端末の貼り付け(bracketed paste)。textに中身が入る */
 } TuiInputType;
 
 typedef struct TuiInput {
@@ -43,6 +44,7 @@ typedef struct TuiInput {
     int x, y;
     int button;            /* PRESS / RELEASE */
     int delta;             /* WHEEL: 上が+120、下が-120 */
+    char *text;            /* PASTE: mallocしたUTF-8の文字列。受け取った側がfreeする */
 } TuiInput;
 
 typedef struct TuiBackend {
@@ -55,6 +57,9 @@ typedef struct TuiBackend {
     void (*flush)(int cursor_x, int cursor_y);            /* cursor_x < 0 でカーソル非表示 */
     int  (*poll)(TuiInput *in);                           /* ブロックしない。入力があれば1 */
     void (*beep)(void);
+    /* OSのクリップボード。使えなければNULL。getはmallocしたUTF-8の文字列か、無ければNULLを返す */
+    void (*set_clipboard)(const char *utf8, size_t n);
+    char *(*get_clipboard)(void);
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */

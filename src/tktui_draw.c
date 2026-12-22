@@ -11,6 +11,8 @@
 static const TuiBackend *backend;
 static int started, atexitDone, scrW, scrH, curX, curY, forceAll;
 static TuiCell *back, *front;
+static char *pendingClip;            /* 画面を開く前に頼まれたクリップボードの中身 */
+static size_t pendingLen;
 
 static const TuiBackend *FindBackend(const char *name)
 {
@@ -69,7 +71,31 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
         atexitDone = 1;
     }
     Allocate();
+    if (pendingClip) {
+        if (backend->set_clipboard) backend->set_clipboard(pendingClip, pendingLen);
+        ckfree(pendingClip);
+        pendingClip = NULL;
+    }
     return TCL_OK;
+}
+
+/* OSのクリップボードに書く。画面を開く前なら、開いたときに書く。 */
+void TuiScreen_SetClipboard(const char *s, size_t n)
+{
+    if (started) {
+        if (backend->set_clipboard) backend->set_clipboard(s, n);
+        return;
+    }
+    if (pendingClip) ckfree(pendingClip);
+    pendingClip = ckalloc(n + 1);
+    memcpy(pendingClip, s, n);
+    pendingLen = n;
+}
+
+/* OSのクリップボードの中身(mallocした文字列)。読めなければNULL。 */
+char *TuiScreen_GetClipboard(void)
+{
+    return started && backend->get_clipboard ? backend->get_clipboard() : NULL;
 }
 
 int TuiScreen_Started(void) { return started; }

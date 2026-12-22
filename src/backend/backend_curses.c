@@ -384,5 +384,5 @@ static int Poll(TuiInput *out)
 }
 
 const TuiBackend tuiCursesBackend = {
-    "curses", 1, Start, Stop, Size, Put, Flush, Poll, Beep
+    "curses", 1, Start, Stop, Size, Put, Flush, Poll, Beep, NULL, NULL
 };

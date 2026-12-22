@@ -194,3 +194,30 @@ void TuiVtOut_Flush(int cx, int cy)
     curY = cy;
     painting = 0;
 }
+
+char *TuiVtOut_Clipboard(const char *s, size_t n, size_t *len)
+{
+    static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    const unsigned char *u = (const unsigned char *)s;
+    char *out, *p;
+    size_t i;
+    if (n > 1024 * 1024) return NULL;              /* 端末が受け付けないことが多い */
+    if (!(out = (char *)malloc(16 + (n + 2) / 3 * 4))) return NULL;
+    p = out + sprintf(out, "\033]52;c;");
+    for (i = 0; i + 2 < n; i += 3) {
+        *p++ = digits[u[i] >> 2];
+        *p++ = digits[(u[i] & 3) << 4 | u[i + 1] >> 4];
+        *p++ = digits[(u[i + 1] & 15) << 2 | u[i + 2] >> 6];
+        *p++ = digits[u[i + 2] & 63];
+    }
+    if (i < n) {
+        *p++ = digits[u[i] >> 2];
+        *p++ = digits[(u[i] & 3) << 4 | (i + 1 < n ? u[i + 1] >> 4 : 0)];
+        *p++ = i + 1 < n ? digits[(u[i + 1] & 15) << 2] : '=';
+        *p++ = '=';
+    }
+    *p++ = '\a';
+    *p = 0;
+    *len = (size_t)(p - out);
+    return out;
+}

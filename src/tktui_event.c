@@ -1,4 +1,5 @@
 /* tktui_event.c -- 端末入力の配送、フォーカス、グラブ */
+#include <stdlib.h>
 #include <string.h>
 #include "tktui_int.h"
 
@@ -326,8 +327,31 @@ static void Mouse(App *app, const TuiInput *in)
     }
 }
 
+/* 端末の貼り付け。中身をクリップボードに置き、手前の部品に<<Paste>>を送る(library/tktui.tcl)。 */
+static void Paste(App *app, const char *text)
+{
+    Tcl_Interp *interp = app->interp;
+    Tcl_Obj *cmd[2];
+    int code;
+    cmd[0] = Tcl_NewStringObj("::tk::TuiPaste", -1);
+    cmd[1] = Tcl_NewStringObj(text, -1);
+    Tcl_IncrRefCount(cmd[0]);
+    Tcl_IncrRefCount(cmd[1]);
+    Tcl_Preserve(interp);
+    code = Tcl_EvalObjv(interp, 2, cmd, TCL_EVAL_GLOBAL);
+    if (code != TCL_OK) Tcl_BackgroundException(interp, code);
+    Tcl_Release(interp);
+    Tcl_DecrRefCount(cmd[0]);
+    Tcl_DecrRefCount(cmd[1]);
+}
+
 void TuiEvent_Input(App *app, const TuiInput *in)
 {
+    if (in->type == TUI_IN_PASTE) {
+        if (app->root && in->text) Paste(app, in->text);
+        free(in->text);
+        return;
+    }
     /* 入力は最新の配置に対して解釈する。 */
     if (app->layoutDirty) TuiGeom_Update(app);
     if (!app->root) return;
