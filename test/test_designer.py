@@ -42,7 +42,7 @@ import json, sys
 sys.path.insert(0, {designer!r})
 import tkinter as tk
 from tkinter import messagebox
-import fields, tkui
+import fields, generate, tkui
 from app import App
 path = {path!r}
 app = App(path); app.update()
@@ -75,7 +75,7 @@ class DesignerTest(unittest.TestCase):
             env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="110x36",
                        PYTHONIOENCODING="utf-8")
             p = subprocess.run([sys.executable, "-m", "tktuiinter", "--pixels", "8x16", script], env=env,
-                               capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+                               capture_output=True, encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
             self.assertEqual((p.returncode, p.stderr), (0, ""))
             return p.stdout.replace("\r\n", "\n")
 
@@ -235,14 +235,14 @@ class DesignerTest(unittest.TestCase):
 
     def test_double_click_edits_the_text(self):
         out = self.app("""
-            click(S.widgets[(2,)]); click(S.widgets[(2,)]); print(app.focus_get() is app.entry, app.editing[1].name, app.where)
+            click(S.widgets[(2,)]); click(S.widgets[(2,)]); print(app.focus_get() is app.entry, app.editing[-1].name, app.where)
             """)
         self.assertEqual(out, "True text (2,)\n")
 
     def test_bad_value_keeps_the_place(self):
         out = self.app("""
             at(0); pick("placement.row"); app.value.set("x"); click(S.widgets[(1,)])
-            print(app.where, app.editing[1].name, app.tree.selection(), app.properties.selection())
+            print(app.where, app.editing[-1].name, app.tree.selection(), app.properties.selection())
             app.value.set("1"); click(S.widgets[(2,)]); print(app.where, app.document.node((0,))["placement"]["row"])
             """)
         self.assertEqual(out, "(0,) row ('n0',) ('placement.row',)\n(2,) 1\n")
@@ -271,10 +271,10 @@ class DesignerTest(unittest.TestCase):
             put("options.textvariable", ""); print("options" in node()); put("options.textvariable", "user"); print(node()["options"])
             pick("options.justify"); n = len(app.rows); app.show_all.set(True); app._fill_properties()
             print(len(app.rows) > n, app.properties.selection(), "options.exportselection" in app.rows, "options.command" in app.rows)
-            at(2); print("options.command" in app.rows); pick("options.command"); print(app.editing)
+            at(2); print("options.command" in app.rows); pick("options.command"); print(app.editing[-1].kind)
             """)
-        self.assertEqual(out, "('', 'user')\nFalse\n{'textvariable': {'var': 'user'}}\n"
-                              "True ('options.justify',) True False\nTrue\nNone\n")
+        self.assertEqual(out, "('', 'user', '(新しい変数)')\nFalse\n{'textvariable': {'var': 'user'}}\n"
+                              "True ('options.justify',) True False\nTrue\nhandler\n")
 
     # ---- 構造の変更 ------------------------------------------------------
 
@@ -433,11 +433,123 @@ class DesignerTest(unittest.TestCase):
             """)
         self.assertEqual(out, "[] 25\n(3, 2) {'text': 'frame3'}\n")
 
+    # ---- イベントと変数 --------------------------------------------------
+
+    def test_events(self):
+        out = self.app("""
+            def rows(): return [(f.label, app._shown(f)) for f in app.rows.values() if f.kind in ("handler", "sequence")]
+            at(2); print(rows()); pick("options.command"); print(app.combo.cget("values"))
+            put("options.command", ""); print(node()["options"]); pick("options.command"); print(app.combo.cget("values"))
+            print(put("options.command", "on_return")); app.tk.eval("event generate [focus] <Escape>")     # 引数の形が違う
+            print([put("options.command", n) for n in ("on_go", "")])
+            at(1); print(rows()); print(put("bindings.add", "Return")); app.tk.eval("event generate [focus] <Escape>")
+            print(put("bindings.add", "<FocusIn>"), app.properties.selection(), app.editing[-1].label, rows())
+            put("bindings.1.handler", "on_return"); print(node()["bindings"]); put("bindings.0.handler", ""); print(rows())
+            put("bindings.0.handler", ""); print("bindings" in node(), app.properties.selection()); app.undo(); app.undo(); print(rows())
+            at(1); pick("bindings.add"); print(app.combo.cget("values")[:3])
+            """)
+        self.assertEqual(out.split("\n"), [
+            "[('command', 'on_ok'), ('+ bind', '')]", "('', 'on_ok')", "{'text': 'OK'}", "('', 'on_ok')", "False", "[True, True]",
+            "[('<Return>', 'on_return'), ('+ bind', '')]", "False",
+            "True ('bindings.1.handler',) <FocusIn> [('<Return>', 'on_return'), ('<FocusIn>', 'on_name_entry_focus_in'), ('+ bind', '')]",
+            "[{'sequence': '<Return>', 'handler': 'on_return'}, {'sequence': '<FocusIn>', 'handler': 'on_return'}]",
+            "[('<FocusIn>', 'on_return'), ('+ bind', '')]", "False ('bindings.add',)",
+            "[('<Return>', 'on_return'), ('<FocusIn>', 'on_return'), ('+ bind', '')]", "('', '<KeyRelease>', '<Button-1>')", ""])
+
+    def test_variables(self):
+        out = self.app("""
+            V = lambda: app.document.variables
+            app.variables.selection_set("user"); app.update(); print(app.variable, list(app.rows), app.status.cget("text").split("  ")[0])
+            print(put("@variable.name", "person"), app.variable, app.document.node((1,))["options"], app.variables.get_children())
+            print(put("@variable.value", "a b"), V()["person"], S.widgets[(1,)].get())
+            print(put("@variable.type", "IntVar"), put("@variable.name", "ok")); app.tk.eval("event generate [focus] <Escape>")
+            app.select_variable("mode"); app.update(); print(put("@variable.value", "x")); app.tk.eval("event generate [focus] <Escape>")
+            put("@variable.value", "7"); put("@variable.type", "StringVar"); print(V()["mode"]); put("@variable.type", "BooleanVar"); print(V()["mode"])
+            app.add_variable("DoubleVar"); app.update(); print(app.variable, V()["double_var"], app.left.index("current"))
+            app.remove(); print(app.variable, "double_var" in V(), app.where)
+            app.select_variable("person"); app.remove(); print("options" in app.document.node((1,)), list(V())); app.undo(); print(app.document.node((1,))["options"])
+            at(1); app.update(); print(app.variable, app.variables.selection(), node()["id"])
+            put("options.textvariable", fields.NEW_VARIABLE); print(node()["options"], V()["name_entry_text"], app.value.get()); app.undo(); print(node()["options"])
+            """)
+        self.assertEqual(out.split("\n"), [
+            "user ['@variable.name', '@variable.type', '@variable.value'] userを使っている部品: name_entry",
+            "True person {'textvariable': {'var': 'person'}} ('mode', 'person')", "True {'type': 'StringVar', 'value': 'a b'} a b",
+            "False False", "False", "{'type': 'StringVar', 'value': '7'}", "{'type': 'BooleanVar'}",
+            "double_var {'type': 'DoubleVar'} 2", "None False ()", "False ['mode']",
+            "{'textvariable': {'var': 'person'}}", "None () name_entry",
+            "{'textvariable': {'var': 'name_entry_text'}} {'type': 'StringVar'} name_entry_text", "{'textvariable': {'var': 'person'}}", ""])
+
+    def test_selection_does_not_loop(self):
+        out = self.app("""
+            for _ in range(3): app.add_variable("IntVar"); app.select((1,)); app.select_variable("user"); app.select((2,))
+            app.update(); print(app.variable, app.where, app.tree.selection(), app.variables.selection())
+            app.select_variable("mode"); app.update(); print(app.variable, app.where, app.tree.selection())
+            app.tree.selection_set("n2"); app.update(); print(app.variable, app.where, "None.id" in app.rows)
+            app.select_variable("mode"); pick("@variable.value"); app.value.set("x"); app.tree.selection_set("n1"); app.update()
+            print(app.variable, app.where, app.tree.selection(), app.variables.selection())
+            """)
+        self.assertEqual(out, "None (2,) ('n2',) ()\nmode (2,) ()\nNone (2,) True\nmode (2,) () ('mode',)\n")
+
+    # ---- コード生成 ------------------------------------------------------
+
+    FAKE = """
+            import os
+            fake = os.path.join(os.path.dirname(path), "fake.py")
+            def tkd(code, text):
+                with open(fake, "w", encoding="utf-8") as f:
+                    f.write(f"import sys\\nsys.stdout.reconfigure(encoding='utf-8')\\nforce = '--force' in sys.argv\\n"
+                            f"print({text!r}, force, [a.replace(chr(92), '/').split('/')[-1] for a in sys.argv[1:5]])\\nsys.exit(0 if force else {code})\\n")
+            generate.command = lambda: [sys.executable, fake]
+            shown = []
+            for name in ("showinfo", "showerror", "askyesno"):
+                setattr(messagebox, name, lambda t, m, name=name, **k: shown.append((name, m)) or True)
+    """
+
+    def test_generate(self):
+        out = self.app(self.FAKE + """
+            tkd(0, "作成"); app.ask_languages = lambda: ["python", "tcl"]
+            put("window.title", "A"); app.generate(); print(app.document.dirty, shown.pop())
+            with open(os.path.join(os.path.dirname(path), "screen.tkproj.json"), encoding="utf-8") as f: print(json.load(f))
+            app.ask_languages = lambda: 1 / 0
+            tkd(2, "手で変更"); app.generate(); print(shown); shown.clear()
+            tkd(1, "失敗"); app.generate(); print(shown[0][0])
+            """)
+        args = "['generate', 'screen.tkproj.json', '--screen', 'screen.tkui.json']"
+        self.assertEqual(out.split("\n"), [
+            f"False ('showinfo', {'作成 False ' + args!r})",
+            "{'formatVersion': 1, 'codegen': {'commentLocale': 'ja', 'python': {}, 'tcl': {}}, 'mainScreen': 'screen.tkui.json', "
+            "'screens': ['screen.tkui.json']}",
+            f"[('askyesno', {'手で変更 False ' + args + chr(10) * 2 + '手で変えた部分を上書きしますか?'!r}), ('showinfo', {'手で変更 True ' + args!r})]",
+            "showerror", ""])
+
+    def test_generate_without_tkd_and_language_dialog(self):
+        out = self.app("""
+            import os
+            os.environ.pop("TKD", None); os.environ["PATH"] = ""; shown = []
+            messagebox.showerror = lambda t, m, **k: shown.append(m)
+            app.generate(); print("TKD" in shown[0], os.listdir(os.path.dirname(path)).count("screen.tkproj.json"))
+            def answer(key):
+                app.after(50, lambda: app.tk.eval(f"event generate [focus] {key}")); return app.ask_languages()
+            print(answer("<Return>"), answer("<Escape>"))
+            """)
+        self.assertEqual(out, "True 0\n['python'] []\n")
+
+    def test_find_project(self):
+        import generate
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "ui", "a"))
+            screen = os.path.join(d, "ui", "a", "x.tkui.json")
+            self.assertIsNone(generate.find_project(screen))
+            for name, text in (("bad", "{"), ("other", '{"screens": ["ui/x.tkui.json"]}'), ("this", '{"screens": ["ui/a/x.tkui.json"]}')):
+                with open(os.path.join(d, name + ".tkproj.json"), "w") as f:
+                    f.write(text)
+            self.assertEqual(generate.find_project(screen), os.path.join(d, "this.tkproj.json"))
+
     def test_command_line(self):
         env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", PYTHONIOENCODING="utf-8")
         for args, code, word in ((["none.json"], 1, "none.json"), (["-h"], 0, "tkui.json"), (["a", "b"], 2, "tkui.json")):
             p = subprocess.run([sys.executable, "-m", "tktuiinter", DESIGNER, *args], env=env, capture_output=True,
-                               encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+                               encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, code)
             self.assertIn(word, p.stdout + p.stderr)
 

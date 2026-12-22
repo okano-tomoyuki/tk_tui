@@ -172,7 +172,7 @@ tk-designerと同じ形式です。
 
 ```sh
 make python
-PYTHONPATH=build/python python3 -m tktuiinter --pixels 8x16 designer example/register.tkui.json
+PYTHONPATH=build/python python3 -m tktuiinter --pixels 8x16 designer example/signup.tkui.json
 ```
 
 | 操作 | 方法 |
@@ -182,10 +182,17 @@ PYTHONPATH=build/python python3 -m tktuiinter --pixels 8x16 designer example/reg
 | 足す | 左の「部品」から画面へドラッグ。Enterかダブルクリック、「追加」メニューなら、選んでいる所に足す |
 | 動かす | 画面でドラッグ。Alt+矢印なら1つずつ動く(`grid`では隣の部品と入れ替わる) |
 | 消す、戻す | Delete、Ctrl+Z(元に戻す)、Ctrl+Y(やり直す) |
+| イベント | 右の「イベント」で、`command`や`bind`から呼ぶ処理の名前を決める。「+ bind」でイベントを足す |
+| 変数 | 「追加」メニューの「変数」か、`textvariable`などの「(新しい変数)」で作る。左の「変数」で選ぶと、名前・型・初期値を変えられる |
+| コードを生成 | Ctrl+G |
 | 子の並べ方 | 入れ物を選び、右の「子の並べ方」で`grid` `pack` `place`と、行・列の伸び方(`weight`)を変える |
 
 `grid`では、空いているマスに落とすとそこへ、部品のあるマスに落とすと行を挿入して入ります。
-変数とイベントの編集、コードの生成はまだできません。横幅110桁以上の端末が目安です。
+横幅110桁以上の端末が目安です。
+
+コードの生成(Python、C++、Zig、Tcl)には、tk-designerのコマンド`tkd`とNode.js 24以上が必要です。`tkd`に`PATH`が
+通っていなければ、環境変数`TKD`に`tkd`か`packages/cli/dist/cli.js`の場所を設定してください。画面の属するプロジェクト
+(`*.tkproj.json`)が無ければ、言語を尋ねて画面と同じフォルダに作ります。
 
 ## 構成
 

@@ -5,7 +5,7 @@ import re
 import tkinter as tk
 from tkinter import ttk
 
-from tkui import grid_cells
+from tkui import grid_cells, signature
 
 ANCHORS = ("n", "ne", "e", "se", "s", "sw", "w", "nw", "center")
 TEXT_LIKE = "text textvariable image compound width state style"
@@ -63,6 +63,21 @@ LISTS = {("ttk.Spinbox", "values"), ("ttk.Combobox", "values"), ("ttk.Treeview",
 NOT_IN_TK = {("ttk.Frame", "background"), ("ttk.Labelframe", "background")} | {
     (c, o) for c in ("tk.Checkbutton", "tk.Radiobutton") for o in ("default", "repeatdelay", "repeatinterval")}
 
+# commandを使えるクラスと、イベントの候補(共通のものの前に並べる)
+COMMANDS = {"ttk.Button", "ttk.Spinbox", "ttk.Scale", "ttk.Checkbutton", "ttk.Radiobutton"}
+EVENTS = {name: events.split() for name, events in {
+    "ttk.Notebook": "<<NotebookTabChanged>>",
+    "ttk.Entry": "<Return> <KeyRelease>",
+    "ttk.Spinbox": "<Return> <<Increment>> <<Decrement>>",
+    "tk.Text": "<<Modified>> <<Selection>> <KeyRelease>",
+    "ttk.Combobox": "<<ComboboxSelected>> <Return>",
+    "tk.Listbox": "<<ListboxSelect>>",
+    "ttk.Treeview": "<<TreeviewSelect>> <<TreeviewOpen>> <<TreeviewClose>>",
+}.items()}
+COMMON_EVENTS = ("<Button-1> <Double-Button-1> <ButtonRelease-1> <Button-3> <Enter> <Leave> <FocusIn> <FocusOut>"
+                 " <KeyPress> <Configure>").split()
+NEW_VARIABLE = "(新しい変数)"
+
 PROBE = "__tkd_invalid__"
 MESSAGES = [(re.compile(pattern), kind) for pattern, kind in (
     ("unknown color name ", "color"),
@@ -95,6 +110,8 @@ def _probe(widget, class_name, option, default, db_class):
         return Field("options", option, "variable", ("StringVar",), default)
     if db_class == "Variable":
         return Field("options", option, "variable", VARIABLES.get(class_name, ALL_VARIABLES), default)
+    if option == "command" and class_name in COMMANDS:
+        return Field("options", option, "handler", default=signature(class_name))
     if db_class.endswith("Command"):
         return Field("options", option, "callback", (), default)
     if (class_name, option) in LISTS:
@@ -175,9 +192,26 @@ PLACEMENT = {
 }
 
 
+def event_fields(node, options):
+    """commandと、bindの一覧と、bindを足す欄"""
+    fields = [options["command"]] if "command" in options and options["command"].kind == "handler" else []
+    bindings = [b for b in node.get("bindings", []) if isinstance(b, dict)]
+    fields += [Field(f"bindings.{i}", "handler", "handler", label=str(b.get("sequence"))) for i, b in enumerate(bindings)]
+    used = [b.get("sequence") for b in bindings]
+    events = [e for e in EVENTS.get(node["class"], []) + COMMON_EVENTS if e not in used]
+    return fields + [Field("bindings", "add", "sequence", events, label="+ bind")]
+
+
+# 変数の属性。sectionの"@variable"は、部品ではなく変数を表す
+VARIABLE = [Field("@variable", "name", "variable name", label="名前"),
+            Field("@variable", "type", "choice", ALL_VARIABLES, label="型"),
+            Field("@variable", "value", "variable value", label="初期値")]
+VALUE_KINDS = {"StringVar": "string", "IntVar": "integer", "DoubleVar": "number", "BooleanVar": "boolean"}
+
+
 def layout_fields(node, every):
     """入れ物の、子の並べ方の属性。everyなら行と列の細かい設定も出す"""
-    fields = [Field("layout", "manager", "manager", ("grid", "pack", "place"))]
+    fields = [Field("layout", "manager", "choice", ("grid", "pack", "place"))]
     layout = node.get("layout", {})
     if layout.get("manager") in ("grid", "pack"):
         fields.append(Field("layout", "propagate", "boolean", default="true"))
@@ -232,8 +266,8 @@ def parse(field, text):
     t = text.strip()
     kind = field.kind
     if t == "":
-        if kind == "manager":
-            raise ValueError("grid pack placeのどれかを選んでください")
+        if kind == "choice":
+            raise ValueError(" ".join(field.values) + " のどれかを選んでください")
         return None
     if kind == "string":
         return text     # 前後の空白にも意味がある
@@ -255,12 +289,18 @@ def parse(field, text):
         return _boolean(t)
     if kind == "distance":
         return t if re.fullmatch(r"-?\d+(\.\d+)?[cimp]", t) else _number(t)
-    if kind in ("enum", "manager"):
+    if kind in ("enum", "choice"):
         if t not in field.values:
             raise ValueError("使える値: " + " ".join(field.values))
         return t
     if kind == "variable":
         return {"var": t}
+    if kind == "handler":
+        return {"handler": t}
+    if kind == "sequence":
+        if not re.fullmatch(r"<.+>", t):
+            raise ValueError("<Return> や <<ComboboxSelected>> の形で入力してください")
+        return t
     if kind == "sticky":
         if not set(t) <= set("nsew") or len(set(t)) != len(t):
             raise ValueError("n s e w を重ねずに組み合わせてください")
@@ -281,15 +321,39 @@ def parse(field, text):
     return t
 
 
-def check_id(document, where, name):
-    """ウィジェットの名前として使えなければ理由を返す"""
+def _check_member(name):
+    """生成するコードのメンバの名前として使えなければ理由を返す"""
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
         return "英字・数字・_ だけで、数字以外から始めてください"
+    if keyword.iskeyword(name) or name.startswith("tkd_") or "__" in name or re.match("_[A-Z]", name):
+        return f"{name} は生成するコードで使えない名前です"
+    if any(hasattr(cls, name) for cls in (tk.Tk, tk.Toplevel, tk.LabelFrame, ttk.Labelframe)):
+        return f"{name} はtkinterのウィンドウが持つ名前なので使えません"
+    return None
+
+
+def check_id(document, where, name):
+    """ウィジェットの名前として使えなければ理由を返す"""
+    if not where:       # ルートの名前は、生成するコードのメンバにならない
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            return _check_member(name)
+    elif _check_member(name):
+        return _check_member(name)
     if name != document.node(where)["id"] and name in document.names():
         return f"{name} はすでに使われています"
-    if where:       # ルートの名前は生成されるコードのメンバにならない
-        if keyword.iskeyword(name) or name.startswith("tkd_") or "__" in name or re.match("_[A-Z]", name):
-            return f"{name} は生成するコードで使えない名前です"
-        if any(hasattr(cls, name) for cls in (tk.Tk, tk.Toplevel, tk.LabelFrame, ttk.Labelframe)):
-            return f"{name} はtkinterのウィンドウが持つ名前なので使えません"
     return None
+
+
+def check_variable(document, old, name):
+    return _check_member(name) or (f"{name} はすでに使われています" if name != old and name in document.names() else None)
+
+
+def check_handler(document, name, wanted, current):
+    """イベント処理の名前。引数の形(wanted)が同じなら、ほかと共用できる。currentは今の名前"""
+    problem = _check_member(name)
+    if problem or name == current:
+        return problem
+    known = document.handlers().get(name)
+    if known is None:
+        return f"{name} はすでに使われています" if name in document.names() else None
+    return None if known == wanted else f"{name} は、引数の違うイベントで使われています"

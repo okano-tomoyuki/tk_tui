@@ -81,6 +81,11 @@ def can_have_children(node):
     return node["class"] in LAYOUT_CLASSES or container_kind(node) in ("notebook", "paned")
 
 
+def signature(class_name):
+    """commandの引数の形"""
+    return "value" if class_name == "ttk.Scale" else "none"
+
+
 def _span(placement, name):
     value = placement.get(name, 1)
     return value if isinstance(value, int) else 1
@@ -227,6 +232,102 @@ class Document:
 
     def redo(self):
         return self._swap(self._redo, self._undo)
+
+    # 変数とイベント
+
+    def sorted_variables(self):
+        return sorted(self.variables, key=lambda name: _collate(name, True))
+
+    def references(self, name):
+        """変数を使っている(場所, オプション名)"""
+        return [(where, option) for where, node in self.walk() for option, value in node.get("options", {}).items()
+                if value == {"var": name}]
+
+    def handlers(self):
+        """イベント処理の名前 → 引数の形(none value event)"""
+        found = {}
+        for _, node in self.walk():
+            for value in node.get("options", {}).values():
+                if isinstance(value, dict) and "handler" in value:
+                    found.setdefault(value["handler"], signature(node["class"]))
+            for binding in node.get("bindings", []):
+                if isinstance(binding, dict) and "handler" in binding:
+                    found.setdefault(binding["handler"], "event")
+        return found
+
+    def _free_name(self, base, separator=""):
+        used, name, n = set(self.names()), base, 1
+        while name in used:
+            n += 1
+            name = f"{base}{separator}{n}"
+        return name
+
+    def handler_name(self, where, sequence=None):
+        """イベント処理の名前の案。commandはon_<id>、bindはon_<id>_<イベント>"""
+        name = "on_" + self.node(where)["id"]
+        if sequence:
+            words = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", sequence)
+            name += "_" + re.sub(r"[^A-Za-z0-9]+", "_", words).strip("_").lower()
+        return self._free_name(name, "_")
+
+    def add_binding(self, where, sequence):
+        """イベントを足し、その番号を返す"""
+        handler = self.handler_name(where, sequence)
+        self._begin()
+        bindings = self.node(where).setdefault("bindings", [])
+        bindings.append({"sequence": sequence, "handler": handler})
+        return len(bindings) - 1
+
+    def set_binding(self, where, index, handler):
+        """イベント処理の名前を変える。Noneならイベントごと消す"""
+        self._begin()
+        node = self.node(where)
+        if handler is None:
+            del node["bindings"][index]
+            if not node["bindings"]:
+                del node["bindings"]
+        else:
+            node["bindings"][index]["handler"] = handler
+
+    def add_variable(self, kind, use=None):
+        """変数を足し、名前を返す。useに(場所, オプション名)を渡すと、そこから使う"""
+        base = {"StringVar": "text_var", "IntVar": "int_var", "DoubleVar": "double_var", "BooleanVar": "bool_var"}[kind]
+        if use:
+            base = f"{self.node(use[0])['id']}_{re.sub('variable$', '', use[1]) or 'value'}"
+        name = self._free_name(base)
+        self._begin()
+        self.data.setdefault("variables", {})[name] = {"type": kind}
+        if use:
+            self.node(use[0]).setdefault("options", {})[use[1]] = {"var": name}
+        return name
+
+    def remove_variable(self, name):
+        """変数と、それを使っているオプションを消す"""
+        self._begin()
+        for where, option in self.references(name):
+            node = self.node(where)
+            del node["options"][option]
+            if not node["options"]:
+                del node["options"]
+        del self.data["variables"][name]
+        if not self.data["variables"]:
+            del self.data["variables"]
+
+    def rename_variable(self, name, new):
+        self._begin()
+        for where, option in self.references(name):
+            self.node(where)["options"][option] = {"var": new}
+        self.data["variables"][new] = self.data["variables"].pop(name)
+
+    def set_variable(self, name, kind, value):
+        """型と初期値を決める。valueがNoneなら初期値を書かない"""
+        self._begin()
+        variable = self.data["variables"][name]
+        variable["type"] = kind
+        if value is None:
+            variable.pop("value", None)
+        else:
+            variable["value"] = value
 
     def set(self, where, section, name, value):
         """値を書く。Noneなら消す。sectionは"layout.columns.0"のような区分の場所で、Noneならノードの直下(id)"""
