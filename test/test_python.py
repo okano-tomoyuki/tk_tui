@@ -157,6 +157,63 @@ def gui(body):
     return out
 
 
+@unittest.skipIf(os.name == "nt", "端末(pty)はPOSIXだけ")
+class TerminalOutput(unittest.TestCase):
+    """本物の端末(pty)で、画面を使っている間の出力をためておくこと"""
+
+    APP = """
+        import os, subprocess, sys, tkinter as tk
+        r = tk.Tk()
+        def work():
+            print("py-print"); os.write(1, b"os-write\\n"); subprocess.run(["echo", "child"]); r.tk.call("puts", "tcl")
+            os.write(2, b"os-error\\n")
+            if sys.argv[1:] == ["crash"]: os.kill(os.getpid(), 11)
+            r.after(50, r.destroy)
+        r.after(50, work); r.mainloop()
+        """
+
+    def run_in_pty(self, *args, **env):
+        import fcntl, pty, select, struct, termios
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "app.py")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(textwrap.dedent(self.APP))
+            e = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm", PYTHONIOENCODING="utf-8", **env)
+            e.pop("TKTUI_BACKEND", None)
+            p = subprocess.Popen([sys.executable, "-m", "tktuiinter", path, *args], env=e, stdin=slave, stdout=slave,
+                                 stderr=slave, close_fds=True)
+            os.close(slave)
+            data = b""
+            while select.select([master], [], [], 20)[0]:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                data += chunk
+            os.close(master)
+            code = p.wait(10)
+        text = data.decode("utf-8", "replace").replace("\r\n", "\n")
+        before, _, rest = text.partition("\033[?1049h")
+        screen, _, after = rest.rpartition("\033[?1049l")
+        words = ("os-write", "child", "tcl", "os-error", "py-print")
+        return code, [w for w in words if w in before + screen], [w for w in sorted(words, key=lambda w: after.find(w)) if w in after]
+
+    def test_held_until_the_screen_closes(self):
+        self.assertEqual(self.run_in_pty(), (0, [], ["os-write", "child", "tcl", "os-error", "py-print"]))
+
+    def test_held_output_is_shown_after_a_crash(self):
+        code, during, after = self.run_in_pty("crash")
+        self.assertEqual((code, during, after), (-11, [], ["os-write", "child", "tcl", "os-error"]))
+
+    def test_pass(self):
+        code, during, after = self.run_in_pty(TKTUI_OUTPUT="pass")
+        self.assertEqual((code, during), (0, ["os-write", "child", "tcl", "os-error"]))
+
+
 class Widgets(unittest.TestCase):
     def test_tk_widgets(self):
         names = ("Frame LabelFrame Label Button Checkbutton Radiobutton Entry Spinbox Listbox Scrollbar Scale "

@@ -4,9 +4,13 @@
  * MSYS2のncursesは全角文字を1セルとして書き込み、入力した日本語も文字として
  * 返さないため、Windowsではcursesを使わない。
  * 出力はVTエスケープシーケンス、入力はReadConsoleInputWで行う。Windows 10以降が対象。
+ *
+ * 画面は、専用のスクリーンバッファを作って描く。アプリケーションや子プロセスが
+ * 標準出力に書いたものは元のバッファに残り、画面を閉じると見える。
  */
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
 #include "backend.h"
@@ -17,7 +21,8 @@
 #  define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
 
-static HANDLE hIn, hOut;
+static HANDLE hIn, hOut, hMain;  /* hOutは描くバッファ、hMainは元の標準出力 */
+static int ownBuffer;            /* hOutを自分で作ったか。作れなければ、元のバッファの代替画面に描く */
 static DWORD oldIn, oldOut;
 static int scrW, scrH;
 static DWORD buttons;            /* 直前のマウスボタンの状態 */
@@ -58,36 +63,111 @@ static void Beep_(void)
 
 /* ---------------------------------------------------------- 起動・終了 */
 
+/* 窓に見えている桁数と行数 */
+static int WindowSize(HANDLE h, int *w, int *ht)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(h, &info)) return 0;
+    *w = info.srWindow.Right - info.srWindow.Left + 1;
+    *ht = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return *w > 0 && *ht > 0;
+}
+
+/* 自分のバッファの大きさを窓に合わせる(スクロールバーが出ないように) */
+static void FitBuffer(int w, int h)
+{
+    COORD size;
+    if (!ownBuffer) return;
+    size.X = (SHORT)w;
+    size.Y = (SHORT)h;
+    SetConsoleScreenBufferSize(hOut, size);
+}
+
+static void OpenBuffer(void)
+{
+    const char *mode = getenv("TKTUI_OUTPUT");
+    HANDLE b;
+    int w, h;
+    ownBuffer = 0;
+    if (mode && strcmp(mode, "pass") == 0) return;
+    b = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                                  CONSOLE_TEXTMODE_BUFFER, NULL);
+    if (b == INVALID_HANDLE_VALUE) return;
+    if (!SetConsoleActiveScreenBuffer(b)) { CloseHandle(b); return; }
+    hOut = b;
+    ownBuffer = 1;
+    if (WindowSize(hMain, &w, &h)) FitBuffer(w, h);
+}
+
+/*
+ * 描いている間に窓の大きさが変わっても、元のバッファは古い大きさのままなので、戻す前に合わせる。
+ * 合わせないと、窓より大きい元のバッファが正しく表示されない(Windows Terminalなど、ConPTYの上で)。
+ */
+static void FitMain(void)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    SMALL_RECT r;
+    COORD size;
+    int w, h, top;
+    if (!WindowSize(hOut, &w, &h) || !GetConsoleScreenBufferInfo(hMain, &info)) return;
+    size = info.dwSize;
+    if (size.X < w) size.X = (SHORT)w;
+    if (size.Y < h) size.Y = (SHORT)h;
+    if (size.X != info.dwSize.X || size.Y != info.dwSize.Y) SetConsoleScreenBufferSize(hMain, size);
+    top = info.dwCursorPosition.Y - h + 1;      /* カーソルが見える位置。できるだけ元の上端のまま */
+    if (top < info.srWindow.Top) top = info.srWindow.Top;
+    if (top > size.Y - h) top = size.Y - h;
+    if (top < 0) top = 0;
+    r.Left = 0;
+    r.Top = (SHORT)top;
+    r.Right = (SHORT)(w - 1);
+    r.Bottom = (SHORT)(top + h - 1);
+    SetConsoleWindowInfo(hMain, TRUE, &r);
+}
+
+static void CloseBuffer(void)
+{
+    if (!ownBuffer) return;
+    FitMain();
+    SetConsoleActiveScreenBuffer(hMain);
+    CloseHandle(hOut);
+    hOut = hMain;
+    ownBuffer = 0;
+}
+
 static int Start(char *err, size_t errlen)
 {
     hIn = GetStdHandle(STD_INPUT_HANDLE);
-    hOut = GetStdHandle(STD_OUTPUT_HANDLE);
+    hOut = hMain = GetStdHandle(STD_OUTPUT_HANDLE);
     if (!TuiPlatform_IsTerminal() || !GetConsoleMode(hIn, &oldIn) || !GetConsoleMode(hOut, &oldOut)) {
         snprintf(err, errlen, "standard input/output is not a Windows console "
                  "(when using mintty, start the program through winpty)");
         return -1;
     }
+    OpenBuffer();
     if (!SetConsoleMode(hOut, ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT
                               | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+        CloseBuffer();
         snprintf(err, errlen, "this console does not support escape sequences (Windows 10 or later is required)");
         return -1;
     }
     /* ENABLE_PROCESSED_INPUTを外してCtrl+Cをキーとして受け取り、簡易編集モードも切る。 */
     SetConsoleMode(hIn, ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT);
-    if (!TuiPlatform_TermSize(&scrW, &scrH)) { scrW = 80; scrH = 25; }
+    if (!WindowSize(hOut, &scrW, &scrH)) { scrW = 80; scrH = 25; }
     buttons = 0;
     highSurrogate = 0;
     qHead = qCount = 0;
     TuiVtOut_Init(VT_TRUECOLOR, 1);
-    TuiVtOut_Add("\033[?1049h\033[2J");
+    TuiVtOut_Add(ownBuffer ? "\033[2J" : "\033[?1049h\033[2J");
     Send();
     return 0;
 }
 
 static void Stop(void)
 {
-    TuiVtOut_Add("\033[0m\033[?25h\033[?1049l");
+    TuiVtOut_Add(ownBuffer ? "\033[0m\033[?25h" : "\033[0m\033[?25h\033[?1049l");
     Send();
+    CloseBuffer();
     SetConsoleMode(hOut, oldOut);
     SetConsoleMode(hIn, oldIn | ENABLE_EXTENDED_FLAGS);
     TuiVtOut_Free();
@@ -227,7 +307,8 @@ static int Poll(TuiInput *result)
         INPUT_RECORD rec;
         DWORD n;
         int w, h;
-        if (TuiPlatform_TermSize(&w, &h) && (w != scrW || h != scrH)) {
+        if (WindowSize(hOut, &w, &h) && (w != scrW || h != scrH)) {
+            FitBuffer(w, h);
             scrW = w;
             scrH = h;
             Push(TUI_IN_RESIZE, 0);

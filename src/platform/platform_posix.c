@@ -11,6 +11,8 @@
 #include <locale.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -28,18 +30,21 @@ const TuiBackend *const tuiBackends[] = {
 };
 
 static void (*readyProc)(void);
+static int termOut = -1;             /* 画面を開いている間の端末(元の標準出力の複製)。-1なら標準出力 */
+
+static int Out(void) { return termOut >= 0 ? termOut : STDOUT_FILENO; }
 static int winchPipe[2] = {-1, -1};
 static struct sigaction oldWinch;
 
 int TuiPlatform_IsTerminal(void)
 {
-    return isatty(STDIN_FILENO) && isatty(STDOUT_FILENO);
+    return isatty(STDIN_FILENO) && isatty(Out());
 }
 
 int TuiPlatform_TermSize(int *w, int *h)
 {
     struct winsize ws;
-    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0 || ws.ws_row == 0)
+    if (ioctl(Out(), TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0 || ws.ws_row == 0)
         return 0;
     *w = ws.ws_col;
     *h = ws.ws_row;
@@ -120,19 +125,63 @@ static struct sigaction oldFatal[FATAL], oldStop, oldCont;
 void TuiPlatform_WriteTerminal(const char *s, size_t n)
 {
     while (n > 0) {
-        ssize_t k = write(STDOUT_FILENO, s, n);
+        ssize_t k = write(Out(), s, n);
         if (k > 0) {
             s += k;
             n -= (size_t)k;
         } else if (k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
             struct pollfd p;                          /* 書き込みを待たない設定にされている */
-            p.fd = STDOUT_FILENO;
+            p.fd = Out();
             p.events = POLLOUT;
             if (poll(&p, 1, 1000) == 0) return;
         } else if (!(k < 0 && errno == EINTR)) {
             return;
         }
     }
+}
+
+/* ---------------------------------------------------------------- 出力をためる */
+
+static FILE *holdFile;               /* 画面を開いている間の、標準出力と標準エラー出力の行き先 */
+static int holdFd = -1, savedErr = -1;
+
+/* 端末につながっている標準出力と標準エラー出力を、一時ファイルへ向ける。 */
+static void Hold(void)
+{
+    const char *mode = getenv("TKTUI_OUTPUT");
+    int out;
+    if (mode && strcmp(mode, "pass") == 0) return;
+    fflush(stdout);
+    fflush(stderr);
+    if ((out = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)) < 0) return;
+    if (!(holdFile = tmpfile())) { close(out); return; }
+    holdFd = fileno(holdFile);
+    termOut = out;
+    dup2(holdFd, STDOUT_FILENO);
+    if (isatty(STDERR_FILENO) && (savedErr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)) >= 0)
+        dup2(holdFd, STDERR_FILENO);
+}
+
+/* ためたものを端末へ書き、ためる先を空にする。シグナルハンドラの中からも呼ぶ。 */
+static void Replay(void)
+{
+    char b[4096];
+    ssize_t k;
+    if (holdFd < 0 || lseek(holdFd, 0, SEEK_SET) != 0) return;
+    while ((k = read(holdFd, b, sizeof b)) > 0 || (k < 0 && errno == EINTR))
+        if (k > 0) TuiPlatform_WriteTerminal(b, (size_t)k);
+    if (ftruncate(holdFd, 0) == 0) lseek(holdFd, 0, SEEK_SET);
+}
+
+/* 標準出力と標準エラー出力を元に戻す。シグナルハンドラの中からも呼ぶ(fcloseしないのはそのため)。 */
+static void Unhold(void)
+{
+    if (termOut < 0) return;
+    Replay();
+    dup2(termOut, STDOUT_FILENO);
+    if (savedErr >= 0) { dup2(savedErr, STDERR_FILENO); close(savedErr); savedErr = -1; }
+    close(termOut);
+    termOut = -1;
 }
 
 static void Leave(void)
@@ -150,7 +199,7 @@ static void Enter(void)
 /* 端末を戻してから、本来の動作(終了)に任せる。SA_RESETHANDで、既定の動作に戻してある。 */
 static void OnFatal(int sig)
 {
-    if (opened && getpid() == owner) { opened = 0; Leave(); }
+    if (opened && getpid() == owner) { opened = 0; Leave(); Unhold(); }
     raise(sig);
 }
 
@@ -158,7 +207,7 @@ static void OnStop(int sig)
 {
     int saved = errno;
     (void)sig;
-    if (opened && getpid() == owner) Leave();
+    if (opened && getpid() == owner) { Leave(); Replay(); }
     raise(SIGSTOP);
     errno = saved;
 }
@@ -214,6 +263,7 @@ int TuiPlatform_OpenTerminal(const char *enter, const char *leave)
     Catch(SIGCONT, OnCont, SA_RESTART, &oldCont);
     owner = getpid();
     opened = 1;
+    Hold();
     Enter();
     return 1;
 }
@@ -225,6 +275,10 @@ void TuiPlatform_CloseTerminal(void)
     opened = 0;
     if (getpid() != owner) return;
     Leave();
+    fflush(stdout);
+    fflush(stderr);
+    Unhold();
+    if (holdFile) { fclose(holdFile); holdFile = NULL; holdFd = -1; }
     for (i = 0; i < FATAL; i++) Uncatch(fatal[i], OnFatal, &oldFatal[i]);
     Uncatch(SIGTSTP, OnStop, &oldStop);
     Uncatch(SIGCONT, OnCont, &oldCont);
