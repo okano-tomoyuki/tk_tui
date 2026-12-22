@@ -1,6 +1,7 @@
 """デザイナー(designer/)のテスト。make python-testで実行する。"""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -534,6 +535,85 @@ class DesignerTest(unittest.TestCase):
             """)
         self.assertEqual(out, "True 0\n['python'] []\n")
 
+    def test_go_to_handler(self):
+        fake = textwrap.dedent("""
+            import os, re, sys
+            screen = sys.argv[sys.argv.index("--screen") + 1]
+            with open(screen, encoding="utf-8") as f:
+                names = sorted(set(re.findall(r'"handler": "(\\w+)"', f.read())))
+            base = os.path.join(os.path.dirname(screen), "screen")
+            with open(base + ".py", "w") as f:
+                f.write("class Screen:\\n" + "".join(f"    def {n}(self):\\n        pass\\n" for n in names))
+            with open(base + ".tcl", "w") as f:
+                f.write("".join(f"method {n} {{}} {{\\n    puts x\\n}}\\n" for n in names))
+            """)
+        out = self.app(f"""
+            import os
+            fake = os.path.join(os.path.dirname(path), "fake.py")
+            with open(fake, "w") as f: f.write({fake!r})
+            generate.command = lambda: [sys.executable, fake]
+            shown = []
+            for name in ("showinfo", "showerror"):
+                setattr(messagebox, name, lambda t, m, name=name, **k: shown.append((name, m.replace(os.path.dirname(path), "D").replace(os.sep, "/"))))
+            app.ask_languages = lambda: ["python", "tcl"]
+            asked = []
+            app.ask_language = lambda languages: asked.append(languages) or "tcl"
+            app.go_to_handler(); print(shown, os.path.exists(fake[:-7] + "screen.tkproj.json"))
+            at(2); pick("options.command"); app.go_to_handler(); print(shown.pop(), asked); asked.clear()
+            app.language = "python"; at(1); pick("bindings.0.handler"); app.go_to_handler(); print(shown.pop(), asked)
+            at(2); put("options.command", ""); pick("options.command"); app.go_to_handler(); print(shown.pop(), node()["options"]["command"])
+            app.language = "zig"; app.go_to_handler(); print(shown.pop()[0])
+            app.language = None; app.ask_language = lambda languages: None; app.go_to_handler(); print(shown)
+            app.jump = os.path.join(os.path.dirname(path), "jump.json"); app.language = "tcl"; app.go_to_handler()
+            with open(app.jump, encoding="utf-8") as f: print(json.load(f)["line"])
+            print(app.tk.call("winfo", "exists", "."))
+            """)
+        self.assertEqual(out.split("\n"), [
+            "[] False",
+            "('showinfo', 'D/screen.tcl\\n2行目') [['python', 'tcl']]",
+            "('showinfo', 'D/screen.py\\n5行目') []",
+            "('showinfo', 'D/screen.py\\n3行目') {'handler': 'on_ok'}",
+            "showerror", "[]", "2", "0", ""])
+
+    def test_targets_and_find_handler(self):
+        import generate
+        with tempfile.TemporaryDirectory() as d:
+            project = os.path.join(d, "p.tkproj.json")
+            with open(project, "w") as f:
+                json.dump({"codegen": {"python": {"dir": "src"}, "cpp": {"sourceDir": "../c"}, "tcl": {}, "zig": None}}, f)
+            got = generate.targets(project, os.path.join(d, "ui", "main_window.tkui.json"))
+            self.assertEqual(got, [("python", os.path.join(d, "src", "main_window.py"), "MainWindow"),
+                                   ("cpp", os.path.join(os.path.dirname(d), "c", "main_window.cpp"), "MainWindow"),
+                                   ("tcl", os.path.join(d, "ui", "main_window.tcl"), "MainWindow")])
+        self.assertEqual([generate.class_name(n) for n in ("a-b_c", "2nd", "__")], ["ABC", "Ui2nd", "MainWindow"])
+        find = generate.find_handler
+        self.assertEqual(find("x\n    def on_a (self,\n            e):  # c\n        pass\n", "python", "on_a", "A"), 4)
+        self.assertEqual(find("def on_ab(self):\n    pass", "python", "on_a", "A"), None)
+        self.assertEqual(find("void A::on_a()\n{\n    body;\n}", "cpp", "on_a", "A"), 3)
+        self.assertEqual(find("void B::on_a() {}\nvoid A::on_a() {", "cpp", "on_a", "A"), 2)
+        self.assertEqual(find("    pub fn on_a(self: *A) void {\n        _ = self;\n", "zig", "on_a", "A"), 2)
+        self.assertEqual(find("method on_a {} {\n    x\n}", "tcl", "on_a", "A"), 2)
+
+    def test_vim_plugin(self):
+        vim = shutil.which("vim")
+        if not vim:
+            self.skipTest("vimがありません")
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "a.py"), "w") as f:
+                f.write("class A:\n    def on_ok(self):\n        pass\n")
+            with open(os.path.join(d, "j.json"), "w") as f:
+                json.dump({"file": os.path.join(d, "a.py"), "line": 3}, f)
+            plugin = os.path.join(DESIGNER, "vim")
+            out = os.path.join(d, "out")
+            subprocess.run([vim, "-Nu", "NONE", "-i", "NONE", "-es", "-c", "set rtp^=" + plugin.replace(" ", "\\ "),
+                            "-c", "runtime plugin/tkdesign.vim", "-c", "let g:tkdesign_language = 'tcl'",
+                            "-c", "call tkdesign#finish({'buffer': -1, 'window': win_getid(), 'jump': 'j.json'})",
+                            "-c", "call writefile([string([exists(':TkDesign'), expand('%:t'), line('.'), col('.'), "
+                            "filereadable('j.json'), tkdesign#command('x.tkui.json', 'j')[-5:]])], 'out')", "-c", "qa!"],
+                           cwd=d, timeout=20, stdin=subprocess.DEVNULL, capture_output=True)
+            with open(out) as f:
+                self.assertEqual(f.read(), "[2, 'a.py', 3, 12, 0, ['--jump', 'j', '--language', 'tcl', 'x.tkui.json']]\n")
+
     def test_find_project(self):
         import generate
         with tempfile.TemporaryDirectory() as d:
@@ -547,7 +627,9 @@ class DesignerTest(unittest.TestCase):
 
     def test_command_line(self):
         env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", PYTHONIOENCODING="utf-8")
-        for args, code, word in ((["none.json"], 1, "none.json"), (["-h"], 0, "tkui.json"), (["a", "b"], 2, "tkui.json")):
+        for args, code, word in ((["none.json"], 1, "none.json"), (["-h"], 0, "--jump"), (["a", "b"], 2, "tkui.json"),
+                                 (["--jump"], 2, "tkui.json"), (["--language", "c", "a"], 2, "tkui.json"),
+                                 (["--jump", "j", "--language", "zig", "none.json"], 1, "none.json")):
             p = subprocess.run([sys.executable, "-m", "tktuiinter", DESIGNER, *args], env=env, capture_output=True,
                                encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, code)

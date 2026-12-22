@@ -2,6 +2,7 @@
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 
@@ -73,3 +74,48 @@ def run(project, screen, force=False):
     except (OSError, subprocess.TimeoutExpired) as e:
         raise TkuiError(f"tkdを実行できません: {e}") from None
     return p.returncode, p.stdout.strip()
+
+
+def class_name(base):
+    """"main_window" → "MainWindow"。tk-designerのtoClassNameと同じ決め方"""
+    name = "".join(p[:1].upper() + p[1:] for p in re.split(r"[^A-Za-z0-9]+", base) if p)
+    if not name:
+        return "MainWindow"
+    return "Ui" + name if name[0].isdigit() else name
+
+
+def targets(project, screen):
+    """画面の処理を書くファイルの[(言語, 絶対パス, クラス名)]。tk-designerのscreenTargetsと同じ決め方"""
+    try:
+        with open(project, encoding="utf-8-sig") as f:
+            codegen = json.load(f).get("codegen") or {}
+    except (OSError, ValueError, AttributeError) as e:
+        raise TkuiError(f"{project}: {e}") from None
+    folder = os.path.dirname(os.path.abspath(project))
+    base = os.path.basename(screen)
+    base = base[:-len(".tkui.json")] if base.endswith(".tkui.json") else base[:-5] if base.endswith(".json") else base
+    screen_dir = os.path.dirname(os.path.relpath(os.path.abspath(screen), folder))
+    result = []
+    for language, key, extension in (("python", "dir", ".py"), ("cpp", "sourceDir", ".cpp"), ("zig", "dir", ".zig"),
+                                     ("tcl", "dir", ".tcl")):
+        settings = codegen.get(language)
+        if isinstance(settings, dict):
+            path = os.path.join(folder, settings.get(key) or screen_dir, base + extension)
+            result.append((language, os.path.normpath(path), class_name(base)))
+    return result
+
+
+def find_handler(text, language, name, owner):
+    """処理の本体の最初の行(1始まり)。無ければNone。tk-designerのfindHandlerと同じ規則で探す"""
+    name, owner = re.escape(name), re.escape(owner)
+    pattern = {"python": rf"^\s*def\s+{name}\s*\(", "cpp": rf"\b{owner}::{name}\s*\(",
+               "zig": rf"^\s*(?:pub\s+)?fn\s+{name}\s*\(", "tcl": rf"^\s*method\s+{name}\s"}[language]
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if re.search(pattern, line)), None)
+    if start is None:
+        return None
+    opened = start
+    while opened < len(lines) and not (re.search(r":\s*(#.*)?$", lines[opened]) if language == "python"
+                                       else "{" in lines[opened]):
+        opened += 1
+    return opened + 2 if opened + 1 < len(lines) else start + 1

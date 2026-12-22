@@ -1,4 +1,5 @@
 """デザイナーの画面。左に部品の木、中央に編集画面、右に属性を並べる。"""
+import json
 import os
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
@@ -10,8 +11,10 @@ from tkui import LAYOUT_CLASSES, Document, TkuiError, can_have_children, contain
 
 
 class App(tk.Tk):
-    def __init__(self, path=None):
+    def __init__(self, path=None, jump=None, language=None):
         super().__init__()
+        self.jump = jump            # 処理へ移るとき、場所を書くファイル(Vimから開いたとき)
+        self.language = language    # 処理を探す言語。Noneなら、いくつもあるときに尋ねる
         self.document = None
         self.where = ()
         self.variable = None        # 変数を選んでいるときは、その名前
@@ -23,7 +26,7 @@ class App(tk.Tk):
         self._widgets()
         self.protocol("WM_DELETE_WINDOW", self.quit_app)
         for key, command in (("<Control-s>", self.save), ("<Control-o>", self.ask_open), ("<Control-q>", self.quit_app),
-                             ("<Control-g>", self.generate),
+                             ("<Control-g>", self.generate), ("<F4>", self.go_to_handler),
                              ("<Control-z>", self.undo), ("<Control-y>", self.redo), ("<Alt-Up>", lambda: self.nudge(0, -1)),
                              ("<Alt-Down>", lambda: self.nudge(0, 1)), ("<Alt-Left>", lambda: self.nudge(-1, 0)),
                              ("<Alt-Right>", lambda: self.nudge(1, 0))):
@@ -41,6 +44,7 @@ class App(tk.Tk):
         file.add_command(label="開く...", accelerator="Ctrl+O", command=self.ask_open)
         file.add_command(label="保存", accelerator="Ctrl+S", command=self.save)
         file.add_command(label="コードを生成", accelerator="Ctrl+G", command=self.generate)
+        file.add_command(label="処理のコードへ移動", accelerator="F4", command=self.go_to_handler)
         file.add_separator()
         file.add_command(label="終了", accelerator="Ctrl+Q", command=self.quit_app)
         edit = tk.Menu(bar, tearoff=0)
@@ -513,7 +517,7 @@ class App(tk.Tk):
         self._hint(field)
 
     def _hint(self, field):
-        self.hint.configure(text={"handler": "呼び出す処理の名前。空なら使わない", "sequence": "足すイベント(<Return>など)"}.get(
+        self.hint.configure(text={"handler": "呼び出す処理の名前。空なら使わない。F4: 処理のコードへ移動", "sequence": "足すイベント(<Return>など)"}.get(
             field.kind, f"空なら既定値: {field.default}" if field.default else ""))
 
     @staticmethod
@@ -635,28 +639,108 @@ class App(tk.Tk):
 
     # ---- コード生成 ------------------------------------------------------
 
-    def generate(self):
-        """保存してから、画面の属するプロジェクトのコードを生成する"""
+    def generate(self, quiet=False):
+        """保存してから、画面の属するプロジェクトのコードを生成する。できたらプロジェクトのパスを返す。
+        quietなら、うまくいったときに知らせない"""
         if not self.document or not self.save():
-            return
+            return None
         try:
             generate.command()
             project = generate.find_project(self.document.path)
             if project is None:
                 languages = self.ask_languages()
                 if not languages:
-                    return
+                    return None
                 project = generate.create_project(self.document, languages)
             code, output = generate.run(project, self.document.path)
             if code == 2:
                 if not messagebox.askyesno("コードを生成", output + "\n\n手で変えた部分を上書きしますか?", icon="warning",
                                            default="no", parent=self):
-                    return
+                    return None
                 code, output = generate.run(project, self.document.path, force=True)
         except TkuiError as e:
             messagebox.showerror("コードを生成", str(e), parent=self)
+            return None
+        if code or not quiet:
+            (messagebox.showerror if code else messagebox.showinfo)("コードを生成", output or f"終了コード {code}", parent=self)
+        return None if code else project
+
+    def go_to_handler(self):
+        """選んでいるイベントの処理を、生成したコードの中で探す。名前が無ければ付ける。
+        Vimから開いたときは、場所を書いて終わる。そうでなければ場所を知らせる"""
+        title = "処理のコードへ移動"
+        field = self.editing and self.editing[-1]
+        if not self.document or not field or field.kind != "handler":
+            self.message("右の「イベント」で、処理の行を選んでください")
             return
-        (messagebox.showerror if code else messagebox.showinfo)("コードを生成", output or f"終了コード {code}", parent=self)
+        if not self.value.get().strip():
+            self.value.set(self.document.handler_name(self.where))
+        if not self.commit():
+            return
+        name = self._shown(field)
+        project = self.generate(quiet=True)
+        if not project:
+            return
+        try:
+            places = generate.targets(project, self.document.path)
+        except TkuiError as e:
+            messagebox.showerror(title, str(e), parent=self)
+            return
+        if self.language:
+            places = [p for p in places if p[0] == self.language]
+        if len(places) > 1:
+            language = self.ask_language([p[0] for p in places])
+            places = [p for p in places if p[0] == language]
+        if not places:
+            if self.language:
+                messagebox.showerror(title, f"プロジェクトでは、{self.language}のコードを生成していません", parent=self)
+            return
+        language, path, owner = places[0]
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                line = generate.find_handler(f.read(), language, name, owner)
+        except OSError as e:
+            messagebox.showerror(title, str(e), parent=self)
+            return
+        if line is None:
+            messagebox.showerror(title, f"{path}\n{name}の定義が見つかりません", parent=self)
+        elif self.jump:
+            try:
+                with open(self.jump, "w", encoding="utf-8") as f:
+                    json.dump({"file": path, "line": line}, f, ensure_ascii=False)
+            except OSError as e:
+                messagebox.showerror(title, str(e), parent=self)
+                return
+            self.destroy()
+        else:
+            messagebox.showinfo(title, f"{path}\n{line}行目", parent=self)
+
+    def ask_language(self, languages):
+        """処理を探す言語を尋ねる。やめたらNone"""
+        labels = dict(generate.LANGUAGES)
+        window = tk.Toplevel(self)
+        window.title("処理のコードへ移動")
+        window.transient(self)
+        window.resizable(False, False)
+        ttk.Label(window, text="どの言語のコードを開きますか?").pack(padx=8, pady=8)
+        result = []
+
+        def done(language):
+            result.append(language)
+            window.destroy()
+        for i, language in enumerate(languages):
+            button = ttk.Button(window, text=labels[language], command=lambda language=language: done(language))
+            button.pack(fill="x", padx=16, pady=2)
+            if i == 0:
+                first = button
+        ttk.Button(window, text="やめる", command=window.destroy).pack(pady=8)
+        window.bind("<Escape>", lambda e: window.destroy())
+        window.bind("<Return>", lambda e: e.widget.invoke() if isinstance(e.widget, ttk.Button) else None)
+        window.update_idletasks()
+        window.grab_set()
+        first.focus_set()
+        self.wait_window(window)
+        return result[0] if result else None
 
     def ask_languages(self):
         """プロジェクトが無いときに、作る言語を尋ねる。やめたら空を返す"""
