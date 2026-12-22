@@ -110,7 +110,7 @@ static void Display(Win *w, Draw *d)
                 if (thumb >= 0) TuiDraw_Char(d, i, j, ' ', -1, thumb, 0);
                 else TuiDraw_Char(d, i, j, ' ', line, IsTtk(w) ? trough : -1, TUI_REVERSE);
             } else {
-                TuiDraw_Char(d, i, j, v ? 0x2502 : 0x2500, line, trough, TUI_DIM);
+                TuiDraw_Char(d, i, j, TuiGlyph(v ? 0x2502 : 0x2500), line, trough, TUI_DIM);
             }
         }
 }

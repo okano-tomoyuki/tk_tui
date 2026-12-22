@@ -578,7 +578,7 @@ static void Display(Win *w, Draw *d)
             DrawLabel(&cd, x, Y0(tv) - 1, c->o.width, c->h.anchor, TuiImage_Pick(c->h.image, c->state), c->h.text,
                       h.fg, h.bg, attr);
             if (c->o.width > 0 && IsSeparator(w, i, x, right))
-                TuiDraw_Char(&cd, right, Y0(tv) - 1, 0x2502, h.fg, h.bg, TUI_UNDERLINE);
+                TuiDraw_Char(&cd, right, Y0(tv) - 1, TuiGlyph(0x2502), h.fg, h.bg, TUI_UNDERLINE);
         }
     }
     for (r = 0, it = ItemAtRow(w, tv->top); it && r < rows; it = NextRow(it), r++) DrawItem(w, &cd, it, Y0(tv) + r, field);

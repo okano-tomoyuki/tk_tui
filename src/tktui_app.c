@@ -100,10 +100,55 @@ static void OnTerminalReady(void)
     }
 }
 
+/* 文字の幅が変わったので、各部品に文字の配置をやり直させる。 */
+static void Remeasure(App *app, Win *w)
+{
+    Win *c;
+    if (w->wc && w->wc->configured && !(w->flags & WF_DEAD)) {
+        if (w->wc->configured(app->interp, w) != TCL_OK) Tcl_ResetResult(app->interp);
+    }
+    if (w->wc && w->wc->measure && !(w->flags & WF_DEAD)) w->wc->measure(w);
+    for (c = w->firstChild; c; c = c->next) Remeasure(app, c);
+}
+
+/* tktui::ambiguous ?1|2?  曖昧な幅の文字を何桁とみなすか。変えると、配置をやり直す */
+static int AmbiguousCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
+{
+    App *app = (App *)cd;
+    int width;
+    if (objc > 2) {
+        Tcl_WrongNumArgs(interp, 1, objv, "?1|2?");
+        return TCL_ERROR;
+    }
+    if (objc == 2) {
+        if (Tcl_GetIntFromObj(interp, objv[1], &width) != TCL_OK) return TCL_ERROR;
+        if (width != 1 && width != 2) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("width must be 1 or 2", -1));
+            return TCL_ERROR;
+        }
+        if (width == TuiUtf_Ambiguous()) TuiScreen_ChooseAmbiguous(width);
+        else {
+            TuiScreen_ChooseAmbiguous(width);
+            if (app->root) {
+                Remeasure(app, app->root);
+                app->styleDirty = 1;
+                TuiApp_Relayout(app);
+            }
+        }
+    }
+    Tcl_SetObjResult(interp, Tcl_NewIntObj(TuiUtf_Ambiguous()));
+    return TCL_OK;
+}
+
 int TuiApp_Screen(App *app, Tcl_Interp *interp)
 {
+    int before = TuiUtf_Ambiguous();
     if (TuiScreen_Started()) return TCL_OK;
     if (TuiScreen_Ensure(interp, OnTerminalReady) != TCL_OK) return TCL_ERROR;
+    if (TuiUtf_Ambiguous() != before && app->root) {
+        Remeasure(app, app->root);
+        app->styleDirty = 1;   /* ttkの部品は、measureで大きさを決め直す */
+    }
     TuiApp_Relayout(app);
     return TCL_OK;
 }
@@ -684,7 +729,10 @@ static int ScreenCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         for (x = 0; x < w; x++) {
             const TuiCell *c = TuiScreen_Cell(x, y);
             char buf[8];
-            if (c && c->width) Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->ch ? c->ch : ' ', buf));
+            int i;
+            if (!c || !c->width) continue;
+            Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->ch ? c->ch : ' ', buf));
+            for (i = 0; i < 2 && c->comb[i]; i++) Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->comb[i], buf));
         }
         Tcl_ListObjAppendElement(NULL, res, line);
     }
@@ -720,8 +768,12 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
     attrs = Tcl_NewListObj(0, NULL);
     for (i = 0; i < 5; i++)
         if (c->attr & 1 << i) Tcl_ListObjAppendElement(NULL, attrs, Tcl_NewStringObj(names[i], -1));
-    Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("char", -1),
-                   Tcl_NewStringObj(buf, TuiUtf_Encode(c->ch, buf)));
+    {
+        /* 重ねた結合文字も含める */
+        Tcl_Obj *s = Tcl_NewStringObj(buf, TuiUtf_Encode(c->ch, buf));
+        for (i = 0; i < 2 && c->comb[i]; i++) Tcl_AppendToObj(s, buf, TuiUtf_Encode(c->comb[i], buf));
+        Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("char", -1), s);
+    }
     Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("width", -1), Tcl_NewIntObj(c->width));
     Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("fg", -1), ColorObj(c->fg));
     Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("bg", -1), ColorObj(c->bg));
@@ -898,6 +950,7 @@ int Tktui_Init(Tcl_Interp *interp)
         {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
         {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
         {"tktui::clipboard", ClipboardCmd}, {"tktui::taskbar", TuiTaskbar_Cmd},
+        {"tktui::ambiguous", AmbiguousCmd},
         {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
         {"tktui::canvascell", TuiCanvasCell_Cmd}, {"tktui::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
     };

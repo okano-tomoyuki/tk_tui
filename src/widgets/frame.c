@@ -165,9 +165,9 @@ static void Display(Win *w, Draw *d)
     TuiDraw_Fill(d, 0, 0, w->w, w->h, fg, bg, 0);
     if (w->wc->kind == KIND_SEPARATOR) {
         if (*f->orient == 'v')
-            for (i = 0; i < w->h; i++) TuiDraw_Char(d, w->w / 2, i, 0x2502, fg, bg, TUI_DIM);
+            for (i = 0; i < w->h; i++) TuiDraw_Char(d, w->w / 2, i, TuiGlyph(0x2502), fg, bg, TUI_DIM);
         else
-            for (i = 0; i < w->w; i++) TuiDraw_Char(d, i, w->h / 2, 0x2500, fg, bg, TUI_DIM);
+            for (i = 0; i < w->w; i++) TuiDraw_Char(d, i, w->h / 2, TuiGlyph(0x2500), fg, bg, TUI_DIM);
         return;
     }
     if (w->wc->kind == KIND_SIZEGRIP) {   /* 右下の角に置く */

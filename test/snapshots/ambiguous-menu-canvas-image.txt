@@ -1,0 +1,56 @@
+size 80x24
+-- text
+ ファイル
++------+                  +----------+    ⢀⣠⠤⠤⠤⠤⢤⣀
+| 開く |                  |          |  ⢀⠔⠉      ⠈⠑⢄
++------+                  |          |  ⡎          ⠈⡆
+| 終了 |                  |          |  ⡇           ⡕
++------+                  |          |  ⢣          ⢠⠃
+                          +----------+   ⠑⢤⣀    ⢀⣠⠔⠁
+                                           ⠈⠉⠉⠊⠉⠉
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- style
+..........AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+..........................BBBBBBBBBBBB.......CCC
+.AAAAAA...................B..........B....CCCCCCCCC
+..........................B..........B..CCCCCCCCCCCC
+..........................B..........B..CCCCCCCCCCCCC
+..........................B..........B..CCCCCCCCCCCC
+..........................BBBBBBBBBBBB....CCCCCCCC
+
+
+.......................................D
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- legend
+A fg=default bg=default reverse
+B fg=#ffffff bg=default
+C fg=default bg=#0000ff
+D fg=#800080 bg=default reverse

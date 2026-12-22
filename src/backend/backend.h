@@ -20,6 +20,7 @@
 
 typedef struct TuiCell {
     unsigned int  ch;     /* Unicodeコードポイント */
+    unsigned int  comb[2];/* chに重ねる結合文字(アクセントなど)。0なら無し */
     unsigned char width;  /* 1、2、または0(直前の全角文字の右半分) */
     unsigned char attr;
     int fg, bg;
@@ -60,6 +61,8 @@ typedef struct TuiBackend {
     /* OSのクリップボード。使えなければNULL。getはmallocしたUTF-8の文字列か、無ければNULLを返す */
     void (*set_clipboard)(const char *utf8, size_t n);
     char *(*get_clipboard)(void);
+    /* 曖昧な幅の文字(罫線など)を、端末が何桁で表示するか(1か2)。startの後に1回だけ呼ぶ。NULLなら1 */
+    int  (*ambiguous)(void);
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */

@@ -26,6 +26,40 @@ test text-1.4 {BMP外の文字} -body {
     winfo reqwidth .l
 } -cleanup cleanupWindows -result 3
 
+test text-1.5 {結合文字は前の文字に重ね、分けて書いた濁点は1文字に合わせる} -body {
+    pack [label .l -text "か\u3099ハ\u309Ae\u0301x" -anchor w] -anchor w
+    update
+    list [winfo reqwidth .l] [row 0] [dict get [tktui::cell 4 0] char] [string length [dict get [tktui::cell 4 0] char]]
+} -cleanup cleanupWindows -result [list 6 "がパe\u0301x" e\u0301 2]
+test text-1.6 {重ねる結合文字は2つまで} -body {
+    pack [label .l -text "a\u0300\u0301\u0302b"] -anchor w
+    update
+    list [winfo reqwidth .l] [dict get [tktui::cell 0 0] char]
+} -cleanup cleanupWindows -result [list 2 a\u0300\u0301]
+test text-1.7 {絵文字をつなぐ文字と肌の色は捨てる} -body {
+    set e [encoding convertfrom utf-8 \xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD|\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9|\xE2\x9D\xA4\xEF\xB8\x8F]
+    pack [label .l -text $e]
+    update
+    list [winfo reqwidth .l] [encoding convertto utf-8 [string trim [row 0]]]
+} -cleanup cleanupWindows -result [list 9 \xF0\x9F\x91\x8D|\xF0\x9F\x91\xA8\xF0\x9F\x91\xA9|\xE2\x9D\xA4]
+test text-1.8 {左端の結合文字と、隠れた文字への結合文字は描かない} -body {
+    place [label .l -text "\u0301ab" -bd 0 -padx 0] -x 0 -y 0
+    place [label .m -text "x" -bd 0 -padx 0] -x 0 -y 1
+    update
+    list [dict get [tktui::cell 0 0] char] [row 0]
+} -cleanup cleanupWindows -result {a ab}
+test text-1.9 {曖昧な幅を2桁にすると、配置をやり直す} -body {
+    pack [label .l -text "○x" -anchor w] -anchor w
+    update
+    set r [list [winfo reqwidth .l]]
+    tktui::ambiguous 2
+    update
+    lappend r [winfo reqwidth .l] [dict get [tktui::cell 0 0] width] [tktui::ambiguous]
+} -cleanup {tktui::ambiguous 1; cleanupWindows} -result {2 3 2 2}
+test text-1.10 {tktui::ambiguousの誤り} -body {
+    list [catch {tktui::ambiguous 3} m] $m [catch {tktui::ambiguous 1 2} m] $m
+} -result {1 {width must be 1 or 2} 1 {wrong # args: should be "tktui::ambiguous ?1|2?"}}
+
 test text-2.1 {単語の境界で折り返す} -body {
     pack [label .l -text "the quick brown fox" -wraplength 10 -justify left] -anchor w
     update

@@ -146,7 +146,12 @@ static void AddChar(const TuiCell *c)
     char buf[8];
     int n;
     if (unicode) {
+        int i;
         n = TuiUtf_Encode(c->ch, buf);
+        for (i = 0; i < 2 && c->comb[i]; i++) {     /* 重ねる結合文字は、続けて送る */
+            Append(buf, (size_t)n);
+            n = TuiUtf_Encode(c->comb[i], buf);
+        }
     } else {
         buf[0] = Ascii(c->ch);
         buf[1] = ' ';

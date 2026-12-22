@@ -393,6 +393,21 @@ static char *GetClipboard(void)
     return s;
 }
 
+/* 曖昧な幅の文字を1つ書き、カーソルがいくつ進んだかをコンソールから読む。 */
+static int Ambiguous(void)
+{
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    COORD home = {0, 0};
+    DWORD done;
+    int width = 1;
+    SetConsoleCursorPosition(hOut, home);
+    if (WriteConsoleW(hOut, L"\x2500", 1, &done, NULL) && GetConsoleScreenBufferInfo(hOut, &info))
+        width = info.dwCursorPosition.X == 2 ? 2 : 1;
+    TuiVtOut_Add("\033[H\033[2K");
+    Send();
+    return width;
+}
+
 const TuiBackend tuiConsoleBackend = {
-    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard
+    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard, Ambiguous
 };

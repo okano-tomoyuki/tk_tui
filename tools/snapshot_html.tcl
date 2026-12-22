@@ -79,7 +79,11 @@ proc render {snap changed} {
         append html "<div class=\"[expr {$y in $changed ? "row changed" : "row"}]\">"
         foreach ch [split $line ""] {
             set cw [font measure TkDefaultFont $ch]
-            if {$cw < 1} continue
+            if {$cw < 1} {
+                # 結合文字は、前の文字に重ねる
+                if {[string match *</i> $run]} {set run "[string range $run 0 end-4][escape $ch]</i>"} else {append run [escape $ch]}
+                continue
+            }
             set code [string index $codes $x]
             if {$code eq ""} {set code .}
             if {$code ne $runCode && $run ne ""} {

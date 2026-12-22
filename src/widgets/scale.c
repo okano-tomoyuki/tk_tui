@@ -261,7 +261,7 @@ static void Display(Win *w, Draw *d)
     if (p.start) TuiDraw_Box(d, 0, 0, w->w, w->h, s->relief, fg, bg, 0);
     for (i = p.start; i < end; i++) {
         int x = s->vertical ? p.trough : i, y = s->vertical ? i : p.trough;
-        TuiDraw_Char(d, x, y, s->vertical ? 0x2502 : 0x2500, fg, trough, TUI_DIM);
+        TuiDraw_Char(d, x, y, TuiGlyph(s->vertical ? 0x2502 : 0x2500), fg, trough, TUI_DIM);
     }
     TuiDraw_Text(d, s->vertical ? p.trough : pos, s->vertical ? pos : p.trough, "[]", 2, sfg, sbg,
                  w->state & ST_DISABLED ? TUI_DIM : (w->state & ST_FOCUS) && !(on & ST_FOCUS) ? TUI_REVERSE : TUI_BOLD);

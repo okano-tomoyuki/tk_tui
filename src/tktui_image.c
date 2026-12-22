@@ -597,6 +597,12 @@ void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg
             if (up == CLEAR && lo == CLEAR) continue;
             if (up == TUI_DEFAULT_COLOR) up = rev ? bg : fg;
             if (lo == TUI_DEFAULT_COLOR) lo = rev ? bg : fg;
+            if (TuiUtf_Ambiguous() == 2) {
+                /* 半分のブロックが2桁になる端末では、1セルを1色で塗る。既定色も塗れるよう、反転した空白で描く */
+                int c = up == CLEAR ? lo : lo == CLEAR ? up : TuiGlyph_Mix(up, lo);
+                TuiDraw_Char(d, x + i, y + j, ' ', c, rev ? fg : bg, TUI_REVERSE);
+                continue;
+            }
             /* 既定色は、文字の側でしか使えない。 */
             if (up == lo) Put(d, x + i, y + j, 0x2588, up, rev ? fg : bg, rev);
             else if (lo == CLEAR) Put(d, x + i, y + j, 0x2580, up, rev ? fg : bg, rev);

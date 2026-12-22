@@ -28,6 +28,12 @@ int  TuiUtf_Encode(unsigned int cp, char *buf);                     /* bufは5�
 int  TuiUtf_Count(const char *s);                                   /* コードポイント数 */
 const char *TuiUtf_At(const char *s, int index);
 int  TuiUtf_CharWidth(unsigned int cp);                             /* 0, 1, 2 */
+int  TuiUtf_IsAmbiguous(unsigned int cp);                           /* 曖昧な幅の文字か */
+int  TuiUtf_IsCombining(unsigned int cp);                           /* 前の文字に重ねる、幅0の文字か */
+unsigned int TuiUtf_Compose(unsigned int base, unsigned int mark);  /* かなと濁点を合わせた文字。無ければ0 */
+void TuiUtf_SetAmbiguous(int width);                                /* 曖昧な幅を1か2にする */
+int  TuiUtf_Ambiguous(void);
+void TuiScreen_ChooseAmbiguous(int width);                          /* 端末に確かめずに、この幅を使う */
 int  TuiUtf_Width(const char *s, int bytes);                        /* 表示幅 */
 
 typedef struct TextLine { const char *s; int bytes, width; } TextLine;
@@ -58,6 +64,8 @@ void TuiDraw_Fill(Draw *d, int x, int y, int w, int h, int fg, int bg, int attr)
 int  TuiDraw_Text(Draw *d, int x, int y, const char *s, int bytes, int fg, int bg, int attr);
 void TuiDraw_Char(Draw *d, int x, int y, unsigned int ch, int fg, int bg, int attr);
 void TuiDraw_Box(Draw *d, int x, int y, int w, int h, int relief, int fg, int bg, int attr);
+unsigned int TuiGlyph(unsigned int ch);       /* ライブラリが描く記号。曖昧な幅が2桁ならASCIIに替える */
+int  TuiGlyph_Mix(int up, int lo);           /* 上下2色のセルを1色で描くときの色 */
 
 /* ------------------------------------------------------------ オプション */
 

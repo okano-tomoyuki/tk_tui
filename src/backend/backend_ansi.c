@@ -119,6 +119,52 @@ static int Poll(TuiInput *in)
     return 1;
 }
 
+/*
+ * 曖昧な幅の文字を1つ書き、カーソルの位置を端末に問い合わせて(CSI 6 n)、何桁進んだかを見る。
+ * 返事の前に届いた入力は、捨てずに入力の解析へ渡す。返事が無ければ1桁とみなす。
+ */
+#define PROBE_WAIT 200
+
+/* 返事でなかったものを、入力の解析へ渡す。 */
+static void Pass(const char *s, int n)
+{
+    int i;
+    for (i = 0; i < n; i++) TuiVtIn_Feed((unsigned char)s[i]);
+}
+
+static int Ambiguous(void)
+{
+    char reply[32];
+    int n = 0, width = 1, row, col, budget = 256;
+    unsigned char b;
+    static const char probe[] = "\033[H\342\224\200\033[6n", erase[] = "\033[H\033[2K";
+    if (!TuiPlatform_IsUtf8()) return 1;
+    TuiPlatform_WriteTerminal(probe, sizeof probe - 1);
+    /* 待つのは1バイトごとにPROBE_WAITまで。キーを押し続けられても終わるよう、読む量にも上限を置く */
+    while (budget-- > 0 && TuiPlatform_ReadTerminal(&b, PROBE_WAIT) > 0) {
+        if (n == 0 && b != 0x1B) { Pass((const char *)&b, 1); continue; }
+        reply[n++] = (char)b;
+        reply[n] = 0;
+        /* ESC [ の後が数字と";"と"R"でなければ、返事ではない(キーや貼り付け) */
+        if ((n == 2 && b != '[') || (n > 2 && b != ';' && b != 'R' && (b < '0' || b > '9'))) {
+            Pass(reply, n);
+            n = 0;
+            continue;
+        }
+        if (b != 'R' && n < (int)sizeof reply - 1) continue;
+        if (sscanf(reply, "\033[%d;%dR", &row, &col) == 2) {
+            width = col == 3 ? 2 : 1;
+            n = 0;
+            break;
+        }
+        Pass(reply, n);
+        n = 0;
+    }
+    Pass(reply, n);
+    TuiPlatform_WriteTerminal(erase, sizeof erase - 1);
+    return width;
+}
+
 /* OSC 52。読み取りは対応する端末が少なく、返事を待つ必要もあるので行わない。 */
 static void SetClipboard(const char *s, size_t n)
 {
@@ -130,5 +176,5 @@ static void SetClipboard(const char *s, size_t n)
 }
 
 const TuiBackend tuiAnsiBackend = {
-    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL
+    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL, Ambiguous
 };

@@ -355,7 +355,7 @@ static void Display(Win *w, Draw *d)
         else { ex = 1; ew = w->w - 2; }
         if (e->type == SEPARATOR) {
             if (!bar) for (ew = 0; ew < w->w; ew++)
-                TuiDraw_Char(&cd, ew, y, ew == 0 ? 0x251C : ew == w->w - 1 ? 0x2524 : 0x2500, u->fg, bg, 0);
+                TuiDraw_Char(&cd, ew, y, TuiGlyph(ew == 0 ? 0x251C : ew == w->w - 1 ? 0x2524 : 0x2500), u->fg, bg, 0);
             continue;
         }
         if (e->state & ST_DISABLED) {

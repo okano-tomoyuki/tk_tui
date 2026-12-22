@@ -173,7 +173,8 @@ test snapshot-1.13 {全角と罫線を含む文字} -body {
     label .a -text "ASCII と 全角 が 混ざる"
     label .b -text "○△□ ─│┌ ①② ★"
     label .c -text "半角ｶﾅ と 絵文字😀"
-    pack .a .b .c -anchor w
+    label .d -text "結合文字: か\u3099 ハ\u309A e\u0301 n\u0303"
+    pack .a .b .c .d -anchor w
     snapshot wide-chars
 } -cleanup snapshotCleanup -result {}
 
@@ -217,3 +218,74 @@ test snapshot-4.1 {example/widgets.tcl} -body {
     source -encoding utf-8 [file join [file dirname $testDir] example widgets.tcl]
     snapshot example-widgets
 } -cleanup snapshotCleanup -result {}
+
+# ---- 曖昧な幅を2桁で表示する端末(tktui::ambiguous 2)。ライブラリの記号はASCIIに替わり、文字列の曖昧な幅の文字は2桁になる
+
+proc wide {body} {
+    tktui::ambiguous 2
+    uplevel 1 $body
+}
+proc wideCleanup {} {
+    tktui::ambiguous 1
+    snapshotCleanup
+    image delete {*}[image names]
+}
+
+test snapshot-5.1 {2桁: 窓とタスクバー} -body {
+    wide {
+        wm attributes . -fullscreen 0
+        tktui::taskbar auto
+        wm title . 主な窓
+        wm geometry . 36x6+2+1
+        label .l -text 中身
+        pack .l
+        toplevel .t; wm title .t 別の窓; wm geometry .t 30x4+30+10
+        snapshot ambiguous-windows
+    }
+} -cleanup wideCleanup -result {}
+
+test snapshot-5.2 {2桁: 部品} -body {
+    wide {
+        label .l -text "ラベル" -relief groove
+        ttk::button .b -text ボタン
+        ttk::scale .s -from 0 -to 10 -value 7
+        ttk::progressbar .p -value 45
+        listbox .lb -height 3 -yscrollcommand {.sb set}
+        scrollbar .sb -command {.lb yview}
+        foreach i {一 二 三 四 五} {.lb insert end $i}
+        pack .l .b .s .p -anchor w -padx 1
+        pack .lb .sb -side left -fill y -padx 1
+        snapshot ambiguous-widgets
+    }
+} -cleanup wideCleanup -result {}
+
+test snapshot-5.3 {2桁: 曖昧な幅の文字列} -body {
+    wide {
+        label .a -text "○△□ ─│┌ ①② ★" -bd 1 -relief solid
+        label .b -text "±° ×÷ Ωαβ"
+        pack .a .b -anchor w
+        snapshot ambiguous-text
+    }
+} -cleanup wideCleanup -result {}
+
+test snapshot-5.4 {2桁: メニューとcanvasと画像} -body {
+    wide {
+        menu .m; menu .m.f -tearoff 0
+        .m add cascade -label ファイル -menu .m.f
+        .m.f add command -label 開く
+        .m.f add separator
+        .m.f add command -label 終了
+        . configure -menu .m
+        canvas .c -width 240 -height 128
+        .c create rectangle 8 8 100 80 -outline white
+        .c create oval 120 8 220 100 -fill blue
+        image create photo p -width 4 -height 4
+        p put red -to 0 0 4 2
+        p put blue -to 0 2 4 4
+        label .i -image p -bd 0
+        pack .c .i
+        update
+        key F10 Down
+        snapshot ambiguous-menu-canvas-image
+    }
+} -cleanup {key Escape Escape; wideCleanup} -result {}

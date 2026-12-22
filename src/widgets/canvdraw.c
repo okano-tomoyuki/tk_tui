@@ -680,7 +680,7 @@ static void DrawBitmap(const Item *it)
     if (line == CANV_NONE) return;
     if (b->glyph >= 0x2591 && b->glyph <= 0x2593) {
         Cover(it, r);
-        for (y = r[1]; y <= r[3]; y++) for (x = r[0]; x <= r[2]; x++) Char(x, y, (unsigned)b->glyph, line, 0);
+        for (y = r[1]; y <= r[3]; y++) for (x = r[0]; x <= r[2]; x++) Char(x, y, TuiGlyph((unsigned)b->glyph), line, 0);
         return;
     }
     if (!b->bits) {
@@ -705,8 +705,18 @@ static void Show(Draw *d, int x, int y, const Cell *c, int bg)
     unsigned ch = c->ch;
     if (c->glyph == G_NONE) {
         int up = c->up, lo = c->lo;
+        if (TuiUtf_Ambiguous() == 2 && up != lo) {
+            /* 半分のブロックが2桁になる端末では、1セルを1色で塗る。背景でない方の色を使う */
+            int c1 = up == TUI_DEFAULT_COLOR ? lo : lo == TUI_DEFAULT_COLOR ? up
+                   : up == CANV_INK || lo == CANV_INK ? CANV_INK : TuiGlyph_Mix(up, lo);
+            if (c1 == CANV_INK) TuiDraw_Char(d, x, y, ' ', TUI_DEFAULT_COLOR, bg, TUI_REVERSE);
+            else TuiDraw_Char(d, x, y, ' ', TUI_DEFAULT_COLOR, c1, 0);
+            return;
+        }
         if (up == lo) {
-            if (up == CANV_INK) TuiDraw_Char(d, x, y, 0x2588, TUI_DEFAULT_COLOR, bg, 0);
+            /* 端末の文字色の面は、全部のブロックか、2桁の端末では反転した空白 */
+            if (up == CANV_INK && TuiUtf_Ambiguous() == 2) TuiDraw_Char(d, x, y, ' ', TUI_DEFAULT_COLOR, bg, TUI_REVERSE);
+            else if (up == CANV_INK) TuiDraw_Char(d, x, y, 0x2588, TUI_DEFAULT_COLOR, bg, 0);
             else TuiDraw_Char(d, x, y, ' ', TUI_DEFAULT_COLOR, up, 0);
         } else if (lo != CANV_INK && up != TUI_DEFAULT_COLOR) {
             TuiDraw_Char(d, x, y, 0x2580, up == CANV_INK ? TUI_DEFAULT_COLOR : up, lo, 0);
@@ -720,6 +730,7 @@ static void Show(Draw *d, int x, int y, const Cell *c, int bg)
         ch = boxes[c->ch & 15];
         if (c->dashed && ch == 0x2500) ch = 0x2504;
         if (c->dashed && ch == 0x2502) ch = 0x2506;
+        ch = TuiGlyph(ch);
     }
     /* 端末の文字色で塗った面の上では、文字と背景を入れ替えて表す。 */
     if (c->mid == CANV_INK) TuiDraw_Char(d, x, y, ch, TUI_DEFAULT_COLOR, c->fg, c->attr ^ TUI_REVERSE);

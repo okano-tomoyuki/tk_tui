@@ -101,7 +101,7 @@ static void Display(Win *w, Draw *d)
     }
     for (i = 0; i < len; i++) {
         int full = a <= 2 * i && b >= 2 * i + 2, half = b == 2 * i + 1 && a <= 2 * i;
-        unsigned ch = full ? 0x2588 : half ? (p->vertical ? 0x2584u : 0x258Cu) : trough >= 0 ? ' ' : 0x2591u;
+        unsigned ch = TuiGlyph(full ? 0x2588 : half ? (p->vertical ? 0x2584u : 0x258Cu) : trough >= 0 ? ' ' : 0x2591u);
         int color = (full || half) && bar >= 0 ? bar : fg;
         int attr = (!full && !half) || (w->state & ST_DISABLED) ? TUI_DIM : 0;
         for (j = 0; j < (p->vertical ? w->w : w->h); j++) {

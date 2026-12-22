@@ -484,8 +484,8 @@ static void Display(Win *w, Draw *d)
         if (pw->v[i]->o.hide || NextPane(pw, i, 1) < 0) continue;
         for (k = 0; k < pw->sashwidth; k++)
             for (j = in; j < (pw->vertical ? w->w : w->h) - in; j++) {
-                if (pw->vertical) TuiDraw_Char(d, j, s + k, 0x2500, fg, bg, 0);
-                else TuiDraw_Char(d, s + k, j, 0x2502, fg, bg, 0);
+                if (pw->vertical) TuiDraw_Char(d, j, s + k, TuiGlyph(0x2500), fg, bg, 0);
+                else TuiDraw_Char(d, s + k, j, TuiGlyph(0x2502), fg, bg, 0);
             }
     }
     if (in) TuiDraw_Box(d, 0, 0, w->w, w->h, pw->relief, fg, bg, 0);

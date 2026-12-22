@@ -246,6 +246,23 @@ class TerminalOutput(unittest.TestCase):
         frame = text[text.index("\033[?2026h"):]          # 描画は同期出力で囲む
         self.assertLess(frame.index("\033[1;1H"), frame.index("\033[?2026l"))
 
+    def test_ambiguous_width(self):
+        """曖昧な幅の文字を書いてカーソルの位置を問い合わせ、端末の返事で幅を決める。先に届いた入力は失わない"""
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
+            r.after(500, lambda: (print("width", r.tk.call("tktui::ambiguous"), repr(e.get())), r.destroy()))
+            r.mainloop()
+            """
+        for reply, width in ((b"\033[1;3R", 2), (b"\033[1;2R", 1), (b"", 1)):
+            code, text = self.pty(app, send=b"ab" + reply + b"c")
+            self.assertEqual(code, 0)
+            self.assertIn("\033[H\u2500\033[6n", text)
+            self.assertIn(f"width {width} 'abc'", text)
+        code, text = self.pty(app, env={"TKTUI_AMBIGUOUS": "2"})          # 指定があれば問い合わせない
+        self.assertNotIn("\033[6n", text)
+        self.assertIn("width 2 ''", text)
+
     def test_frame_rate(self):
         app = """
             import tkinter as tk
