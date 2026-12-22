@@ -43,6 +43,7 @@ add_library(tktui
     src/tktui_style.c
     src/tktui_taskbar.c
     src/tktui_text.c
+    src/tktui_web_page.c
     src/tktui_wm.c
     src/widgets/button.c
     src/widgets/canvas.c
@@ -62,6 +63,7 @@ add_library(tktui
     src/widgets/treeview.c
     src/backend/backend_${TKTUI_SCREEN}.c
     src/backend/backend_headless.c
+    src/backend/backend_web.c
     src/backend/vtin.c
     src/backend/vtout.c
     src/platform/platform_${TKTUI_PLATFORM}.c

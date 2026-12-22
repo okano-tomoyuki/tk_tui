@@ -484,5 +484,5 @@ static int Ambiguous(void)
 }
 
 const TuiBackend tuiConsoleBackend = {
-    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard, Ambiguous
+    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard, Ambiguous, NULL
 };

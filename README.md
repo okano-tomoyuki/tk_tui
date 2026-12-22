@@ -95,6 +95,27 @@ F6とShift+F6でも順に移れます(`tktui::taskbar on|off|auto`と環境変�
 Ctrl+Tabで移動します。`scale`は矢印キーとHome・End、`spinbox`は上下キーで値を変えます。
 マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
 
+### ブラウザで表示する(試作)
+
+環境変数`TKTUI_BACKEND=web`を指定すると、端末の代わりにブラウザに表示します。起動すると、開くURLを標準エラー出力に書きます。
+
+```sh
+TKTUI_BACKEND=web build/make/tuish example/widgets.tcl
+# tktui: open http://127.0.0.1:8080/?t=... in a browser
+```
+
+- URLには、起動のたびに作る合言葉が付いています。合言葉の無い接続は断ります。
+- 待ち受けるのは、既定では自分のPC(`127.0.0.1:8080`)だけです。`TKTUI_WEB=host:port`で変えられます
+  (`0.0.0.0:8080`で他のPCから、番号を`0`にすると空いている番号)。暗号化はしないので、他のPCから使うときはSSHの
+  トンネルなどを通してください。
+- 同時につなげるのは1つだけです。別のブラウザからつなぐと、前の方は切れます。切れても、アプリケーションは動き続けます。
+- 画面の大きさは、ブラウザの窓に合わせて変わります。日本語入力も使えます。
+- `puts`や`print`の出力は、ブラウザではなく起動した端末に出ます。
+- ブラウザが先に使うキー(Ctrl+W、Ctrl+Tなど)は届きません。クリップボードへのコピーは、ブラウザが許すとき
+  (`localhost`か`https`)だけ有効です。
+
+Pythonでも同じ環境変数で使えます。
+
 ### 画像
 
 画像は8x16ピクセルを1文字分に縮め、1文字につき上下2色で表示します。`image width`や`get`などの値は
@@ -240,9 +261,10 @@ let g:tkdesign_env = {'PYTHONPATH': expand('~/tk_tui/build/python')}   " wheel�
 |---|---|
 | `src/*.c` | コア(ウィンドウ木、配置、イベント、描画) |
 | `src/widgets/` | ウィジェット |
-| `src/backend/` | 描画と入力。Linuxは端末の制御シーケンス、WindowsはコンソールAPI |
+| `src/backend/` | 描画と入力。Linuxは端末の制御シーケンス、WindowsはコンソールAPI、ブラウザはWebSocket |
 | `src/platform/` | OS依存処理。ビルド時にどちらか一方を選ぶ |
 | `library/tktui.tcl` | 標準バインディングとダイアログ。編集後は`tools/embed.sh`を実行 |
+| `library/web.html` | ブラウザで表示するときのページ。編集後は`tools/embed_web.sh`を実行 |
 | `python/` | Pythonとの連携(`tktuiinter`)。テストは`make python-test` |
 | `designer/` | 画面のデザイナー(開発中) |
 | `test/` | 自動テスト、本物のTkとの比較(`test/compare`)、保存した画面(`test/snapshots`) |

@@ -1,0 +1,242 @@
+# ブラウザ用のバックエンド(web)
+#
+# 子プロセスとしてwebバックエンドのtuishを起動し、Tclのソケットでブラウザの代わりにつなぐ。
+# ブラウザで実際に描く部分は、手で確かめる。
+
+# 子プロセスのアプリケーション。標準入力が閉じたら終わるので、テストが失敗しても残らない。
+# makeFileはOSの文字コードで書くので、ASCIIだけで書く(\u3053\u3093\u306b\u3061\u306fは「こんにちは」)。
+set webApp [makeFile {
+    fconfigure stdout -buffering line
+    fileevent stdin readable {if {[gets stdin line] < 0} exit}
+    wm attributes . -fullscreen 1
+    tktui::taskbar off
+    label .l -text "\u3053\u3093\u306b\u3061\u306f web" -anchor w
+    entry .e
+    button .b -text Push -command {puts "pushed"}
+    pack .l .e .b -fill x
+    focus .e
+    bind .e <Return> {puts "got: [.e get]"}
+    bind . <Control-q> exit
+    bell
+} webapp.tcl]
+
+# 子プロセスを起動し、表示されたURLからホスト、番号、合言葉を返す。
+proc webStart {} {
+    set saved [array get ::env TKTUI_*]
+    set ::env(TKTUI_BACKEND) web
+    set ::env(TKTUI_WEB) 127.0.0.1:0
+    unset -nocomplain ::env(TKTUI_SIZE)
+    set ::child [open |[list [info nameofexecutable] $::webApp 2>@1] r+]
+    array unset ::env TKTUI_*
+    array set ::env $saved
+    fconfigure $::child -buffering line
+    set line [gets $::child]
+    if {![regexp {http://([^:]+):(\d+)/\?t=(\w+)} $line -> host port token]} {error "no URL: $line"}
+    fconfigure $::child -blocking 0
+    list $host $port $token
+}
+
+proc webStop {} {
+    foreach s [info vars ::ws*] {catch {close [set $s]}}
+    unset -nocomplain {*}[info vars ::ws*]
+    catch {close $::child}
+}
+
+# 子プロセスが標準出力に書いた1行。待っても無ければ空。
+proc childLine {{ms 3000}} {
+    set end [expr {[clock milliseconds] + $ms}]
+    while {[clock milliseconds] < $end} {
+        if {[gets $::child line] >= 0} {return $line}
+        after 20
+    }
+    return ""
+}
+
+proc httpGet {host port path} {
+    set s [socket $host $port]
+    fconfigure $s -translation binary
+    puts -nonewline $s "GET $path HTTP/1.1\r\nHost: $host\r\n\r\n"
+    flush $s
+    set r [read $s]
+    close $s
+    return $r
+}
+
+# RFC 6455の例の鍵。返す値は s3pPLMBiTxaQ9kYGzzhZRbK+xOo= になる。
+proc wsConnect {host port path} {
+    set s [socket $host $port]
+    fconfigure $s -translation binary
+    puts -nonewline $s "GET $path HTTP/1.1\r\nHost: $host\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+    puts -nonewline $s "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+    flush $s
+    set head ""
+    while {[gets $s line] >= 0} {
+        set line [string trimright $line \r]
+        if {$line eq ""} break
+        lappend head $line
+    }
+    fconfigure $s -blocking 0
+    set ::wsbuf($s) ""
+    return [list $s $head]
+}
+
+proc wsSend {s text} {
+    set d [encoding convertto utf-8 $text]
+    set n [string length $d]
+    set mask "\x12\x34\x56\x78"
+    if {$n < 126} {set h [binary format cc 0x81 [expr {0x80 | $n}]]} else {set h [binary format ccS 0x81 [expr {0x80 | 126}] $n]}
+    binary scan $mask cu* m
+    binary scan $d cu* bytes
+    set out {}
+    set i 0
+    foreach b $bytes {lappend out [expr {$b ^ [lindex $m [expr {$i % 4}]]}]; incr i}
+    puts -nonewline $s $h$mask[binary format c* $out]
+    flush $s
+}
+
+# 届いたフレームを1つ返す({op 文字列})。待っても無ければ空。
+proc wsRecv {s {ms 3000}} {
+    set end [expr {[clock milliseconds] + $ms}]
+    while 1 {
+        append ::wsbuf($s) [read $s]
+        set b $::wsbuf($s)
+        if {[string length $b] >= 2} {
+            binary scan $b cucu b0 b1
+            set n [expr {$b1 & 127}]
+            set h 2
+            if {$n == 126} {binary scan $b x2Su n; set h 4}
+            if {[string length $b] >= $h + $n} {
+                set ::wsbuf($s) [string range $b [expr {$h + $n}] end]
+                return [list [expr {$b0 & 15}] [encoding convertfrom utf-8 [string range $b $h [expr {$h + $n - 1}]]]]
+            }
+        }
+        if {[eof $s] || [clock milliseconds] > $end} {return {}}
+        after 20
+    }
+}
+
+# 待つ間に届いたテキストを、すべてつなげて返す。
+proc wsDrain {s {ms 500}} {
+    set all ""
+    while {[set f [wsRecv $s $ms]] ne ""} {
+        lassign $f op text
+        if {$op == 8} {append all "<close>"; break}
+        append all $text
+    }
+    return $all
+}
+
+# 受け取ったJSONの中の、文字のセルだけをつなげる(画面の文字を大まかに見る)。
+proc cellsText {json} {
+    set r ""
+    foreach {- ch} [regexp -all -inline {\["((?:[^"\\]|\\.)*)",-?\d+,-?\d+,\d+,[12]\]} $json] {append r $ch}
+    return $r
+}
+
+test web-1.1 {URLの合言葉が無ければ断る} -body {
+    lassign [webStart] host port token
+    list [string range [httpGet $host $port /?t=$token] 0 14] \
+        [string range [httpGet $host $port /] 0 21] \
+        [string range [httpGet $host $port /?t=0$token] 0 21] \
+        [string range [httpGet $host $port /nosuch?t=$token] 0 21] \
+        [string match *<!DOCTYPE* [httpGet $host $port /?t=$token]]
+} -cleanup webStop -result {{HTTP/1.1 200 OK} {HTTP/1.1 403 Forbidden} {HTTP/1.1 403 Forbidden} {HTTP/1.1 404 Not Found} 1}
+
+test web-1.2 {WebSocketに切り替え、大きさと画面全体を送る} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1 head
+    set json [wsDrain $::ws1]
+    list [lindex $head 0] [expr {"Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=" in $head}] \
+        [regexp {\{"t":"size","w":80,"h":24\}} $json] [string match "*こんにちは web*" [cellsText $json]]
+} -cleanup webStop -result {{HTTP/1.1 101 Switching Protocols} 1 1 1}
+
+test web-1.3 {キーとEnter} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    foreach ch {a あ Z} {wsSend $::ws1 "key 0 [scan $ch %c] -"}
+    wsSend $::ws1 "key 0 0 Return"
+    childLine
+} -cleanup webStop -result {got: aあZ}
+
+test web-1.4 {貼り付け} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    wsSend $::ws1 "paste 貼り付け"
+    wsSend $::ws1 "key 0 0 Return"
+    childLine
+} -cleanup webStop -result {got: 貼り付け}
+
+test web-1.5 {マウスでボタンを押す} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    # ボタンは3行目(y=2)
+    wsSend $::ws1 "press 1 3 2 0"
+    wsSend $::ws1 "release 1 3 2 0"
+    childLine
+} -cleanup webStop -result pushed
+
+test web-1.6 {ブラウザの大きさに合わせる} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    wsSend $::ws1 "size 30 5"
+    set json [wsDrain $::ws1]
+    list [regexp {\{"t":"size","w":30,"h":5\}} $json] [regexp {"t":"row","y":4,"x":0,"c":\[(\[[^]]*\],?){30}\]} $json]
+} -cleanup webStop -result {1 1}
+
+test web-1.7 {新しい接続が来たら、古い方を切る} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    lassign [wsConnect $host $port /ws?t=$token] ::ws2
+    set old [wsDrain $::ws1]
+    set new [wsDrain $::ws2]
+    list $old [string match "*こんにちは web*" [cellsText $new]]
+} -cleanup webStop -result {{[{"t":"bye"}]<close>} 1}
+
+test web-1.8 {切断してつなぎ直すと、画面が戻る} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    wsSend $::ws1 "key 0 [scan x %c] -"
+    wsDrain $::ws1
+    close $::ws1
+    unset ::ws1
+    lassign [wsConnect $host $port /ws?t=$token] ::ws2
+    string match "*こんにちは web*x*" [cellsText [wsDrain $::ws2]]
+} -cleanup webStop -result 1
+
+test web-1.9 {終了をブラウザに伝える} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    wsSend $::ws1 "key 4 [scan q %c] -"
+    wsDrain $::ws1 2000
+} -cleanup webStop -result {[{"t":"end"}]<close>}
+
+test web-1.10 {待ち受けられなければエラー} -body {
+    set saved [array get ::env TKTUI_*]
+    set ::env(TKTUI_BACKEND) web
+    set ::env(TKTUI_WEB) 256.0.0.1:1
+    set f [open |[list [info nameofexecutable] $::webApp 2>@1] r]
+    array unset ::env TKTUI_*
+    array set ::env $saved
+    set out [read $f]
+    catch {close $f}
+    string match "couldn't start tktui display: cannot listen on 256.0.0.1:1 *" $out
+} -result 1
+
+test web-2.1 {src/tktui_web_page.cがlibrary/web.htmlと一致している} -constraints unix -body {
+    set root [file join $testDir ..]
+    set tmp [makeFile {} page.c]
+    exec sh [file join $root tools embed_web.sh] $tmp
+    set a [open $tmp]; set b [open [file join $root src tktui_web_page.c]]
+    set same [expr {[read $a] eq [read $b]}]
+    close $a; close $b
+    set same
+} -cleanup {removeFile page.c} -result 1
+
+removeFile webapp.tcl

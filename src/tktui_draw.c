@@ -79,8 +79,10 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
         }
     }
     if (backend->watches_terminal) TuiPlatform_WatchInput(ready);
+    else if (backend->notify) backend->notify(ready);
     if (backend->start(err, sizeof err) != 0) {
         if (backend->watches_terminal) TuiPlatform_UnwatchInput();
+        else if (backend->notify) backend->notify(NULL);
         if (interp)
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("couldn't start tktui display: %s", err));
         return TCL_ERROR;
@@ -103,7 +105,7 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
     }
     Allocate();
     interval = 0;
-    if (backend->watches_terminal) {
+    if (backend->watches_terminal || backend->notify) {
         const char *fps = getenv("TKTUI_MAX_FPS");
         int n = fps && *fps ? atoi(fps) : 60;
         interval = n > 0 ? (1000 + n - 1) / n : 0;
@@ -145,6 +147,7 @@ void TuiScreen_Stop(void)
     if (sendTimer) { Tcl_DeleteTimerHandler(sendTimer); sendTimer = NULL; }
     if (backend->watches_terminal) TuiPlatform_UnwatchInput();
     backend->stop();
+    if (backend->notify) backend->notify(NULL);
 }
 
 int  Tktui_ScreenIsOpen(void) { return started && backend->watches_terminal; }

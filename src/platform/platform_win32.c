@@ -4,12 +4,14 @@
  * Tcl_CreateFileHandler()はWindowsに存在せず、コンソールハンドルを監視する公開APIも
  * 無いため、タイマーで定期的に確認する。
  */
+#define _CRT_RAND_S                  /* rand_s */
+#include <stdlib.h>
 #include <windows.h>
 #include <tcl.h>
 #include "platform.h"
 #include "../backend/backend.h"
 
-const TuiBackend *const tuiBackends[] = {&tuiConsoleBackend, &tuiHeadlessBackend, NULL};
+const TuiBackend *const tuiBackends[] = {&tuiConsoleBackend, &tuiHeadlessBackend, &tuiWebBackend, NULL};
 
 #define POLL_INTERVAL_MS 15
 
@@ -53,4 +55,15 @@ void TuiPlatform_UnwatchInput(void)
     readyProc = NULL;
     Tcl_DeleteTimerHandler(timer);
     timer = NULL;
+}
+
+int TuiPlatform_Random(unsigned char *buf, size_t n)
+{
+    size_t i;
+    for (i = 0; i < n; i++) {
+        unsigned int v;
+        if (rand_s(&v) != 0) return 0;
+        buf[i] = (unsigned char)v;
+    }
+    return 1;
 }

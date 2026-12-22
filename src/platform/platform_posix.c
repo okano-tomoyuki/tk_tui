@@ -23,7 +23,7 @@
 
 const TuiBackend *const tuiBackends[] = {
     &tuiAnsiBackend,
-    &tuiHeadlessBackend, NULL
+    &tuiHeadlessBackend, &tuiWebBackend, NULL
 };
 
 static void (*readyProc)(void);
@@ -310,4 +310,18 @@ int TuiPlatform_IsUtf8(void)
     cs = nl_langinfo(CODESET);
     return !*cs || strcmp(cs, "UTF-8") == 0 || strcmp(cs, "utf8") == 0
         || strcmp(cs, "ANSI_X3.4-1968") == 0 || strcmp(cs, "US-ASCII") == 0;
+}
+
+int TuiPlatform_Random(unsigned char *buf, size_t n)
+{
+    int fd = open("/dev/urandom", O_RDONLY);
+    size_t got = 0;
+    if (fd < 0) return 0;
+    while (got < n) {
+        ssize_t r = read(fd, buf + got, n - got);
+        if (r <= 0) break;
+        got += (size_t)r;
+    }
+    close(fd);
+    return got == n;
 }

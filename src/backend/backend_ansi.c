@@ -176,5 +176,5 @@ static void SetClipboard(const char *s, size_t n)
 }
 
 const TuiBackend tuiAnsiBackend = {
-    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL, Ambiguous
+    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL, Ambiguous, NULL
 };

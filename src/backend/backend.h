@@ -63,11 +63,17 @@ typedef struct TuiBackend {
     char *(*get_clipboard)(void);
     /* 曖昧な幅の文字(罫線など)を、端末が何桁で表示するか(1か2)。startの後に1回だけ呼ぶ。NULLなら1 */
     int  (*ambiguous)(void);
+    /*
+     * 端末の代わりに自分で入力を受け取るバックエンド(watches_terminalが偽)が、入力が届いたときに
+     * 呼ぶ関数を受け取る。startより前に呼ばれる。NULLなら使わない。
+     */
+    void (*notify)(void (*ready)(void));
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */
 extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
+extern const TuiBackend tuiWebBackend;        /* ブラウザ */
 
 /* このOSで使えるバックエンドの一覧(NULL終端)。先頭が既定。src/platformで定義する。 */
 extern const TuiBackend *const tuiBackends[];

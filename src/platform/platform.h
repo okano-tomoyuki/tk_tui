@@ -22,6 +22,9 @@ int TuiPlatform_TermSize(int *w, int *h);
 int  TuiPlatform_WatchInput(void (*ready)(void));
 void TuiPlatform_UnwatchInput(void);
 
+/* 推測されにくい乱数でbufを埋める。成功で1。 */
+int  TuiPlatform_Random(unsigned char *buf, size_t n);
+
 /* ---- ここから下はPOSIXだけ(backend_ansi.cが使う) ---- */
 
 /*

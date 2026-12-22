@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<!-- ブラウザ用のバックエンド(src/backend/backend_web.c)が返すページ。
+     編集したら tools/embed_web.sh を実行し、src/tktui_web_page.c を更新すること。 -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>tktui</title>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1e1e; }
+#screen { position: absolute; left: 0; top: 0; color: #d4d4d4; white-space: pre; cursor: default;
+          font-family: Consolas, "DejaVu Sans Mono", Menlo, monospace; font-size: 16px; line-height: 1.25;
+          user-select: none; -webkit-user-select: none; }
+#screen > div { height: 1.25em; }
+#screen span { display: inline-block; height: 1.25em; vertical-align: top; font-style: normal; }
+#screen i { display: inline-block; height: 1.25em; font-style: inherit; overflow: hidden; vertical-align: top; text-align: center; }
+#screen b { display: inline-block; font-weight: inherit; transform-origin: 0 0; }
+#cursor { position: absolute; height: 2px; background: #d4d4d4; pointer-events: none; display: none; }
+#ime { position: absolute; opacity: 0; width: 2em; height: 1em; padding: 0; border: 0; margin: 0;
+       resize: none; overflow: hidden; font-size: 16px; }
+#status { position: fixed; right: 8px; bottom: 8px; padding: 6px 10px; display: none;
+          font-family: sans-serif; font-size: 14px; color: #fff; background: #a33; }
+#status a { color: #fff; }
+#measure { position: absolute; visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="screen"></div>
+<div id="cursor"></div>
+<textarea id="ime" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<div id="status"></div>
+<script>
+"use strict";
+const DEF_FG = 0xd4d4d4, DEF_BG = 0x1e1e1e;
+const BOLD = 1, DIM = 2, UNDERLINE = 4, REVERSE = 8, ITALIC = 16;
+const screen = document.getElementById("screen");
+const cursor = document.getElementById("cursor");
+const ime = document.getElementById("ime");
+const statusBox = document.getElementById("status");
+let W = 0, H = 0, rows = [], cw = 8, chh = 20, curX = -1, curY = -1;
+
+// 1桁の幅と1行の高さを測る。
+function measure() {
+  const m = document.createElement("div");
+  m.id = "measure";
+  m.style.font = getComputedStyle(screen).font;
+  m.style.lineHeight = getComputedStyle(screen).lineHeight;
+  m.textContent = "MMMMMMMMMM";
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  cw = r.width / 10;
+  chh = r.height;
+  m.remove();
+  ctx.font = getComputedStyle(screen).font;
+  shrink.clear();
+}
+
+const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws" + location.search);
+let ended = false;
+function send(s) { if (ws.readyState === 1) ws.send(s); }
+
+function showStatus(html) { statusBox.innerHTML = html; statusBox.style.display = "block"; }
+
+function sendSize() {
+  const w = Math.max(1, Math.floor(window.innerWidth / cw));
+  const h = Math.max(1, Math.floor(window.innerHeight / chh));
+  send("size " + w + " " + h);
+}
+
+function hex(c) { return "#" + c.toString(16).padStart(6, "0"); }
+function mix(a, b, t) {
+  let r = 0;
+  for (let s = 0; s <= 16; s += 8) r |= Math.round(((a >> s) & 255) * t + ((b >> s) & 255) * (1 - t)) << s;
+  return r;
+}
+function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+// 文字飾りを反映した、文字の色と背景の色。
+function colorsOf(fg, bg, attr) {
+  let f = fg < 0 ? DEF_FG : fg, b = bg < 0 ? DEF_BG : bg;
+  if (attr & REVERSE) { const t = f; f = b; b = t; }
+  if (attr & DIM) f = mix(f, b, 0.6);
+  return [f, b];
+}
+
+function styleOf(fg, bg, attr) {
+  const [f, b] = colorsOf(fg, bg, attr);
+  let s = "color:" + hex(f);
+  if (b !== DEF_BG) s += ";background:" + hex(b);
+  if (attr & BOLD) s += ";font-weight:bold";
+  if (attr & ITALIC) s += ";font-style:italic";
+  if (attr & UNDERLINE) s += ";text-decoration:underline";
+  return s;
+}
+
+// ブロックの文字は、フォントで描くと隙間ができるので、背景の色で塗る。
+const BLOCKS = {
+  "\u2588": (f, b) => f,
+  "\u2580": (f, b) => "linear-gradient(" + f + " 50%," + b + " 50%)",
+  "\u2584": (f, b) => "linear-gradient(" + b + " 50%," + f + " 50%)",
+  "\u258c": (f, b) => "linear-gradient(to right," + f + " 50%," + b + " 50%)",
+  "\u2590": (f, b) => "linear-gradient(to right," + b + " 50%," + f + " 50%)"
+};
+
+// 罫線は、フォントで描くと隣の文字とつながらないので、線を背景に描く。値は左、右、上、下に伸びる線。
+// 2は二重線。
+const LINES = {
+  "\u2500": [1, 1, 0, 0], "\u2502": [0, 0, 1, 1], "\u250c": [0, 1, 0, 1], "\u2510": [1, 0, 0, 1],
+  "\u2514": [0, 1, 1, 0], "\u2518": [1, 0, 1, 0], "\u251c": [0, 1, 1, 1], "\u2524": [1, 0, 1, 1],
+  "\u252c": [1, 1, 0, 1], "\u2534": [1, 1, 1, 0], "\u253c": [1, 1, 1, 1],
+  "\u2550": [2, 2, 0, 0], "\u2551": [0, 0, 2, 2], "\u2554": [0, 2, 0, 2], "\u2557": [2, 0, 0, 2],
+  "\u255a": [0, 2, 2, 0], "\u255d": [2, 0, 2, 0]
+};
+function linesOf(seg, f, b) {
+  const g = "linear-gradient(" + f + "," + f + ") ";
+  const half = "calc(50% + 0.5px)", layers = [];
+  const across = (side, size, n) => {
+    if (n === 1) layers.push(g + side + " top 50%/" + size + " 1px no-repeat");
+    else if (n === 2) {
+      layers.push(g + side + " top calc(50% - 2px)/" + size + " 1px no-repeat");
+      layers.push(g + side + " top calc(50% + 2px)/" + size + " 1px no-repeat");
+    }
+  };
+  const down = (side, size, n) => {
+    if (n === 1) layers.push(g + "left 50% " + side + "/1px " + size + " no-repeat");
+    else if (n === 2) {
+      layers.push(g + "left calc(50% - 2px) " + side + "/1px " + size + " no-repeat");
+      layers.push(g + "left calc(50% + 2px) " + side + "/1px " + size + " no-repeat");
+    }
+  };
+  across("left 0", half, seg[0]);
+  across("right 0", half, seg[1]);
+  down("top 0", half, seg[2]);
+  down("bottom 0", half, seg[3]);
+  return layers.join(",") + "," + b;
+}
+
+// 枠より幅の広い形で描かれる文字(曖昧な幅の文字など)は、横に縮める。
+const ctx = document.createElement("canvas").getContext("2d");
+const shrink = new Map();
+function shrinkOf(s, w) {
+  const k = s + w;
+  if (!shrink.has(k)) {
+    const a = ctx.measureText(s).width;
+    shrink.set(k, a > w * cw + 0.5 ? (w * cw) / a : 1);
+  }
+  return shrink.get(k);
+}
+
+function cellHtml(c) {
+  const s = c[0] || " ", w = c[4];
+  if (s.length === 1 && s < "\x7f") return esc(s);
+  if (BLOCKS[s]) {
+    const [f, b] = colorsOf(c[1], c[2], c[3]);
+    return '<i style="width:' + w + 'ch;background:' + BLOCKS[s](hex(f), hex(b)) + '"> </i>';
+  }
+  if (LINES[s]) {
+    const [f, b] = colorsOf(c[1], c[2], c[3]);
+    return '<i style="width:' + w + 'ch;background:' + linesOf(LINES[s], hex(f), hex(b)) + '"> </i>';
+  }
+  const r = shrinkOf(s, w);
+  if (r === 1) return '<i style="width:' + w + 'ch">' + esc(s) + "</i>";
+  return '<i style="width:' + w + 'ch;text-align:left"><b style="transform:scaleX(' + r.toFixed(3) + ')">' + esc(s) + "</b></i>";
+}
+
+// 同じ見た目が続く所は1つのspanにする。ASCII以外の文字は、決めた幅の箱に入れる。
+function renderRow(y) {
+  const row = rows[y];
+  let html = "", run = "", key = null;
+  for (let x = 0; x < W; x++) {
+    const c = row[x];
+    if (!c || c[4] === 0) continue;
+    const k = c[1] + "," + c[2] + "," + c[3];
+    if (k !== key) {
+      if (key !== null) html += run + "</span>";
+      run = '<span style="' + styleOf(c[1], c[2], c[3]) + '">';
+      key = k;
+    }
+    run += cellHtml(c);
+  }
+  if (key !== null) html += run + "</span>";
+  screen.children[y].innerHTML = html;
+}
+
+function resize(w, h) {
+  W = w; H = h;
+  rows = [];
+  screen.innerHTML = "";
+  for (let y = 0; y < h; y++) {
+    rows.push(new Array(w).fill(null));
+    screen.appendChild(document.createElement("div"));
+  }
+}
+
+function placeCursor() {
+  if (curX < 0 || curY < 0 || curX >= W || curY >= H) { cursor.style.display = "none"; }
+  else {
+    cursor.style.display = "block";
+    cursor.style.left = (curX * cw) + "px";
+    cursor.style.top = ((curY + 1) * chh - 2) + "px";
+    cursor.style.width = cw + "px";
+  }
+  // 日本語入力の候補が、カーソルの近くに出るようにする
+  ime.style.left = (Math.max(curX, 0) * cw) + "px";
+  ime.style.top = (Math.max(curY, 0) * chh) + "px";
+}
+
+ws.onopen = () => { sendSize(); ime.focus(); };
+ws.onmessage = (ev) => {
+  const touched = new Set();
+  for (const m of JSON.parse(ev.data)) {
+    if (m.t === "size") { resize(m.w, m.h); }
+    else if (m.t === "row") {
+      const row = rows[m.y];
+      if (!row) continue;
+      for (let i = 0; i < m.c.length && m.x + i < W; i++) row[m.x + i] = m.c[i];
+      touched.add(m.y);
+    } else if (m.t === "cursor") { curX = m.x; curY = m.y; }
+    else if (m.t === "beep") {
+      screen.style.filter = "invert(1)";
+      setTimeout(() => { screen.style.filter = ""; }, 80);
+    } else if (m.t === "clip") {
+      if (navigator.clipboard) navigator.clipboard.writeText(m.s).catch(() => {});
+    } else if (m.t === "end") { ended = true; showStatus("アプリケーションが終了しました"); }
+    else if (m.t === "bye") { ended = true; showStatus("別の画面からつながったため、切断しました"); }
+  }
+  for (const y of touched) renderRow(y);
+  placeCursor();
+};
+ws.onclose = () => {
+  if (!ended) showStatus('接続が切れました。<a href="">つなぎ直す</a>');
+};
+
+// ---------------------------------------------------------------- キー
+const NAMED = {
+  Enter: "Return", Tab: "Tab", Backspace: "BackSpace", Escape: "Escape",
+  ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right",
+  Home: "Home", End: "End", PageUp: "Prior", PageDown: "Next", Insert: "Insert", Delete: "Delete"
+};
+function mods(e) { return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0); }
+function sendText(s) { for (const ch of s) send("key 0 " + ch.codePointAt(0) + " -"); }
+
+ime.addEventListener("keydown", (e) => {
+  if (e.isComposing || e.keyCode === 229 || e.metaKey) return;
+  // 貼り付けは、paste のイベントで受け取る
+  if ((e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) || (e.shiftKey && e.key === "Insert")) return;
+  const m = mods(e);
+  const sym = NAMED[e.key] || (/^F([1-9]|1[0-2])$/.test(e.key) ? e.key : null);
+  if (sym) { send("key " + m + " 0 " + sym); e.preventDefault(); return; }
+  if ([...e.key].length === 1) {
+    // Shiftは文字に反映されているので外す(端末から読むときと同じ)
+    send("key " + (m & ~1) + " " + e.key.codePointAt(0) + " -");
+    e.preventDefault();
+  }
+});
+ime.addEventListener("compositionend", (e) => { sendText(e.data || ""); ime.value = ""; });
+ime.addEventListener("input", (e) => {
+  if (e.isComposing) return;
+  sendText(ime.value);
+  ime.value = "";
+});
+ime.addEventListener("paste", (e) => {
+  const s = e.clipboardData.getData("text/plain");
+  if (s) send("paste " + s.replace(/\r\n?/g, "\n"));
+  e.preventDefault();
+});
+ime.addEventListener("blur", () => { setTimeout(() => ime.focus(), 0); });
+
+// ---------------------------------------------------------------- マウス
+let lastX = -1, lastY = -1;
+function cell(e) {
+  const r = screen.getBoundingClientRect();
+  return [Math.min(W - 1, Math.max(0, Math.floor((e.clientX - r.left) / cw))),
+          Math.min(H - 1, Math.max(0, Math.floor((e.clientY - r.top) / chh)))];
+}
+document.addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  ime.focus();
+  const [x, y] = cell(e);
+  if (e.button <= 2) send("press " + (e.button + 1) + " " + x + " " + y + " " + mods(e));
+});
+document.addEventListener("mouseup", (e) => {
+  const [x, y] = cell(e);
+  if (e.button <= 2) send("release " + (e.button + 1) + " " + x + " " + y + " " + mods(e));
+});
+document.addEventListener("mousemove", (e) => {
+  const [x, y] = cell(e);
+  if (x === lastX && y === lastY) return;
+  lastX = x; lastY = y;
+  send("motion " + x + " " + y + " " + mods(e));
+});
+document.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (!e.deltaY) return;
+  const [x, y] = cell(e);
+  send("wheel " + (e.deltaY < 0 ? 1 : -1) + " " + x + " " + y + " " + mods(e));
+}, { passive: false });
+document.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// ---------------------------------------------------------------- 窓の大きさ
+let resizeTimer = 0;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { measure(); sendSize(); placeCursor(); }, 100);
+});
+measure();
+</script>
+</body>
+</html>
