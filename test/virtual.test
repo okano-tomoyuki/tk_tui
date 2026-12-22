@@ -15,7 +15,7 @@ test virtual-1.1 {割り当てられているキー} -body {
         lappend r $e [lsort [event info <<$e>>]]
     }
     set r
-} -cleanup {unset r} -result {Copy {<Control-Key-Insert> <Control-Key-c>} Cut {<Control-Key-x> <Shift-Key-Delete>} Paste {<Control-Key-v> <Shift-Key-Insert>} Undo <Control-Key-z> Redo <Control-Key-y> SelectAll {<Control-Key-slash> <Control-Key-underscore>} SelectNone <Control-Key-backslash> LineStart {<Control-Key-a> <Key-Home>} NextPara <Control-Key-Down> SelectPrevWord <Control-Shift-Key-Left> ContextMenu <Button-3>}
+} -cleanup {unset r} -result {Copy {<Control-Key-Insert> <Control-Key-c>} Cut {<Control-Key-x> <Shift-Key-Delete>} Paste {<Control-Key-v> <Shift-Key-Insert>} Undo <Control-Key-z> Redo {<Control-Key-Z> <Control-Key-y>} SelectAll {<Control-Key-slash> <Control-Key-underscore>} SelectNone <Control-Key-backslash> LineStart {<Control-Key-a> <Key-Home>} NextPara <Control-Key-Down> SelectPrevWord <Control-Shift-Key-Left> ContextMenu <Button-3>}
 
 foreach class {entry ttk::entry ttk::combobox spinbox ttk::spinbox} {
     test virtual-2.1-$class {入力欄: コピー、切り取り、貼り付け} -body {

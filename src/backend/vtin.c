@@ -6,7 +6,8 @@
  *   xterm系   ESC [ A   ESC [ 1 ; 5 A   ESC [ 3 ~   ESC O P   ESC [ < 0 ; 1 ; 1 M
  *   rxvt      ESC [ 3 ^ (Ctrl)  ESC [ 3 $ (Shift)  ESC [ a (Shift)  ESC O a (Ctrl)
  *   Linux     ESC [ [ A (F1)
- *   拡張      ESC [ 27 ; 5 ; 9 ~   ESC [ 9 ; 5 u   (Ctrl+Tabなどを区別する端末)
+ *   拡張      ESC [ 27 ; 5 ; 9 ~   ESC [ 9 ; 5 u   (Ctrl+Tabなどを区別する端末。xtermのmodifyOtherKeysと
+ *             Kittyのキーボード方式。どちらも画面を開くときに頼む)
  *   貼り付け  ESC [ 200 ~ 中身 ESC [ 201 ~   (bracketed paste)
  */
 #include <stdio.h>

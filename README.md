@@ -76,7 +76,7 @@ Tabで移動、SpaceかEnterで実行、F10でメニュー、Ctrl+CかAlt+F4で�
 `toplevel`の窓は、題名の行のドラッグで動き、右端・下端・右下の角の枠のドラッグで大きさが変わります(`wm resizable`で禁止できます)。
 文字列を選択しているときのCtrl+Cはコピーになります。アプリケーションがCtrl+Cを`bind`しているときは閉じません。
 コピー・切り取り・貼り付けはCtrl+Insert、Shift+Delete、Shift+Insertでも行えます。`<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>`などの
-標準の仮想イベントにも対応し、`event add`で割り当てを変えられます(やり直しの`<<Redo>>`はCtrl+Yです)。
+標準の仮想イベントにも対応し、`event add`で割り当てを変えられます(やり直しの`<<Redo>>`はCtrl+Yです。キーを区別できる端末では、Tkと同じCtrl+Shift+Zも使えます)。
 `ttk::notebook::enableTraversal`を呼ぶと、Ctrl+PageUpとCtrl+PageDownでタブを切り替えられます。`text`の中ではTabが文字として入るため、
 Ctrl+Tabで移動します。`scale`は矢印キーとHome・End、`spinbox`は上下キーで値を変えます。
 マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
