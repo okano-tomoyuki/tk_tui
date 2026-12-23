@@ -1,6 +1,6 @@
 # tuitkinter
 
-Run Tkinter programs in the terminal. No X11, Wayland or other GUI environment is needed.
+Run Tkinter programs in the terminal, unchanged, on Linux and Windows. No window system or display is needed.
 
 ```sh
 python -m tuitkinter app.py                  # app.py is not modified

@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitkinter` share the same version number.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-24
+
+First release.
+
+### Added
+
+- tuitk, a library that runs Tcl/Tk scripts in the terminal, and `tuish`, a replacement for `wish`. Works in Linux
+  terminals and in Command Prompt and Windows Terminal on Windows
+- Tk widgets (`frame`, `button`, `entry`, `listbox`, `text`, `canvas`, `menu` and more) and ttk widgets
+  (`combobox`, `notebook`, `treeview`, `progressbar` and more), with colors, text attributes and padding from `ttk::style`
+- `image create photo` (PNG, GIF, PPM/PGM), `image create bitmap` (XBM) and the `font` command
+- Standard dialogs such as `tk_messageBox` and `tk_getOpenFile`
+- `Tuitk_Init` for use from C, and `include/tuitk_compat` for building existing Tk code without source changes
+- `tuitkinter`, a Python package that runs tkinter programs in the terminal (`python -m tuitkinter app.py`).
+  Distributed on PyPI as wheels for Linux (x86_64, ARM64) and Windows (x64), and as an sdist for other environments
+- A backend that shows the screen in a browser (`TUITK_BACKEND=web`, prototype)
+
+[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/okano-tomoyuki/tuitk/releases/tag/v0.1.0

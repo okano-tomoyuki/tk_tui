@@ -96,6 +96,10 @@ python-test: python
 wheel: python
 	$(PYTHON) python/build_backend.py dist
 
+# 文書のGIF(docs/images)を、docs/tapesの台本からvhsで撮り直す。vhs、ttyd、ffmpegが要る
+demo-gifs: all python
+	for t in docs/tapes/*.tape; do vhs $$t || exit 1; done
+
 # wheelが合わない環境(MSYS2版のPythonなど)向けに、ビルドに要るソースだけをまとめて dist/ に作る
 sdist:
 	$(PYTHON) python/build_backend.py --sdist dist
@@ -125,4 +129,4 @@ clean:
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean python python-test wheel sdist format format-check format-version snapshot-update snapshot-html
+.PHONY: all test clean python python-test wheel sdist demo-gifs format format-check format-version snapshot-update snapshot-html

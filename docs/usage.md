@@ -1,0 +1,171 @@
+# Using tuitk
+
+English | [日本語](ja/usage.md)
+
+- [Running scripts](#running-scripts)
+- [Terminals](#terminals)
+- [Keyboard and mouse](#keyboard-and-mouse)
+- [Windows and the taskbar](#windows-and-the-taskbar)
+- [Showing in a browser (prototype)](#showing-in-a-browser-prototype)
+- [Images](#images)
+- [Scripts written in pixels](#scripts-written-in-pixels)
+- [canvas](#canvas)
+- [Using tuitk from C](#using-tuitk-from-c)
+- [Environment variables](#environment-variables)
+
+For Python (tkinter), see [Using tuitk from Python](python.md).
+
+## Running scripts
+
+Run scripts with `tuish` instead of `wish`. Write them in UTF-8.
+
+```sh
+build/make/tuish example/widgets.tcl     # widget tour
+build/make/tuish example/explorer.tcl .  # file browser (tabs and a tree)
+build/make/tuish example/image.tcl a.png # image viewer
+build/make/tuish example/canvas.tcl      # a clock and shapes you can drag
+build/make/tuish example/windows.tcl     # moving, maximizing and minimizing windows, and the taskbar
+build/make/tuish example/style.tcl       # a dark color scheme made with ttk::style
+```
+
+Anything written to standard output or standard error while the screen is in use (`puts`, `printf`, output of child
+processes and so on) is shown after the screen closes. To see output while debugging, `TUITK_OUTPUT=pass` writes it
+directly (the screen gets garbled).
+
+## Terminals
+
+**Linux.** tuitk works in xterm-compatible terminals (most terminals, tmux, Windows Terminal and so on). The number of
+colors is detected automatically; if it is wrong, set `TUITK_COLORS`. When the screen opens, tuitk also asks the
+terminal whether it shows characters of ambiguous width (box-drawing characters, "○" and so on) as two columns, and
+adapts to it (frames are then drawn with ASCII characters). If that does not work, set `TUITK_AMBIGUOUS` to `1` or `2`.
+
+**Windows.** Scripts run from Command Prompt, Windows Terminal or the MSYS2 terminal (mintty). Git Bash runs programs
+without a console by default, so go through winpty, as in `winpty build/make/tuish.exe app.tcl`, or set
+`MSYS=enable_pcon`. With `TUITK_CONSOLE=new`, a program started from a terminal that is not a console opens a separate
+console window and draws there. If `tcl86.dll` is not found, add MSYS2's `mingw64/bin` to PATH.
+
+**Clipboard.** Copied text (`clipboard`) also goes to the OS clipboard. On Linux and similar systems it is written
+through the terminal (OSC 52), so it works only in terminals that support it. Inside tmux, `set -g set-clipboard on`
+is required. Pasting from the terminal (Ctrl+Shift+V and so on) arrives as a single paste, newlines included.
+
+The screen is sent to the terminal at most 60 times per second (`TUITK_MAX_FPS`).
+
+## Keyboard and mouse
+
+| Key | Action |
+|---|---|
+| Tab, Shift+Tab | Move the focus. Inside a `text` widget Tab inserts a character, so use Ctrl+Tab |
+| Space, Enter | Activate buttons and other widgets |
+| F10 | Open the menu |
+| Ctrl+C, Alt+F4 | Close the front window. Ctrl+C copies while text is selected, and does not close the window when the application binds it |
+| Ctrl+Insert, Shift+Delete, Shift+Insert | Copy, cut, paste |
+| Ctrl+Y | Redo (`<<Redo>>`). In terminals that can tell the keys apart, Ctrl+Shift+Z works too, as in Tk |
+| Ctrl+PageUp, Ctrl+PageDown | Switch tabs, after `ttk::notebook::enableTraversal` |
+| F6, Shift+F6 | Move between windows |
+| Arrow keys, Home, End | Change the value of a `scale`. Up and down change a `spinbox` |
+
+Standard virtual events such as `<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>` are supported, and `event add`
+changes their keys. The mouse works too. The sash of a `panedwindow` can only be moved with the mouse.
+
+## Windows and the taskbar
+
+![Windows and the taskbar](images/windows.gif)
+
+Windows (the first window `.` and each `toplevel`) move by dragging the title bar and are resized by dragging the right
+edge, the bottom edge or the bottom-right corner (`wm resizable` can forbid this). In the title bar, `[_]` minimizes,
+`[^]` maximizes (`[v]` restores) and `[x]` closes. Double-clicking the title bar also maximizes.
+
+When a window is minimized or two or more windows are open, a taskbar appears on the bottom line of the terminal.
+Click it to switch windows, or use F6 and Shift+F6. `tuitk::taskbar on|off|auto` and `TUITK_TASKBAR` control when it
+appears.
+
+To make the first window fill the terminal, set `TUITK_ROOT` to `zoomed` (with a frame) or `fullscreen` (without one).
+
+## Showing in a browser (prototype)
+
+With `TUITK_BACKEND=web`, the screen is shown in a browser instead of the terminal. On startup, the URL to open is
+written to standard error.
+
+```sh
+TUITK_BACKEND=web build/make/tuish example/widgets.tcl
+# tuitk: open http://127.0.0.1:8080/?t=... in a browser
+```
+
+- The URL carries a token created at each startup. Connections without it are refused.
+- By default it listens only on your own machine (`127.0.0.1:8080`). `TUITK_WEB=host:port` changes this
+  (`0.0.0.0:8080` for other machines, port `0` for any free port). Nothing is encrypted, so use an SSH tunnel or
+  similar when connecting from another machine.
+- Only one connection at a time. Connecting from another browser drops the previous one. The application keeps
+  running when the connection drops.
+- The screen size follows the browser window. Input methods (such as Japanese input) work.
+- Output of `puts` and `print` goes to the terminal that started the program, not to the browser.
+- Keys the browser uses first (Ctrl+W, Ctrl+T and so on) do not arrive. Copying to the clipboard works only where the
+  browser allows it (`localhost` or `https`).
+
+The same environment variables work from Python.
+
+## Images
+
+An 8x16-pixel area becomes one character cell, shown with two colors (top and bottom) per cell. Values such as
+`image width` and `get` stay in pixels. The ratio can be changed. Small icons look like mere spots of color, so you
+can give text to show in their place.
+
+```tcl
+tuitk::imagecell 1 2              ;# one pixel becomes half a cell (default 8 16)
+image create photo save -file save.png
+tuitk::imagetext save "Save"      ;# show this text instead of the image
+button .b -image save
+```
+
+Supported formats: PNG, GIF and PPM/PGM for `image create photo`, XBM for `image create bitmap`.
+
+## Scripts written in pixels
+
+Sizes and positions are in characters by default (a `frame` with `-width 30` is 30 columns wide). To run a script
+written in pixels for a windowing system, set the conversion ratio before creating widgets.
+
+```tcl
+tuitk::pixelcell 8 16                          ;# 8x16 pixels become one cell (default 1 1)
+frame .f -width 200 -height 100                ;# becomes 25 columns x 6 rows
+```
+
+`winfo width`, `%x` in events and so on are then in pixels as well. The scale of `canvas` and images changes to the
+same value. Where you want characters, add `u`, as in `-padx 1u`.
+
+## canvas
+
+![canvas](images/canvas.gif)
+
+Inside a `canvas`, pixel coordinates can be used as is. Taking 8x16 pixels as one cell, diagonal lines and circles are
+drawn with Braille characters, horizontal and vertical lines with box-drawing characters, and fills with colors in
+half-cell units. A font that can show Braille is required.
+
+```tcl
+canvas .c -width 200 -height 200               ;# becomes 25 columns x 13 rows
+.c create oval 10 10 190 190
+.c bind all <Button-1> {puts "%x %y"}          ;# coordinates in canvas units (centers of cells)
+tuitk::canvascell 4 8                          ;# 4x8 pixels become one cell (default 8 16)
+```
+
+A canvas's `winfo width` and `winfo height` are in pixels too. `winfo reqwidth`, `winfo x` and the sizes of other
+widgets stay in characters. `postscript` and `-stipple` are not supported.
+
+## Using tuitk from C
+
+Call `Tuitk_Init` instead of `Tk_Init` ([example/hello.c](../example/hello.c)).
+Existing code builds without source changes if you put `include/tuitk_compat` first on the include path and link
+tuitk (plus libm on Linux) instead of libtk.
+
+## Environment variables
+
+| Variable | Values | Meaning |
+|---|---|---|
+| `TUITK_COLORS` | `truecolor` `256` `16` `8` `0` | Number of colors the terminal shows (detected automatically) |
+| `TUITK_AMBIGUOUS` | `1` `2` | Width of ambiguous-width characters in the terminal (asked automatically) |
+| `TUITK_ROOT` | `zoomed` `fullscreen` | Make the first window fill the terminal |
+| `TUITK_TASKBAR` | `on` `off` `auto` | When to show the taskbar |
+| `TUITK_MAX_FPS` | number | Maximum screen updates per second (default 60, `0` for no limit) |
+| `TUITK_OUTPUT` | `pass` | Write standard output and standard error directly while the screen is in use |
+| `TUITK_CONSOLE` | `new` | Windows: open a separate console window when not started from a console |
+| `TUITK_BACKEND` | `web` | Show the screen in a browser (prototype) |
+| `TUITK_WEB` | `host:port` | Address the browser backend listens on (default `127.0.0.1:8080`) |
