@@ -2,6 +2,7 @@
 #
 # 配布物(成果物のdist-*)は、Linux(x86_64・aarch64)とWindows(win_amd64)のwheel、sdistの4つ。
 # wheelは、それぞれの環境に入れてからテストする。
+# 失敗した手順の出力は、run-and-annotate.shで注釈にする(ログを開かずに読めるように)。
 name: build
 
 on:
@@ -23,16 +24,16 @@ jobs:
           sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk
 
       - name: Tclのテスト
-        run: make test
+        run: .github/run-and-annotate.sh "Tclのテスト" make test
 
       - name: Tclのテスト(AddressSanitizer・UndefinedBehaviorSanitizer)
-        run: make SAN=1 test
+        run: .github/run-and-annotate.sh "Tclのテスト(サニタイザ)" make SAN=1 test
 
       - name: Pythonのテスト
-        run: make python-test PYTHON=/usr/bin/python3
+        run: .github/run-and-annotate.sh "Pythonのテスト" make python-test PYTHON=/usr/bin/python3
 
       - name: Cのソースの書式
-        run: make format-check CLANG_FORMAT="pipx run clang-format==23.1.8"
+        run: .github/run-and-annotate.sh "Cのソースの書式" make format-check CLANG_FORMAT="pipx run clang-format==23.1.8"
 
       - name: sdistを作る
         run: make sdist PYTHON=/usr/bin/python3
@@ -58,7 +59,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: wheelを作る(manylinux_2_28のコンテナ)
-        run: docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_${{ matrix.arch }} .github/build-linux-wheel.sh
+        run: .github/run-and-annotate.sh "wheelを作る({{ matrix.arch }})" docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_${{ matrix.arch }} .github/build-linux-wheel.sh
 
       - name: Pythonとtkinterを入れる
         run: |
@@ -68,7 +69,7 @@ jobs:
       - name: wheelを入れてテストする
         run: |
           python3 -m pip install --target "$RUNNER_TEMP/site" dist/*.whl
-          TUITKINTER_PATH="$RUNNER_TEMP/site" python3 test/test_python.py
+          TUITKINTER_PATH="$RUNNER_TEMP/site" .github/run-and-annotate.sh "wheelのテスト({{ matrix.arch }})" python3 test/test_python.py
 
       - uses: actions/upload-artifact@v7
         with:
@@ -105,7 +106,7 @@ jobs:
           python-version: "3.13"
 
       - name: Tclのテスト
-        run: make test
+        run: .github/run-and-annotate.sh "Tclのテスト(Windows)" make test
 
       - name: wheelとsdistを作る
         run: |
@@ -118,13 +119,13 @@ jobs:
         run: |
           site="$(cygpath -m "$RUNNER_TEMP/site-pyorg")"
           "$(cygpath -u "$PYORG")" -m pip install --target "$site" dist/*-win_amd64.whl
-          TUITKINTER_PATH="$site" "$(cygpath -u "$PYORG")" test/test_python.py
+          TUITKINTER_PATH="$site" .github/run-and-annotate.sh "python.org版のPythonでのテスト" "$(cygpath -u "$PYORG")" test/test_python.py
 
       - name: MSYS2版のPythonにsdistを入れてテストする
         run: |
           site="$(cygpath -m "$RUNNER_TEMP/site-msys2")"
           /mingw64/bin/python3 -m pip install --target "$site" dist/*.tar.gz
-          TUITKINTER_PATH="$site" /mingw64/bin/python3 test/test_python.py
+          TUITKINTER_PATH="$site" .github/run-and-annotate.sh "MSYS2版のPythonでのテスト" /mingw64/bin/python3 test/test_python.py
 
       - uses: actions/upload-artifact@v7
         with:
