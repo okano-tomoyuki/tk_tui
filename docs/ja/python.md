@@ -21,7 +21,7 @@ wheelはPythonの版によらず、環境ごとに1つです。
 
 | 環境 | 配布物 |
 |---|---|
-| Linux x86_64、ARM64(glibc 2.28以降。Ubuntu 20.04、Debian 10、RHEL 8以降) | wheel |
+| Linux x86_64、ARM64(glibc 2.17以降。今使われているほぼすべてのディストリビューション) | wheel |
 | Windows x64(python.org版のPython) | wheel |
 | それ以外(MSYS2版のPython、muslのLinuxなど) | pipがsdistからビルドする |
 

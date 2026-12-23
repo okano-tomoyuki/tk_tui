@@ -21,7 +21,7 @@ There is one wheel per platform, regardless of the Python version:
 
 | Platform | Package |
 |---|---|
-| Linux x86_64, ARM64 (glibc 2.28 or later: Ubuntu 20.04, Debian 10, RHEL 8 and later) | wheel |
+| Linux x86_64, ARM64 (glibc 2.17 or later: almost every distribution in use today) | wheel |
 | Windows x64 (the python.org Python) | wheel |
 | Others (MSYS2's Python, musl-based Linux and so on) | built from the sdist by pip |
 

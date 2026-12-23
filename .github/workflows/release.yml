@@ -1,0 +1,104 @@
+# Pythonのパッケージtuitkinterのリリース。
+#
+# - タグv<版>のpush: ビルドとテストの後、PyPIにwheelとsdistを出し、GitHubのReleaseを作って配布物を添える。
+# - 手で実行(workflow_dispatch): ビルドとテストの後、TestPyPIに出す(本番の前の確かめ。Releaseは作らない)。
+#
+# PyPIとTestPyPIへはTrusted Publishingで出す(トークンを置かない)。環境pypiとtestpypiに承認者を設定しておくと、
+# 公開の前で止まり、承認を待つ。
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ビルドの前に、タグ、include/tuitk.hのTUITK_VERSION、CHANGELOG.mdの節がそろっているかを確かめる。
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 版を確かめる
+        id: version
+        run: |
+          VERSION="$(sed -n 's/^#define TUITK_VERSION "\(.*\)"/\1/p' include/tuitk.h)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::include/tuitk.hにTUITK_VERSIONがありません"; exit 1
+          fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::タグ$GITHUB_REF_NAMEがTUITK_VERSION($VERSION)と違います"; exit 1
+          fi
+          if ! grep -q "^## \[$VERSION\] - [0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\}$" CHANGELOG.md; then
+            echo "::error::CHANGELOG.mdに$VERSIONの節(日付つき)がありません"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Releaseの本文をCHANGELOG.mdから作る
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # 該当する節の本文(次の「## [」かリンクの定義の前まで)。相対リンク(docs/…)は、タグの版のファイルを指すリンクにする。
+          awk -v v="## [$VERSION]" 'index($0, v) == 1 { on = 1; next } on && (/^## \[/ || /^\[[^]]*\]: /) { exit } on' CHANGELOG.md \
+            | sed "s#](docs/#](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/docs/#g" > release-notes.md
+          cat release-notes.md
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-notes
+          path: release-notes.md
+
+  build:
+    needs: prepare
+    uses: ./.github/workflows/build.yml
+
+  pypi:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ github.ref_type == 'tag' && 'pypi' || 'testpypi' }}
+      url: ${{ github.ref_type == 'tag' && 'https://pypi.org/p/tuitkinter' || 'https://test.pypi.org/p/tuitkinter' }}
+    permissions:
+      id-token: write # Trusted Publishing
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - name: 配布物を確かめる
+        run: |
+          ls -l dist
+          # wheel 3つ(Linux x86_64・aarch64、win_amd64)とsdist 1つ
+          [ "$(ls dist/*.whl | wc -l)" -eq 3 ] && [ "$(ls dist/*.tar.gz | wc -l)" -eq 1 ]
+
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          repository-url: ${{ github.ref_type == 'tag' && 'https://upload.pypi.org/legacy/' || 'https://test.pypi.org/legacy/' }}
+
+  github-release:
+    if: github.ref_type == 'tag'
+    needs: [prepare, pypi]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: GitHubのReleaseを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "v$VERSION" --notes-file artifacts/release-notes/release-notes.md \
+            artifacts/dist-*/*.whl artifacts/dist-*/*.tar.gz

@@ -1,0 +1,133 @@
+# ビルドとテストと配布物の作成。ci.yml(push・PR)とrelease.yml(タグ・手での実行)から呼ぶ。
+#
+# 配布物(成果物のdist-*)は、Linux(x86_64・aarch64)とWindows(win_amd64)のwheel、sdistの4つ。
+# wheelは、それぞれの環境に入れてからテストする。
+name: build
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  # Ubuntuで、Tclのテスト(サニタイザ付きも)、Pythonのテスト、書式の確認をし、sdistを作る。
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 依存を入れる
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk
+
+      - name: Tclのテスト
+        run: make test
+
+      - name: Tclのテスト(AddressSanitizer・UndefinedBehaviorSanitizer)
+        run: make SAN=1 test
+
+      - name: Pythonのテスト
+        run: make python-test PYTHON=/usr/bin/python3
+
+      - name: Cのソースの書式
+        run: make format-check CLANG_FORMAT="pipx run clang-format==23.1.8"
+
+      - name: sdistを作る
+        run: make sdist PYTHON=/usr/bin/python3
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-sdist
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # manylinuxのコンテナでwheelを作り(auditwheel showで確かめる)、ランナーのPythonに入れてテストする。
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: wheelを作る(manylinux_2_28のコンテナ)
+        run: docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_${{ matrix.arch }} .github/build-linux-wheel.sh
+
+      - name: Pythonとtkinterを入れる
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q python3-tk python3-pip
+
+      - name: wheelを入れてテストする
+        run: |
+          python3 -m pip install --target "$RUNNER_TEMP/site" dist/*.whl
+          TUITKINTER_PATH="$RUNNER_TEMP/site" python3 test/test_python.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-linux-${{ matrix.arch }}
+          path: dist/*.whl
+          if-no-files-found: error
+
+  # MSYS2(MINGW64)のgccでビルドしてテストし、python.org版のPythonにwheelを、MSYS2版のPythonにsdistを入れてテストする。
+  # PyPIに出すのはwin_amd64のwheelだけ(mingwのwheelはPyPIが受け付けない)。
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          suppress-deprecation-warnings: msystem-mingw64
+          install: >-
+            make
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-pkgconf
+            mingw-w64-x86_64-tcl
+            mingw-w64-x86_64-python
+            mingw-w64-x86_64-python-pip
+
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: "3.13"
+
+      - name: Tclのテスト
+        run: make test
+
+      - name: wheelとsdistを作る
+        run: |
+          make wheel PYTHON=/mingw64/bin/python3
+          make sdist PYTHON=/mingw64/bin/python3
+
+      - name: python.org版のPythonにwheelを入れてテストする
+        env:
+          PYORG: ${{ steps.python.outputs.python-path }}
+        run: |
+          site="$(cygpath -m "$RUNNER_TEMP/site-pyorg")"
+          "$(cygpath -u "$PYORG")" -m pip install --target "$site" dist/*-win_amd64.whl
+          TUITKINTER_PATH="$site" "$(cygpath -u "$PYORG")" test/test_python.py
+
+      - name: MSYS2版のPythonにsdistを入れてテストする
+        run: |
+          site="$(cygpath -m "$RUNNER_TEMP/site-msys2")"
+          /mingw64/bin/python3 -m pip install --target "$site" dist/*.tar.gz
+          TUITKINTER_PATH="$site" /mingw64/bin/python3 test/test_python.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-windows
+          path: dist/*-win_amd64.whl
+          if-no-files-found: error
