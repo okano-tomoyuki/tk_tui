@@ -70,6 +70,9 @@ build/make/tuish example/style.tcl       # ttk::styleで暗い配色にした例
 `<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>`などの標準の仮想イベントにも対応し、`event add`で割り当てを
 変えられます。マウスも使えます。`panedwindow`の境界を動かせるのはマウスだけです。
 
+`<KeyRelease>`は、Windowsのコンソール、ブラウザ、Kittyのキーボード方式に対応する端末(kitty、WezTerm、foot、
+Ghosttyなど)で届きます。ほかの端末はキーを押したことしか知らせないため、`<KeyRelease>`への`bind`は動きません。
+
 ## 窓とタスクバー
 
 ![窓とタスクバー](../images/windows.gif)

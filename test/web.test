@@ -16,6 +16,7 @@ set webApp [makeFile {
     pack .l .e .b -fill x
     focus .e
     bind .e <Return> {puts "got: [.e get]"}
+    bind .e <KeyRelease> {puts "up: %K"}
     bind . <Control-q> exit
     bell
 } webapp.tcl]
@@ -159,6 +160,17 @@ test web-1.3 {キーとEnter} -body {
     wsSend $::ws1 "key 0 0 Return"
     childLine
 } -cleanup webStop -result {got: aあZ}
+
+test web-1.3.1 {キーを離したことは、文字を入れずにKeyReleaseとして届く} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    wsDrain $::ws1
+    wsSend $::ws1 "key 0 [scan a %c] -"
+    wsSend $::ws1 "keyup 0 [scan a %c] -"
+    wsSend $::ws1 "keyup 0 0 Up"
+    wsSend $::ws1 "key 0 0 Return"
+    list [childLine] [childLine] [childLine]
+} -cleanup webStop -result {{up: a} {up: Up} {got: a}}
 
 test web-1.4 {貼り付け} -body {
     lassign [webStart] host port token

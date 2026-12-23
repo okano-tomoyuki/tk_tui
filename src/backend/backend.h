@@ -39,13 +39,14 @@ typedef enum TuiInputType {
     TUI_IN_MOTION,
     TUI_IN_WHEEL,
     TUI_IN_RESIZE,
-    TUI_IN_PASTE           /* 端末の貼り付け(bracketed paste)。textに中身が入る */
+    TUI_IN_PASTE,          /* 端末の貼り付け(bracketed paste)。textに中身が入る */
+    TUI_IN_KEYUP           /* キーを離した。中身はKEYと同じ。届けられる環境だけが送る */
 } TuiInputType;
 
 typedef struct TuiInput {
     TuiInputType type;
-    unsigned int ch;       /* KEY: 入力文字。文字でないキーは0 */
-    char keysym[16];       /* KEY: 文字でないキーのTk keysym名("Return"等) */
+    unsigned int ch;       /* KEY・KEYUP: 入力文字。文字でないキーは0 */
+    char keysym[16];       /* KEY・KEYUP: 文字でないキーのTk keysym名("Return"等) */
     unsigned int mods;
     int x, y;
     int button;            /* PRESS / RELEASE */

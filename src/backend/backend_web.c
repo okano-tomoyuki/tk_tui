@@ -573,8 +573,9 @@ static void Message(char *s, size_t n)
             SendSimple(json);
         }
         Push(TUI_IN_RESIZE, 0);
-    } else if (strcmp(word, "key") == 0 && sscanf(s, "key %u %u %15s", &mods, &a, sym) == 3) {
-        if ((in = Push(TUI_IN_KEY, mods)) == NULL) {
+    } else if ((strcmp(word, "key") == 0 || strcmp(word, "keyup") == 0) &&
+               sscanf(s, "%*s %u %u %15s", &mods, &a, sym) == 3) {
+        if ((in = Push(word[3] ? TUI_IN_KEYUP : TUI_IN_KEY, mods)) == NULL) {
             return;
         }
         in->ch = a;

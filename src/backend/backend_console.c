@@ -357,13 +357,16 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
     TuiInput *in;
     size_t i;
     int isCtrl = (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
+    /* Altを離したときに文字があれば、Alt+テンキーによる文字入力なので、押したものとして扱う。 */
+    int up = !k->bKeyDown && !(k->wVirtualKeyCode == VK_MENU && ch);
+    TuiInputType type = up ? TUI_IN_KEYUP : TUI_IN_KEY;
 
-    /* キーを離したイベントのうち、Alt+テンキーによる文字入力だけは拾う。 */
-    if (!k->bKeyDown && !(k->wVirtualKeyCode == VK_MENU && ch)) {
+    /* IMEやペーストの文字は仮想キーが0で、押したイベントと対にならないので、離したことは送らない。 */
+    if (up && !k->wVirtualKeyCode) {
         return;
     }
     /* IMEやペーストでは仮想キーが0になるため、文字があれば文字を優先する。 */
-    if (k->wVirtualKeyCode && k->bKeyDown) {
+    if (k->wVirtualKeyCode && (k->bKeyDown || up)) {
         for (i = 0; i < sizeof map / sizeof map[0]; i++) {
             if (map[i].vk == k->wVirtualKeyCode) {
                 strcpy(sym, map[i].sym);
@@ -382,14 +385,14 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
         strcpy(sym, "BackSpace");
     }
     if (*sym) {
-        if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) {
+        if ((in = Push(type, ctrl)) != NULL) {
             strcpy(in->keysym, sym);
         }
         return;
     }
     /* ConPTYはNUL文字(端末でのCtrl+Space)を、US配列でのCtrl+@にあたるキーに変換して渡す。 */
     if (!ch && isCtrl && (ctrl & SHIFT_PRESSED) && k->wVirtualKeyCode == '2') {
-        if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) {
+        if ((in = Push(type, ctrl)) != NULL) {
             in->ch = ' ';
             in->mods &= ~(unsigned)TUI_SHIFT;
         }
@@ -399,6 +402,9 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
        前半を捨てないよう、ここで抜ける。 */
     if (!ch && !isCtrl) {
         return;
+    }
+    if (up && ch >= 0xD800 && ch < 0xE000) {
+        return;   /* サロゲートの組み立ては押したイベントだけで行う */
     }
     if (ch >= 0xD800 && ch < 0xDC00) {
         highSurrogate = (wchar_t)ch;
@@ -427,7 +433,7 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
     if (ch < 32) {
         return;   /* Shift単体など、文字を持たないキー */
     }
-    if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) {
+    if ((in = Push(type, ctrl)) != NULL) {
         in->ch = ch;
         in->mods &= ~(unsigned)TUI_SHIFT;   /* Shiftは文字に反映済み(Linuxの端末と揃える) */
     }

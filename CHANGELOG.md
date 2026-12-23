@@ -9,6 +9,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Added
 
+- `<KeyRelease>` events in the Windows console, in the browser (`TUITK_BACKEND=web`), and in terminals that support the
+  kitty keyboard protocol
 - macOS (Apple Silicon) support, and a `macosx_11_0_arm64` wheel
 
 ## [0.1.0] - 2026-12-24
