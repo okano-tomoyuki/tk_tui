@@ -16,6 +16,7 @@ static Tcl_Time lastSent;
 static Tcl_TimerToken sendTimer;
 static char *pendingClip;            /* 画面を開く前に頼まれたクリップボードの中身 */
 static size_t pendingLen;
+static char lastTitle[256];          /* 最後に送った題名 */
 
 static const TuiBackend *FindBackend(const char *name)
 {
@@ -149,6 +150,49 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
 }
 
 /* OSのクリップボードに書く。画面を開く前なら、開いたときに書く。 */
+void TuiScreen_SetTitle(const char *s)
+{
+    char clean[sizeof lastTitle];
+    size_t i, n = 0;
+    const char *env = getenv("TUITK_TITLE");
+
+    if (!started || !backend->set_title || (env && strcmp(env, "off") == 0)) {
+        return;
+    }
+    /* 制御文字(C0、DEL、UTF-8でのC1)は、端末への並びを壊すので除く */
+    for (i = 0; s[i] && n < sizeof clean - 4; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c < 0x20 || c == 0x7f) {
+            continue;
+        }
+        if (c == 0xc2 && (unsigned char)s[i + 1] >= 0x80 && (unsigned char)s[i + 1] < 0xa0) {
+            i++;
+            continue;
+        }
+        clean[n++] = (char)c;
+    }
+    /* 長さで切ったときは、文字の途中で終わらないよう、欠けた最後の文字を除く */
+    if (s[i]) {
+        size_t k = n;
+        while (k > 0 && ((unsigned char)clean[k - 1] & 0xc0) == 0x80) {
+            k--;
+        }
+        if (k > 0 && ((unsigned char)clean[k - 1] & 0xc0) == 0xc0) {
+            unsigned char lead = (unsigned char)clean[k - 1];
+            size_t need = lead >= 0xf0 ? 4 : lead >= 0xe0 ? 3 : 2;
+            if (n - (k - 1) < need) {
+                n = k - 1;
+            }
+        }
+    }
+    clean[n] = '\0';
+    if (strcmp(clean, lastTitle) == 0) {
+        return;
+    }
+    strcpy(lastTitle, clean);
+    backend->set_title(clean);
+}
+
 void TuiScreen_SetClipboard(const char *s, size_t n)
 {
     if (started) {
@@ -187,6 +231,7 @@ void TuiScreen_Stop(void)
         return;
     }
     started = 0;
+    lastTitle[0] = '\0';
     if (sendTimer) {
         Tcl_DeleteTimerHandler(sendTimer);
         sendTimer = NULL;
@@ -218,6 +263,7 @@ void TuiScreen_Size(int *w, int *h)
 
 void TuiScreen_Resized(void)
 {
+    lastTitle[0] = '\0'; /* 一時停止から戻ったときも大きさが変わったことになる。端末の題名は戻っているので送り直す */
     if (started) {
         Allocate();
     }
@@ -480,10 +526,10 @@ unsigned int TuiGlyph(unsigned int ch)
         break;
     }
     if (ch >= 0x2500 && ch <= 0x257F) {
-        return '+';    /* 角と交わり */
+        return '+'; /* 角と交わり */
     }
     if (ch >= 0x2580 && ch <= 0x259F) {
-        return '=';    /* 半分などのブロック */
+        return '='; /* 半分などのブロック */
     }
     return '?';
 }

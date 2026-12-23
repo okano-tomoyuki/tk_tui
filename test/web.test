@@ -17,6 +17,8 @@ set webApp [makeFile {
     focus .e
     bind .e <Return> {puts "got: [.e get]"}
     bind .e <KeyRelease> {puts "up: %K"}
+    bind .e <FocusOut> {if {[focus] eq ""} {puts "focus out"}}
+    wm title . "Web \u984c"
     bind . <Control-q> exit
     bell
 } webapp.tcl]
@@ -171,6 +173,14 @@ test web-1.3.1 {キーを離したことは、文字を入れずにKeyReleaseと
     wsSend $::ws1 "key 0 0 Return"
     list [childLine] [childLine] [childLine]
 } -cleanup webStop -result {{up: a} {up: Up} {got: a}}
+
+test web-1.3.2 {題名をつながったブラウザに送り、ページのフォーカスを受け取る} -body {
+    lassign [webStart] host port token
+    lassign [wsConnect $host $port /ws?t=$token] ::ws1
+    set json [wsDrain $::ws1]
+    wsSend $::ws1 "focus 0"
+    list [regexp {\{"t":"title","s":"Web 題"\}} $json] [childLine]
+} -cleanup webStop -result {1 {focus out}}
 
 test web-1.4 {貼り付け} -body {
     lassign [webStart] host port token

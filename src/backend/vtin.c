@@ -10,6 +10,7 @@
  *             Kittyのキーボード方式。どちらも画面を開くときに頼む)
  *             ESC [ 97 ; 1 : 3 u   ESC [ 1 ; 1 : 3 A   (Kittyの方式で、キーを離したこと。:2は押し続けた繰り返し)
  *   貼り付け  ESC [ 200 ~ 中身 ESC [ 201 ~   (bracketed paste)
+ *   フォーカス ESC [ I (得た)  ESC [ O (失った)
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -232,6 +233,14 @@ static void Csi(void)
     }
     if (buf[2] == 'M' && n == 6) {
         Mouse(buf[3] - 32, buf[4] - 32, buf[5] - 32, 0);
+        return;
+    }
+    if (n == 3 && (last == 'I' || last == 'O')) {
+        TuiInput *in = Push(TUI_IN_FOCUS, 0);
+        if (in) {
+            in->mods = 0;   /* 前にEscが付いていても、修飾ではない */
+            in->button = last == 'I';
+        }
         return;
     }
     if (buf[2] >= '<' && buf[2] <= '?') {

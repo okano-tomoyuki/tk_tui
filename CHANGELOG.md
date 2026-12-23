@@ -9,6 +9,9 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Added
 
+- The title of the front window (`wm title`) is shown as the title of the terminal, the console window or the browser
+  tab (`TUITK_TITLE=off` to disable)
+- `<FocusIn>` and `<FocusOut>` when the terminal, the console window or the browser tab gains or loses focus
 - `tuitkinter.testing` (experimental): run tkinter programs on an in-memory screen to test them without a display,
   with `text()`, `find()`, `type()`, `press()`, `click()`, `wait_for()` and more
 - `tuitk::inject resize width height` sets the screen size with the headless backend

@@ -300,8 +300,37 @@ static int Start(char *err, size_t errlen)
     return 0;
 }
 
+/* ---------------------------------------------------------------- 題名 */
+
+static wchar_t *savedTitle;          /* 始める前のコンソールの題名。変えていなければNULL */
+
+static void SetTitle(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w;
+    if (n <= 0 || (w = (wchar_t *)malloc(sizeof(wchar_t) * (size_t)n)) == NULL) {
+        return;
+    }
+    MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n);
+    if (!savedTitle && (savedTitle = (wchar_t *)calloc(1024, sizeof(wchar_t))) != NULL) {
+        GetConsoleTitleW(savedTitle, 1024);
+    }
+    SetConsoleTitleW(w);
+    free(w);
+}
+
+static void RestoreTitle(void)
+{
+    if (savedTitle) {
+        SetConsoleTitleW(savedTitle);
+        free(savedTitle);
+        savedTitle = NULL;
+    }
+}
+
 static void Stop(void)
 {
+    RestoreTitle();
     TuiVtOut_Add(ownBuffer ? "\033[0m\033[?25h" : "\033[0m\033[?25h\033[?1049l");
     Send();
     CloseBuffer();
@@ -519,6 +548,11 @@ static int Poll(TuiInput *result)
             }
         } else if (rec.EventType == MOUSE_EVENT) {
             DecodeMouse(&rec.Event.MouseEvent);
+        } else if (rec.EventType == FOCUS_EVENT) {
+            TuiInput *in = Push(TUI_IN_FOCUS, 0);
+            if (in) {
+                in->button = rec.Event.FocusEvent.bSetFocus ? 1 : 0;
+            }
         }
     }
     *result = queue[qHead];
@@ -626,4 +660,4 @@ static int Ambiguous(void)
 }
 
 const TuiBackend tuiConsoleBackend = {"console", 1,     Start,        Stop,         Size,      TuiVtOut_Put, Flush,
-                                      Poll,      Beep_, SetClipboard, GetClipboard, Ambiguous, NULL};
+                                      Poll,      Beep_, SetClipboard, GetClipboard, Ambiguous, NULL,         SetTitle};

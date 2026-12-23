@@ -54,6 +54,30 @@ test vtin-1.11 {Kittyの方式の、キーを離したこと(:3)と繰り返し(
     update
     set ::r
 } -cleanup cleanupWindows -result {Pa Ra PUp RUp RA REscape RDelete Pb}
+test vtin-1.12 {端末のフォーカス(ESC [ O、ESC [ I)。失っている間はfocusが空で、戻ると同じウィジェットへ} -body {
+    set ::r {}
+    entry .e1
+    entry .e2
+    pack .e1 .e2
+    focus -force .e1
+    update
+    foreach w {.e1 .e2} {
+        bind $w <FocusIn> [list lappend ::r in$w]
+        bind $w <FocusOut> [list lappend ::r out$w]
+    }
+    tuitk::inject raw "\x1b\[O"
+    update
+    lappend ::r [list [focus]]
+    focus .e2                               ;# 失っている間は、戻ったときの行き先として覚えるだけ
+    lappend ::r [list [focus]] [focus -lastfor .]
+    tuitk::inject raw "\x1b\[I"
+    update
+    lappend ::r [focus]
+    tuitk::inject focus 0
+    tuitk::inject raw "x"                   ;# 知らせが抜けても、キーが届けばフォーカスがあるとみなす
+    update
+    lappend ::r [focus] [.e2 get]
+} -cleanup cleanupWindows -result {out.e1 {{}} {{}} .e2 in.e2 .e2 out.e2 in.e2 .e2 x}
 test vtin-1.8 {知らない並びと壊れた並びは、後ろに影響しない} -body {
     keys "\x1b\[?1;2c\x1b\[201~\x1b\[99z\x1b\[12;34R\x1b\[?2026;1\$y" "a" "\x1b\[5\x1b\[A" "\xe3\x81b" "\xff\xfe" "c" "\x1b\[1;\x01d" [string cat "\x1b\[" [string repeat 1 200] "~"] "e"
 } -cleanup cleanupWindows -match glob -result {a Up b c d *e}

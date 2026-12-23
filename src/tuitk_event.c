@@ -64,7 +64,10 @@ void TuiFocus_Activate(App *app, Win *top)
         }
     }
     app->activeTop = top;
-    ChangeFocus(app, top ? (top->top->focus ? top->top->focus : top) : NULL);
+    if (!app->unfocused) {
+        ChangeFocus(app, top ? (top->top->focus ? top->top->focus : top) : NULL);
+    }
+    TuiApp_Redraw(app);   /* 端末の題名が変わる */
 }
 
 void TuiFocus_Set(App *app, Win *w)
@@ -72,7 +75,24 @@ void TuiFocus_Set(App *app, Win *w)
     Win *t = TuiWin_Top(w);
     t->top->focus = w;
     app->activeTop = t;
-    ChangeFocus(app, w);
+    /* 端末がフォーカスを失っている間は、戻ったときのフォーカス先として覚えるだけ(Tkと同じ) */
+    if (!app->unfocused) {
+        ChangeFocus(app, w);
+    }
+    TuiApp_Redraw(app);
+}
+
+void TuiFocus_App(App *app, int has)
+{
+    if (app->unfocused == !has) {
+        return;
+    }
+    app->unfocused = !has;
+    if (has) {
+        TuiFocus_Activate(app, app->activeTop);
+    } else {
+        ChangeFocus(app, NULL);
+    }
 }
 
 /* wが破棄されたときの後始末。呼び出し時点でwは木から外れている。 */
@@ -461,6 +481,9 @@ static void Paste(App *app, const char *text)
 void TuiEvent_Input(App *app, const TuiInput *in)
 {
     if (in->type == TUI_IN_PASTE) {
+        if (app->unfocused && app->root) {
+            TuiFocus_App(app, 1);
+        }
         if (app->root && in->text) {
             Paste(app, in->text);
         }
@@ -473,6 +496,19 @@ void TuiEvent_Input(App *app, const TuiInput *in)
     }
     if (!app->root) {
         return;
+    }
+    if (in->type == TUI_IN_FOCUS) {
+        TuiFocus_App(app, in->button);
+        return;
+    }
+    if (app->unfocused) {
+        /* フォーカスの知らせが抜けても、キーを失わないように、操作が届いたらフォーカスがあるとみなす */
+        if (in->type == TUI_IN_KEYUP) {
+            return;
+        }
+        if (in->type == TUI_IN_KEY || in->type == TUI_IN_PRESS) {
+            TuiFocus_App(app, 1);
+        }
     }
     if (in->type == TUI_IN_RESIZE) {
         TuiScreen_Resized();

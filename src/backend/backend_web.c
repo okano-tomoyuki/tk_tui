@@ -360,12 +360,15 @@ static void AllocScreen(int w, int h)
     MarkAll();
 }
 
-/* つながったばかりのブラウザに、大きさと画面全体を送る。 */
+static void SendTitle(void);
+
+/* つながったばかりのブラウザに、大きさと題名と画面全体を送る。 */
 static void SendAll(void)
 {
     char json[64];
     sprintf(json, "[{\"t\":\"size\",\"w\":%d,\"h\":%d}]", scrW, scrH);
     SendSimple(json);
+    SendTitle();
     MarkAll();
     SendUpdates();
 }
@@ -561,6 +564,10 @@ static void Message(char *s, size_t n)
         in->text = (char *)malloc(n - 5);
         if (in->text) {
             memcpy(in->text, s + 6, n - 5);
+        }
+    } else if (strcmp(word, "focus") == 0 && sscanf(s, "focus %d", &d) == 1) {
+        if ((in = Push(TUI_IN_FOCUS, 0)) != NULL) {
+            in->button = d != 0;
         }
     } else if (strcmp(word, "size") == 0 && sscanf(s, "size %d %d", &w, &h) == 2) {
         if (w < 1 || h < 1 || w > 1000 || h > 1000 || (w == scrW && h == scrH)) {
@@ -886,6 +893,28 @@ static void Beep(void)
 }
 
 /* ブラウザのクリップボードに書く。ブラウザが許さなければ、書かれないだけ。 */
+static char title[256];             /* 今の題名。つながったブラウザにも送る */
+
+static void SendTitle(void)
+{
+    Tcl_DString ds;
+    if (!client || !title[0]) {
+        return;
+    }
+    Tcl_DStringInit(&ds);
+    Tcl_DStringAppend(&ds, "[{\"t\":\"title\",\"s\":", -1);
+    AddJsonString(&ds, title, strlen(title));
+    Tcl_DStringAppend(&ds, "}]", 2);
+    SendFrame(client, 1, Tcl_DStringValue(&ds), (size_t)Tcl_DStringLength(&ds));
+    Tcl_DStringFree(&ds);
+}
+
+static void SetTitle(const char *s)
+{
+    strncpy(title, s, sizeof title - 1);
+    SendTitle();
+}
+
 static void SetClipboard(const char *s, size_t n)
 {
     Tcl_DString ds;
@@ -909,5 +938,5 @@ static void Notify(void (*ready)(void))
     }
 }
 
-const TuiBackend tuiWebBackend = {"web", 0,    Start,        Stop, Size, Put,   Flush,
-                                  Poll,  Beep, SetClipboard, NULL, NULL, Notify};
+const TuiBackend tuiWebBackend = {"web", 0,    Start,        Stop, Size, Put,    Flush,
+                                  Poll,  Beep, SetClipboard, NULL, NULL, Notify, SetTitle};

@@ -51,6 +51,11 @@ build/make/tuish example/style.tcl       # ttk::styleで暗い配色にした例
 (OSC 52)、対応する端末でだけ有効です。tmuxの中では`set -g set-clipboard on`が要ります。端末の貼り付け操作
 (Ctrl+Shift+Vなど)は、改行を含めて1回の貼り付けとして入ります。
 
+**題名とフォーカス。** 手前の窓の題名(`wm title`)を、端末のタブ、コンソールの窓、ブラウザのタブの題名にします。
+終わるときには、対応する端末(xterm、tmuxなど)で元の題名に戻します。`TUITK_TITLE=off`なら題名を変えません。
+フォーカスを知らせる端末(今の端末の多く。tmuxでは`set -g focus-events on`が要る)とブラウザでは、ほかの窓に切り替えると、
+Tkと同じく、フォーカスのあるウィジェットに`<FocusOut>`が届き、`focus`は空を返します。戻ると同じウィジェットに`<FocusIn>`が届きます。
+
 端末へ画面を送るのは、毎秒60回までです(`TUITK_MAX_FPS`)。
 
 ## キーとマウス
@@ -165,6 +170,7 @@ Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/hello.c](
 | `TUITK_AMBIGUOUS` | `1` `2` | 端末での曖昧な幅の文字の桁数(自動で問い合わせる) |
 | `TUITK_ROOT` | `zoomed` `fullscreen` | 最初の窓を端末いっぱいに出す |
 | `TUITK_TASKBAR` | `on` `off` `auto` | タスクバーの出し方 |
+| `TUITK_TITLE` | `off` | 端末やコンソールの窓の題名を変えない |
 | `TUITK_MAX_FPS` | 数 | 画面を送る毎秒の回数の上限(既定は60、`0`で上限なし) |
 | `TUITK_OUTPUT` | `pass` | 画面を使っている間も、標準出力と標準エラー出力を直接書く |
 | `TUITK_CONSOLE` | `new` | Windows: コンソールでない端末から起動したとき、別のコンソールの窓を開く |

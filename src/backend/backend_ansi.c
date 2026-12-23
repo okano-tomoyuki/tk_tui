@@ -13,9 +13,13 @@
 
 /* ボタンを押していない間の移動(1003)に対応しない端末では、ドラッグ中の移動(1002)だけになる。 */
 /* >3uは、Kittyのキーボード方式で、キーの区別(1)と、離したことの知らせ(2)を頼む。対応しない端末は無視する。 */
-#define ENTER "\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h\033[?2004h\033[>3u\033[>4;2m"
+/* 1004はフォーカスの知らせ。22;0tと23;0tは、題名をしまっておき、終わるときに戻す(xterm。対応しない端末は無視する)。 */
+#define ENTER                                                                                                          \
+    "\033[22;0t\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h\033[?2004h\033[?1004h\033[>3u"     \
+    "\033[>4;2m"
 #define LEAVE                                                                                                          \
-    "\033[>4m\033[<u\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h\033[?1049l"
+    "\033[>4m\033[<u\033[?1004l\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h"      \
+    "\033[?1049l\033[23;0t"
 
 /* Escで始まる並びの、続きを待つ時間(ミリ秒)。 */
 #define ESC_DELAY 25
@@ -224,5 +228,26 @@ static void SetClipboard(const char *s, size_t n)
     free(seq);
 }
 
+static void SetTitle(const char *s)
+{
+    int utf8 = TuiPlatform_IsUtf8();
+    TuiVtOut_Add("\033]2;");
+    if (utf8) {
+        TuiVtOut_Add(s);
+    } else {
+        /* UTF-8でない端末には、ASCIIの文字だけを送る */
+        char buf[2] = "";
+        for (; *s; s++) {
+            unsigned char c = (unsigned char)*s;
+            if (c < 0x80 || (c & 0xc0) == 0xc0) {
+                buf[0] = c < 0x80 ? (char)c : '?';
+                TuiVtOut_Add(buf);
+            }
+        }
+    }
+    TuiVtOut_Add("\007");
+    Send();
+}
+
 const TuiBackend tuiAnsiBackend = {"ansi", 1,    Start,        Stop, Size,      TuiVtOut_Put, Flush,
-                                   Poll,   Beep, SetClipboard, NULL, Ambiguous, NULL};
+                                   Poll,   Beep, SetClipboard, NULL, Ambiguous, NULL,         SetTitle};
