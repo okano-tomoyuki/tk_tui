@@ -142,15 +142,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Tcl 8.6を入れる
-        run: |
-          brew install tcl-tk@8 pkgconf
-          echo "PKG_CONFIG_PATH=$(brew --prefix tcl-tk@8)/lib/pkgconfig" >> "$GITHUB_ENV"
-
+      # setup-pythonはPKG_CONFIG_PATHを書き換えるので、先に動かし、Tclの場所はその前に足す。
       - uses: actions/setup-python@v7
         id: python
         with:
           python-version: "3.13"
+
+      - name: Tcl 8.6を入れる
+        run: |
+          brew install tcl-tk@8 pkgconf
+          echo "PKG_CONFIG_PATH=$(brew --prefix tcl-tk@8)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          PKG_CONFIG_PATH="$(brew --prefix tcl-tk@8)/lib/pkgconfig" pkg-config --cflags --libs tcl
 
       - name: Tclのテスト
         run: .github/run-and-annotate.sh "Tclのテスト(macOS)" make test
