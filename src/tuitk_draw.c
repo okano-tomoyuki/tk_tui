@@ -171,6 +171,11 @@ char *TuiScreen_GetClipboard(void)
     return started && backend->get_clipboard ? backend->get_clipboard() : NULL;
 }
 
+int TuiScreen_Headless(void)
+{
+    return started && backend == &tuiHeadlessBackend;
+}
+
 int TuiScreen_Started(void)
 {
     return started;

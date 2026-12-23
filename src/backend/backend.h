@@ -79,6 +79,7 @@ typedef struct TuiBackend {
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */
 extern const TuiBackend tuiConsoleBackend;    /* Windowsのみ */
 extern const TuiBackend tuiHeadlessBackend;
+void TuiHeadless_SetSize(int w, int h);   /* headlessの画面の大きさ。画面を閉じるまで有効。0なら環境変数TUITK_SIZEに従う */
 extern const TuiBackend tuiWebBackend;        /* ブラウザ */
 
 /* このOSで使えるバックエンドの一覧(NULL終端)。先頭が既定。src/platformで定義する。 */

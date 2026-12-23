@@ -75,6 +75,49 @@ python3 -m tuitkinter --pixels 8x16 example/customers.py
 
 In the program, call `tk.pixelcell(8, 16)` before `Tk()`.
 
+## Testing without a screen (experimental)
+
+`tuitkinter.testing` runs a tkinter program on an in-memory screen, so GUI tests can run in CI without a display or a
+terminal. It works with unittest and pytest, and needs no other packages. The API is experimental and may change in a
+later release.
+
+```python
+import tkinter
+from tuitkinter import testing
+
+def test_save():
+    with testing.Screen(80, 24) as screen:       # start before Tk()
+        app = MyApp(tkinter.Tk())                 # the application keeps its plain `import tkinter`
+        screen.type("hello")
+        screen.press("Control-s")
+        screen.click("OK")                        # clicks the middle of the text "OK" on the screen
+        screen.wait_for("Saved")                  # waits for work done with after()
+        assert "hello" in screen.text()
+```
+
+Inside `Screen`, `import tkinter` gives the terminal version, and leaving it restores the standard one. Import the
+application inside the `with` block (or inside the test function), because a module imported earlier keeps the
+standard tkinter. Alternatively, run the whole test suite with `python3 -m tuitkinter -m pytest`. On leaving, the
+first `Tk()` window is destroyed, so each test starts afresh.
+
+| Method | Does |
+|---|---|
+| `text()`, `lines()` | The screen as a string, or as a list of lines (trailing spaces removed) |
+| `find(text)` | The position `(x, y)` of `text`, or `None`. Wide characters count as two columns |
+| `cell(x, y)` | A `Cell` with `char`, `width`, `fg`, `bg` and `attrs` (`bold`, `underline`, `reverse` and so on) |
+| `type(text)` | Types the text. `\n` is sent as Return and `\t` as Tab |
+| `press(key)`, `release(key)` | Presses or releases a key: a Tk keysym or a character, with `Control-`, `Shift-` or `Alt-` |
+| `click(target, button=1)` | Clicks a text on the screen, or a position `(x, y)` |
+| `scroll(target, delta)` | Turns the mouse wheel: up when `delta` is positive |
+| `resize(width, height)` | Changes the screen size, as when the terminal is resized |
+| `wait_for(text, timeout=2.0)` | Processes events until `text` appears, and returns its position |
+| `update()` | Processes pending events. Every method above does this already |
+| `root` | The first `Tk()` window |
+
+An exception raised in a callback (a `command`, a binding, `after`) is raised again from the method that caused it,
+so the test fails where it should. Pass `raise_errors=False` to only print it, as tkinter does. Other options are
+`fullscreen=True` (the first window fills the screen, so positions match the window's contents) and `taskbar=False`.
+
 ## Pillow images
 
 Pillow's `ImageTk` is not supported. `python3 -m tuitkinter` reports an error with an explanation, but if you replaced

@@ -74,6 +74,47 @@ python3 -m tuitkinter --pixels 8x16 example/customers.py
 
 プログラムの中では、`Tk()`より前に`tk.pixelcell(8, 16)`を呼びます。
 
+## 画面なしでのテスト(試験的)
+
+`tuitkinter.testing`は、tkinterのプログラムをメモリ上の画面で動かします。ディスプレイも端末も無いCIで、GUIのテストを
+動かせます。unittestからもpytestからも使え、ほかのパッケージは要りません。試験的な機能で、今後の版で変わることがあります。
+
+```python
+import tkinter
+from tuitkinter import testing
+
+def test_save():
+    with testing.Screen(80, 24) as screen:       # Tk()より前に始める
+        app = MyApp(tkinter.Tk())                 # アプリは import tkinter のままでよい
+        screen.type("hello")
+        screen.press("Control-s")
+        screen.click("OK")                        # 画面上の「OK」の真ん中をクリック
+        screen.wait_for("Saved")                  # after()で進む処理を待つ
+        assert "hello" in screen.text()
+```
+
+`Screen`の中では`import tkinter`が端末版になり、抜けると元に戻ります。先にimportしたモジュールは標準のtkinterのままなので、
+アプリは`with`の中(かテストの関数の中)でimportしてください。テスト全体を`python3 -m tuitkinter -m pytest`で動かしても
+かまいません。抜けるときに最初の`Tk()`の窓を閉じるので、テストごとに新しい状態から始まります。
+
+| メソッド | すること |
+|---|---|
+| `text()`、`lines()` | 画面を1つの文字列で、または行のリストで返す(行末の空白は除く) |
+| `find(text)` | `text`の位置`(x, y)`。無ければ`None`。幅2の文字は2桁と数える |
+| `cell(x, y)` | `char`、`width`、`fg`、`bg`、`attrs`(`bold`、`underline`、`reverse`など)を持つ`Cell` |
+| `type(text)` | 文字列を打つ。`\n`はReturn、`\t`はTabとして送る |
+| `press(key)`、`release(key)` | キーを押す、離す。Tkのkeysymか1文字に、`Control-`、`Shift-`、`Alt-`を付けたもの |
+| `click(target, button=1)` | 画面上の文字列か、位置`(x, y)`をクリックする |
+| `scroll(target, delta)` | ホイールを回す。`delta`が正なら上へ |
+| `resize(width, height)` | 端末の大きさを変えたときと同じく、画面の大きさを変える |
+| `wait_for(text, timeout=2.0)` | `text`が現れるまでイベントを処理し、その位置を返す |
+| `update()` | たまっているイベントを処理する。上のメソッドはどれも自分で行う |
+| `root` | 最初の`Tk()`の窓 |
+
+コールバック(`command`、`bind`、`after`)の中で起きた例外は、それを引き起こしたメソッドから起こし直すので、テストは
+その場所で失敗します。tkinterと同じく表示するだけにするなら`raise_errors=False`を渡します。ほかに、`fullscreen=True`
+(最初の窓を画面いっぱいにし、位置が窓の中身と揃う)と`taskbar=False`を指定できます。
+
 ## Pillowの画像
 
 Pillowの`ImageTk`には対応していません。`python3 -m tuitkinter`では説明付きのエラーになりますが、`import`を置き換えた
