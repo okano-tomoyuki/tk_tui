@@ -1,20 +1,27 @@
-"""tuitkinterのwheelを作る。pipから呼ばれる(PEP 517)ほか、make wheelからも使う。
+"""tuitkinterのwheelとsdistを作る。pipやpython -m buildから呼ばれる(PEP 517)ほか、make wheelとmake sdistからも使う。
 
 Pythonの拡張モジュールは無く、Tclの拡張だけなので、wheelはPythonの版によらず、環境ごとに1つで済む。
+wheelが合わない環境(MSYS2版のPythonなど)は、sdistからmakeでビルドする。
 """
 import base64
+import gzip
 import hashlib
+import io
 import os
 import re
 import subprocess
 import sys
 import sysconfig
+import tarfile
 import tempfile
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PACKAGE = os.path.join(ROOT, "build", "python", "tuitkinter")
 LICENSES = ("LICENSE", "thirdparty/LICENSE-tk.txt")
+# sdistに入れるもの。拡張のビルドに要る物だけで、デザイナーやテストは入れない。
+SDIST_FILES = ("Makefile", "pyproject.toml", "README.md") + LICENSES
+SDIST_DIRS = ("include", "src", "python")
 
 
 def _read(path):
@@ -107,11 +114,44 @@ def _write(directory, platform):
     return name
 
 
+def _sdist_files():
+    files = list(SDIST_FILES)
+    for top in SDIST_DIRS:
+        for d, dirs, names in os.walk(os.path.join(ROOT, top)):
+            dirs[:] = sorted(n for n in dirs if n != "__pycache__")
+            rel = os.path.relpath(d, ROOT).replace(os.sep, "/")
+            files += [rel + "/" + n for n in sorted(names) if n.endswith((".c", ".h", ".py", ".md"))]
+    return files
+
+
+def build_sdist(sdist_directory, config_settings=None):
+    base = "tuitkinter-%s" % _version()
+
+    def add(z, path, data):
+        entry = tarfile.TarInfo(base + "/" + path)
+        entry.size, entry.mode, entry.mtime = len(data), 0o644, 1577836800  # 2020-01-01、作り直しても同じ中身にする
+        z.addfile(entry, io.BytesIO(data))
+
+    os.makedirs(sdist_directory, exist_ok=True)
+    name = base + ".tar.gz"
+    with open(os.path.join(sdist_directory, name), "wb") as f, \
+            gzip.GzipFile(fileobj=f, mode="wb", mtime=0) as gz, \
+            tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as z:
+        for path in _sdist_files():
+            with open(os.path.join(ROOT, path), "rb") as src:
+                add(z, path, src.read())
+        add(z, "PKG-INFO", _metadata().encode())
+    return name
+
+
 def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     subprocess.run([os.environ.get("MAKE", "make"), "python"], cwd=ROOT, check=True, stdout=sys.stderr)
     return _write(wheel_directory, _platforms()[0])
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--sdist"]:
+        print(os.path.join(sys.argv[2], build_sdist(sys.argv[2])))
+        sys.exit()
     for tag in _platforms():
         print(os.path.join(sys.argv[1], _write(sys.argv[1], tag)))

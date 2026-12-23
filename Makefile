@@ -3,7 +3,7 @@
 #   make            ライブラリとtuishをビルドする
 #   make test       自動テストを実行する
 #   make python     Pythonのtkinterを端末に表示するパッケージを作る(make python-testでテスト)
-#   make wheel      pipで入れられるパッケージをdist/に作る
+#   make wheel      pipで入れられるパッケージをdist/に作る(make sdistでソースのパッケージ)
 #   make format     Cのソースをclang-formatで整える(make format-checkで確かめるだけ)
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
@@ -96,6 +96,10 @@ python-test: python
 wheel: python
 	$(PYTHON) python/build_backend.py dist
 
+# wheelが合わない環境(MSYS2版のPythonなど)向けに、ビルドに要るソースだけをまとめて dist/ に作る
+sdist:
+	$(PYTHON) python/build_backend.py --sdist dist
+
 $(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
 	@mkdir -p $(PY_OUT)
 	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(EXT_LIBS)
@@ -121,4 +125,4 @@ clean:
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean python python-test wheel format format-check format-version snapshot-update snapshot-html
+.PHONY: all test clean python python-test wheel sdist format format-check format-version snapshot-update snapshot-html

@@ -178,6 +178,8 @@ python3 -m tuitkinter app.py               # app.pyは変更不要
 
 wheelはPythonの版によらず、環境ごとに1つです。Windowsでは、MSYS2で`make wheel`を実行すると、python.org版のPython用と
 MSYS2版のPython用の2つができます。Linux版は、glibc 2.17以降で動くようにしてあります。
+`make sdist`では、ビルドに要るソースだけをまとめたもの(sdist)ができます。wheelが合わない環境では、pipがこれから
+ビルドします(Cコンパイラ、make、Tclの開発用ファイルが要ります)。
 
 プログラムの側で切り替えるときは、`import`を置き換えます。
 
