@@ -18,7 +18,7 @@
     "id": "main_window",
     "class": "tk.Tk",
     "window": {
-      "title": "利用者の登録",
+      "title": "Sign up",
       "geometry": "440x256"
     },
     "layout": {
@@ -39,7 +39,7 @@
         "id": "name_label",
         "class": "ttk.Label",
         "options": {
-          "text": "名前"
+          "text": "Name"
         },
         "placement": {
           "row": 0,
@@ -73,7 +73,7 @@
         "id": "plan_label",
         "class": "ttk.Label",
         "options": {
-          "text": "プラン"
+          "text": "Plan"
         },
         "placement": {
           "row": 1,
@@ -99,7 +99,7 @@
             "id": "plan_free",
             "class": "ttk.Radiobutton",
             "options": {
-              "text": "無料",
+              "text": "Free",
               "value": "free",
               "variable": {
                 "var": "plan"
@@ -113,7 +113,7 @@
             "id": "plan_paid",
             "class": "ttk.Radiobutton",
             "options": {
-              "text": "有料",
+              "text": "Paid",
               "value": "paid",
               "variable": {
                 "var": "plan"
@@ -130,7 +130,7 @@
         "id": "notify_check",
         "class": "ttk.Checkbutton",
         "options": {
-          "text": "お知らせを受け取る",
+          "text": "Receive news",
           "variable": {
             "var": "notify"
           }
@@ -160,7 +160,7 @@
               "manager": "pack"
             },
             "placement": {
-              "text": "メモ"
+              "text": "Notes"
             },
             "children": [
               {
@@ -184,7 +184,7 @@
               "manager": "pack"
             },
             "placement": {
-              "text": "履歴"
+              "text": "History"
             },
             "children": [
               {
@@ -209,7 +209,7 @@
           "command": {
             "handler": "on_register"
           },
-          "text": "登録"
+          "text": "Sign up"
         },
         "placement": {
           "row": 4,

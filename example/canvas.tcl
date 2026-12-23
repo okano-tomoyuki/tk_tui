@@ -1,7 +1,7 @@
-# canvasの例。左は時計、右は図形をマウスで動かす画面。
-# 実行: build/make/tuish example/canvas.tcl   (Ctrl-qで終了)
+# canvas: a clock on the left and shapes you can move with the mouse on the right.
+# Run: build/make/tuish example/canvas.tcl   (Ctrl-q quits)
 #
-# 座標はピクセルのまま書ける。canvasの中だけは、8x16ピクセルが1セルになる。
+# Coordinates can be written in pixels. Inside a canvas, 8x16 pixels make one cell.
 
 wm title . "canvas"
 bind . <Control-q> {destroy .}
@@ -11,14 +11,14 @@ canvas .board -width 384 -height 208 -scrollregion {0 0 640 400} -bd 1 -relief s
     -xscrollcommand {.sx set} -yscrollcommand {.sy set}
 scrollbar .sx -orient horizontal -command {.board xview}
 scrollbar .sy -command {.board yview}
-label .help -text "図形をドラッグで移動、右クリックで最前面へ。点を選ぶと線の形が変わる"
+label .help -text "Drag shapes to move them, right-click to bring one to the front. Drag the dots to reshape the line"
 grid .clock .board .sy -sticky nsew
 grid x .sx -sticky ew
 grid .help -columnspan 3 -sticky w
 grid columnconfigure . 1 -weight 1
 grid rowconfigure . 0 -weight 1
 
-# --- 時計
+# --- Clock
 set pi [expr {acos(-1)}]
 .clock create oval 10 10 190 190
 for {set h 1} {$h <= 12} {incr h} {
@@ -40,16 +40,16 @@ proc tick {} {
 }
 tick
 
-# --- 図形を動かす画面
+# --- Shapes to move
 .board create rectangle 24 24 128 88 -fill #204a87 -tags box
-.board create text 76 56 -text "四角形" -fill white -tags box
+.board create text 76 56 -text "Box" -fill white -tags box
 .board create oval 168 24 272 104 -fill #8ae234 -tags circle
 .board create polygon 320 96 352 24 376 96 -fill #f57900 -outline "" -tags triangle
 .board create line 32 168 128 120 224 200 344 136 -smooth 1 -fill #cc0000 -tags curve
 .board create line 130 56 166 56 -arrow last
 .board create rectangle 420 220 620 380 -dash {4 4}
-.board create text 520 300 -text "スクロールした先"
-button .board.b -text "最初の位置へ" -command {.board xview moveto 0; .board yview moveto 0}
+.board create text 520 300 -text "Scrolled area"
+button .board.b -text "Back to start" -command {.board xview moveto 0; .board yview moveto 0}
 .board create window 520 340 -window .board.b
 
 set i 0

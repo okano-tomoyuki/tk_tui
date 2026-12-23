@@ -1,44 +1,44 @@
 size 80x24
 -- text
- ファイル  表示
-                             tuitk ウィジェット一覧
+ File  View
+                               tuitk widget tour
 
- ┌ 入力 ────────────────────────────────────────┐┌ 選択 ──────────────────────┐
- │ 名前                                         ││ [-] 通知する               │
- │ パスワード                                   ││ ( ) サイズ S               │
- │ 音量        ───────[]───────────────         ││ (*) サイズ M               │
- │ 個数        1   [-+]      ███░░░░░░░         ││ ( ) サイズ L               │
+ ┌ Input ───────────────────────────────────────┐┌ Options ───────────────────┐
+ │ Name                                         ││ [-] Notify me              │
+ │ Password                                     ││ ( ) Size S                 │
+ │ Volume    ───────[]───────────────           ││ (*) Size M                 │
+ │ Count     1   [-+]      ███░░░░░░░           ││ ( ) Size L                 │
  └──────────────────────────────────────────────┘└────────────────────────────┘
- ┌ 一覧 ────────────────────────────────────────┐┌ メモ ──────────────────────┐
- │┌────────────────────────────┐  緑        [v] ││┌─────────────────────────┐││
- ││札幌                        │                │││色や下線を付けられます。 │││
- ││仙台                        │                │││Ctrl+Z で取り消し        │││
+ ┌ Cities ──────────────────────────────────────┐┌ Memo ──────────────────────┐
+ │┌────────────────────────────┐  Green     [v] ││┌─────────────────────────┐││
+ ││Amsterdam                   │                │││Text can have colors and │││
+ ││Berlin                      │                │││underlines.              │││
+ ││Cairo                       ││               │││Ctrl+Z to undo           │││
  ││東京                        ││               │││                         │││
- ││横浜                        ││               │││                         │││
- ││名古屋                      ││               │││                         │││
+ ││Lisbon                      ││               │││                         │││
  │└────────────────────────────┘│               ││└─────────────────────────┘││
  └──────────────────────────────────────────────┘└────────────────────────────┘
 
 ────────────────────────────────────────────────────────────────────────────────
 
-                         [ 挨拶 ]  [ 別の窓 ]  [ 終了 ]
+                    [ Greet ]  [ Another window ]  [ Quit ]
 
-画面: 80x23  F10: メニュー  Tab: 移動  Space/Enter: 実行  Ctrl+C: 終了
+Screen: 80x23  F10: menu  Tab: move  Space/Enter: activate  Ctrl+C: quit
 -- style
-ABBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
-CCCCCCCCCCCCCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDDDDDDCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
+ABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 
 
-...............EEEEEEEEEEEEEEEEEEEEEEEE
-...............EEEEEEEEEEEEEEEEEEEEEEEE
-...............FFFFFFFGGFFFFFFFFFFFFFFF
-...............EEEE.............FFFFFFF
+.............EEEEEEEEEEEEEEEEEEEEEEEE
+.............EEEEEEEEEEEEEEEEEEEEEEEE
+.............FFFFFFFGGFFFFFFFFFFFFFFF
+.............EEEE.............FFFFFFF
 
 
 ................................A............................................F
 ................................A............................................F
-................................A..................HHHHHH....................F
-................................F............................................F
+................................A............................................F
+................................F..................HHHHHH....................F
 ................................F............................................F
 ................................F............................................F
 ................................F............................................F
@@ -46,7 +46,7 @@ CCCCCCCCCCCCCCCCCCCCCCCCCCCCCDDDDDDDDDDDDDDDDDDDDDDCCCCCCCCCCCCCCCCCCCCCCCCCCCCC
 
 FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 
-...............................................IIIIIIII
+...................................................IIIIIIII
 
 
 -- legend

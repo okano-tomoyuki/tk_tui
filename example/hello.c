@@ -1,4 +1,4 @@
-/* Cから直接使う最小の例。 Tk_Init()の代わりにTuitk_Init()を呼ぶだけでよい。 */
+/* The smallest example of using tuitk directly from C. Just call Tuitk_Init() instead of Tk_Init(). */
 #include <stdio.h>
 #include "tuitk.h"
 

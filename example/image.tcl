@@ -1,10 +1,10 @@
-# 画像(PNG、GIF、PPM)を表示する。+と-で大きさを変える。
-# 使い方: tuish example/image.tcl ?ファイル?     省略すると、その場で描いた絵を表示する
+# Shows an image (PNG, GIF, PPM). + and - change the size.
+# Usage: tuish example/image.tcl ?file?     Without a file, shows a picture drawn on the spot
 package require Tk
 
 wm title . "tuitk image"
 
-# tuitkでは8x16ピクセルを1文字分に縮めて表示する。この比率はtuitk::imagecellで変えられる。
+# tuitk shows 8x16 pixels as one character cell. tuitk::imagecell changes the ratio.
 set tui [expr {[tk windowingsystem] eq "tui"}]
 set cell 8
 
@@ -36,7 +36,7 @@ proc zoom {step} {
 }
 
 proc showStatus {} {
-    .bar.size configure -text "[image width photo]x[image height photo] px  1文字=${::cell}x[expr {2 * $::cell}] px"
+    .bar.size configure -text "[image width photo]x[image height photo] px  1 cell = ${::cell}x[expr {2 * $::cell}] px"
 }
 
 if {[llength $argv]} {image create photo photo -file [lindex $argv 0]} else {image create photo photo; drawSample photo}
@@ -44,7 +44,7 @@ image create photo mark -width 16 -height 16
 mark put red -to 0 0 16 8
 mark put yellow -to 0 8 16 16
 
-# textに置くと、大きな画像もスクロールできる。
+# Put in a text widget, even a large image can be scrolled.
 text .t -wrap none -yscrollcommand {.y set} -xscrollcommand {.x set}
 scrollbar .y -command {.t yview}
 scrollbar .x -orient horizontal -command {.t xview}
@@ -52,10 +52,10 @@ scrollbar .x -orient horizontal -command {.t xview}
 .t configure -state disabled
 
 frame .bar
-button .bar.in -text 拡大 -image mark -compound left -command {zoom -1}
-button .bar.out -text 縮小 -command {zoom 1}
+button .bar.in -text "Zoom in" -image mark -compound left -command {zoom -1}
+button .bar.out -text "Zoom out" -command {zoom 1}
 label .bar.size
-button .bar.quit -text 終了 -command exit
+button .bar.quit -text Quit -command exit
 pack .bar.in .bar.out .bar.size -side left -padx 1
 pack .bar.quit -side right
 pack .bar -side bottom -fill x
