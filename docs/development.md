@@ -7,6 +7,7 @@ English | [日本語](ja/development.md)
 | Environment | Requirements |
 |---|---|
 | Linux (Ubuntu/Debian) | `sudo apt install build-essential pkg-config tcl-dev` |
+| macOS (Homebrew) | `brew install tcl-tk@8 pkgconf`, then `export PKG_CONFIG_PATH="$(brew --prefix tcl-tk@8)/lib/pkgconfig"` (Tcl 8.6; the `tcl-tk` formula is Tcl 9) |
 | Windows (MSYS2 MINGW64) | `pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-tcl` (and `mingw-w64-x86_64-cmake` for CMake) |
 
 ```sh

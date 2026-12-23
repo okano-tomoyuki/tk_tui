@@ -59,9 +59,21 @@ def _linux_tag(library, platform):
     return "manylinux_%d_%d_%s" % (*max(max(versions), (2, 17)), platform.partition("_")[2])
 
 
+def _mac_tag(library):
+    """作った共有ライブラリのCPUと、動く最も古いmacOSの版から、wheelの環境名を決める。"""
+    archs = subprocess.run(["lipo", "-archs", library], check=True, capture_output=True, text=True).stdout.split()
+    arch = "universal2" if {"x86_64", "arm64"} <= set(archs) else archs[0]
+    load = subprocess.run(["otool", "-l", library], check=True, capture_output=True, text=True).stdout
+    found = re.search(r"\bminos (\d+)\.(\d+)", load) or re.search(r"LC_VERSION_MIN_MACOSX.*?\bversion (\d+)\.(\d+)", load, re.S)
+    major, minor = (int(found.group(1)), int(found.group(2))) if found else (11, 0)
+    return "macosx_%d_%d_%s" % (major, 0 if major >= 11 else minor, arch)
+
+
 def _platforms():
     """このOSで作れるwheelの環境名。最初のものが、今のPython用。"""
     platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    if sys.platform == "darwin":
+        return [_mac_tag(os.path.join(PACKAGE, "libtuitk.so"))]
     if os.name != "nt":
         if not platform.startswith("linux_"):
             raise RuntimeError("tuitkinter does not support %s" % platform)
@@ -76,7 +88,9 @@ def _library(path):
     with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "out")
         try:
-            subprocess.run(["strip", "--strip-unneeded", "-o", out, path], check=True)
+            # macOSのstripは、外から使う記号を残すのに-xを使う
+            args = ["-x"] if sys.platform == "darwin" else ["--strip-unneeded"]
+            subprocess.run(["strip", *args, "-o", out, path], check=True)
         except (OSError, subprocess.CalledProcessError):
             out = path
         with open(out, "rb") as f:

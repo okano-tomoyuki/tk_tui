@@ -1,6 +1,6 @@
 # ビルドとテストと配布物の作成。ci.yml(push・PR)とrelease.yml(タグ・手での実行)から呼ぶ。
 #
-# 配布物(成果物のdist-*)は、Linux(x86_64・aarch64)とWindows(win_amd64)のwheel、sdistの4つ。
+# 配布物(成果物のdist-*)は、Linux(x86_64・aarch64)、Windows(win_amd64)、macOS(arm64)のwheelと、sdistの5つ。
 # wheelは、それぞれの環境に入れてからテストする。
 # 失敗した手順の出力は、run-and-annotate.shで注釈にする(ログを開かずに読めるように)。
 name: build
@@ -131,4 +131,44 @@ jobs:
         with:
           name: dist-windows
           path: dist/*-win_amd64.whl
+          if-no-files-found: error
+
+  # macOS(Apple Silicon)。HomebrewのTcl 8.6(tcl-tk@8)でビルドしてテストし、python.org版のPythonにwheelを入れてテストする。
+  # 動く最も古いmacOSは11(MACOSX_DEPLOYMENT_TARGET)。Intelのmacはsdistから入れる。
+  macos:
+    runs-on: macos-latest
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-pythonはPKG_CONFIG_PATHを書き換えるので、先に動かし、Tclの場所はその前に足す。
+      - uses: actions/setup-python@v7
+        id: python
+        with:
+          python-version: "3.13"
+
+      - name: Tcl 8.6を入れる
+        run: |
+          brew install tcl-tk@8 pkgconf
+          echo "PKG_CONFIG_PATH=$(brew --prefix tcl-tk@8)/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}" >> "$GITHUB_ENV"
+          PKG_CONFIG_PATH="$(brew --prefix tcl-tk@8)/lib/pkgconfig" pkg-config --cflags --libs tcl
+
+      - name: Tclのテスト
+        run: .github/run-and-annotate.sh "Tclのテスト(macOS)" make test
+
+      - name: wheelを作る
+        run: .github/run-and-annotate.sh "wheelを作る(macOS)" make wheel PYTHON="${{ steps.python.outputs.python-path }}"
+
+      - name: wheelを入れてテストする
+        env:
+          PY: ${{ steps.python.outputs.python-path }}
+        run: |
+          "$PY" -m pip install --target "$RUNNER_TEMP/site" dist/*.whl
+          TUITKINTER_PATH="$RUNNER_TEMP/site" .github/run-and-annotate.sh "wheelのテスト(macOS)" "$PY" test/test_python.py
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-macos
+          path: dist/*.whl
           if-no-files-found: error

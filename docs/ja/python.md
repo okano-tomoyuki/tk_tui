@@ -15,7 +15,8 @@ pip install tuitkinter
 必要なもの:
 
 - Python 3.8以降と、標準の`tkinter`、Tcl/Tk 8.6(Debian/Ubuntuでは`sudo apt install python3-tk`)
-- Linuxではxterm互換の端末。Windowsではコマンドプロンプトか Windows Terminal([端末](usage.md#端末)を参照)
+- Linuxではxterm互換の端末。Windowsではコマンドプロンプトか Windows Terminal。macOSではターミナル.appやiTerm2など
+  ([端末](usage.md#端末)を参照)
 
 wheelはPythonの版によらず、環境ごとに1つです。
 
@@ -23,10 +24,12 @@ wheelはPythonの版によらず、環境ごとに1つです。
 |---|---|
 | Linux x86_64、ARM64(glibc 2.17以降。今使われているほぼすべてのディストリビューション) | wheel |
 | Windows x64(python.org版のPython) | wheel |
+| macOS 11以降、Apple Silicon | wheel |
 | それ以外(MSYS2版のPython、muslのLinuxなど) | pipがsdistからビルドする |
 
 sdistからのビルドには、Cコンパイラ、make、pkg-config、Tclの開発用ファイルが要ります
 (Debian/Ubuntu: `sudo apt install build-essential pkg-config tcl-dev`、
+macOS: `brew install tcl-tk@8 pkgconf`と`PKG_CONFIG_PATH=$(brew --prefix tcl-tk@8)/lib/pkgconfig`、
 MSYS2: `pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-tcl`)。
 
 リポジトリを取得して、自分でパッケージを作ることもできます。

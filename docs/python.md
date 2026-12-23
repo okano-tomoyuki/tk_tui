@@ -15,7 +15,8 @@ pip install tuitkinter
 Requirements:
 
 - Python 3.8 or later with the standard `tkinter` and Tcl/Tk 8.6 (Debian/Ubuntu: `sudo apt install python3-tk`)
-- Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal (see [Terminals](usage.md#terminals))
+- Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal. macOS: Terminal.app, iTerm2 and
+  so on (see [Terminals](usage.md#terminals))
 
 There is one wheel per platform, regardless of the Python version:
 
@@ -23,10 +24,12 @@ There is one wheel per platform, regardless of the Python version:
 |---|---|
 | Linux x86_64, ARM64 (glibc 2.17 or later: almost every distribution in use today) | wheel |
 | Windows x64 (the python.org Python) | wheel |
+| macOS 11 or later, Apple Silicon | wheel |
 | Others (MSYS2's Python, musl-based Linux and so on) | built from the sdist by pip |
 
 Building from the sdist needs a C compiler, make, pkg-config and the Tcl development files
 (Debian/Ubuntu: `sudo apt install build-essential pkg-config tcl-dev`;
+macOS: `brew install tcl-tk@8 pkgconf` and `PKG_CONFIG_PATH=$(brew --prefix tcl-tk@8)/lib/pkgconfig`;
 MSYS2: `pacman -S make mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-tcl`).
 
 To build the packages yourself from a clone of the repository:

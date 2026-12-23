@@ -44,6 +44,10 @@ without a console by default, so go through winpty, as in `winpty build/make/tui
 `MSYS=enable_pcon`. With `TUITK_CONSOLE=new`, a program started from a terminal that is not a console opens a separate
 console window and draws there. If `tcl86.dll` is not found, add MSYS2's `mingw64/bin` to PATH.
 
+**macOS.** Terminal.app, iTerm2 and other xterm-compatible terminals work as on Linux. For shortcuts with Alt (such as
+Alt+F for the menu bar), let the Option key act as Meta: "Use Option as Meta key" in Terminal.app, or "Esc+" for the
+Option key in iTerm2.
+
 **Clipboard.** Copied text (`clipboard`) also goes to the OS clipboard. On Linux and similar systems it is written
 through the terminal (OSC 52), so it works only in terminals that support it. Inside tmux, `set -g set-clipboard on`
 is required. Pasting from the terminal (Ctrl+Shift+V and so on) arrives as a single paste, newlines included.

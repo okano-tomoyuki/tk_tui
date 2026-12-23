@@ -7,8 +7,8 @@ English | [日本語](README.ja.md)
 
 **Your Tk apps, right in the terminal.**
 
-tuitk is a cross-platform Tk for the terminal. Tcl/Tk scripts and tkinter programs run unchanged in terminals on Linux
-and Windows — over SSH, in containers, on embedded boards — with windows you can drag, maximize and minimize.
+tuitk is a cross-platform Tk for the terminal. Tcl/Tk scripts and tkinter programs run unchanged in terminals on Linux,
+Windows and macOS — over SSH, in containers, on embedded boards — with windows you can drag, maximize and minimize.
 
 ![The widget tour running in a terminal](docs/images/widgets.gif)
 
@@ -18,8 +18,8 @@ and Windows — over SSH, in containers, on embedded boards — with windows you
 - **Familiar widgets.** Classic Tk and ttk widgets, `ttk::style`, menus, standard dialogs, images and a `canvas`
   drawn with Braille characters.
 - **A desktop in the terminal.** Overlapping windows, a taskbar, the mouse, the clipboard and wide characters (CJK).
-- **Linux and Windows.** Any xterm-compatible terminal, Command Prompt and Windows Terminal. It can also show the screen
-  in a browser (prototype).
+- **Linux, Windows and macOS.** Any xterm-compatible terminal, Command Prompt, Windows Terminal and Terminal.app.
+  It can also show the screen in a browser (prototype).
 
 ## Install
 
@@ -34,7 +34,7 @@ python3 -m tuitkinter --pixels 8x16 app.py    # for programs that give sizes in 
 ![An unmodified tkinter program in the terminal](docs/images/python.gif)
 
 You need Python 3.8 or later with the standard `tkinter` (on Debian/Ubuntu, `sudo apt install python3-tk`).
-Wheels are provided for Linux (x86_64, ARM64) and Windows (x64); on other platforms pip builds from source.
+Wheels are provided for Linux (x86_64, ARM64), Windows (x64) and macOS (Apple Silicon); on other platforms pip builds from source.
 See [Using tuitk from Python](docs/python.md) for details.
 
 ### Tcl/Tk (tuish)
