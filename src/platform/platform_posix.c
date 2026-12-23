@@ -1,9 +1,13 @@
-/* platform_posix.c -- Linux等のPOSIX環境向け実装 */
+/* platform_posix.c -- LinuxやmacOSなどのPOSIX環境向け実装 */
 #ifndef _XOPEN_SOURCE   /* pkg-configが定義してくることがある */
 #  define _XOPEN_SOURCE 700
 #endif
 #ifndef _DEFAULT_SOURCE
 #  define _DEFAULT_SOURCE
+#endif
+#if defined(__APPLE__) && !defined(_DARWIN_C_SOURCE)
+/* macOSでは、_XOPEN_SOURCEを定義するとTIOCGWINSZやSIGWINCHなどが隠れる */
+#  define _DARWIN_C_SOURCE
 #endif
 #include <errno.h>
 #include <fcntl.h>

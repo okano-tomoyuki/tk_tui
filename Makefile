@@ -7,7 +7,8 @@
 #   make format     Cのソースをclang-formatで整える(make format-checkで確かめるだけ)
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
-# Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
+# Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。macOSでは Homebrew の tcl-tk@8 を使う
+# (PKG_CONFIG_PATH="$(brew --prefix tcl-tk@8)/lib/pkgconfig")。
 
 CC      ?= cc
 AR      ?= ar
@@ -26,6 +27,8 @@ endif
 
 TCL_CFLAGS    := $(shell $(PKGCONF) --cflags $(TCL_PC))
 TCL_LIBS      := $(shell $(PKGCONF) --libs $(TCL_PC))
+# stubのライブラリを探す場所。HomebrewのTcl(macOS)のように、標準でない場所にあるとき要る
+TCL_LIBDIR    := $(shell $(PKGCONF) --libs-only-L $(TCL_PC))
 
 ifeq ($(OS),Windows_NT)
   PLATFORM = win32
@@ -106,7 +109,7 @@ sdist:
 
 $(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
 	@mkdir -p $(PY_OUT)
-	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(EXT_LIBS)
+	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(TCL_LIBDIR) $(EXT_LIBS)
 
 # 整形の結果はclang-formatの版で変わるので、版を固定する。pip install clang-format==$(CLANG_FORMAT_VERSION)で入る。
 # 整形しないファイルは.clang-format-ignoreに書く。
