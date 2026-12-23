@@ -4,7 +4,7 @@ proc done {} {cleanupWindows; option clear}
 proc made {w opt args} {destroy $w; {*}$args $w; $w cget $opt}
 proc readopt {text args} {
     set f [open [makeFile {} opt.txt] w]
-    fconfigure $f -translation lf
+    fconfigure $f -translation lf -encoding utf-8   ;# option readfileはTkと同じくUTF-8で読む
     puts -nonewline $f $text
     close $f
     option readfile [file join [temporaryDirectory] opt.txt] {*}$args
@@ -89,6 +89,14 @@ test option-4.2 {ファイルの誤りと優先度} -body {
     option add *b 3 50; readopt "*b: 4\n" 40; lappend r [option get . b B]; readopt "*b: 5\n" userDefault; lappend r [option get . b B]
     lappend r [catch {readopt "" zz}]
 } -cleanup {done; unset r t m} -result {{missing colon on line 1} {missing value on line 1} {missing newline on line 1} {missing colon on line 3} 2 2 1}
+
+test option-4.3 {ファイルはOSの文字コードによらずUTF-8で読む(英語のWindowsはcp1252)} -setup {
+    set enc [encoding system]
+    encoding system iso8859-1
+} -body {
+    readopt "*u: \u3042\u3044\n"
+    option get . u X
+} -cleanup {encoding system $enc; done; unset enc} -result \u3042\u3044
 
 test option-5.1 {tk_setPaletteは後から作るウィジェットにも効く} -body {
     set bg [. cget -background]; tk_setPalette #203040; button .b; ttk::frame .t; button .c -background red

@@ -358,6 +358,8 @@ static int ReadFile(Tcl_Interp *interp, App *app, Tcl_Obj *file, int priority)
     if (!ch) {
         return TCL_ERROR;
     }
+    /* Tkと同じく、OSの文字コードによらずUTF-8で読む。 */
+    Tcl_SetChannelOption(NULL, ch, "-encoding", "utf-8");
     o = Tcl_NewObj();
     Tcl_IncrRefCount(o);
     if (Tcl_ReadChars(ch, o, -1, 0) < 0) {

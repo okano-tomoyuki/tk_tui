@@ -6,7 +6,7 @@
 # 子プロセスのアプリケーション。標準入力が閉じたら終わるので、テストが失敗しても残らない。
 # makeFileはOSの文字コードで書くので、ASCIIだけで書く(\u3053\u3093\u306b\u3061\u306fは「こんにちは」)。
 set webApp [makeFile {
-    fconfigure stdout -buffering line
+    fconfigure stdout -buffering line -encoding utf-8
     fileevent stdin readable {if {[gets stdin line] < 0} exit}
     wm attributes . -fullscreen 1
     tuitk::taskbar off
@@ -29,7 +29,8 @@ proc webStart {} {
     set ::child [open |[list [info nameofexecutable] $::webApp 2>@1] r+]
     array unset ::env TUITK_*
     array set ::env $saved
-    fconfigure $::child -buffering line
+    # 日本語を受け渡すため、OSの文字コード(英語のWindowsではcp1252)によらずUTF-8にする
+    fconfigure $::child -buffering line -encoding utf-8
     set line [gets $::child]
     if {![regexp {http://([^:]+):(\d+)/\?t=(\w+)} $line -> host port token]} {error "no URL: $line"}
     fconfigure $::child -blocking 0
