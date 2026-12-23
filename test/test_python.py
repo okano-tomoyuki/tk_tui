@@ -3,6 +3,7 @@
 実行: make python-test
 """
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -265,12 +266,15 @@ class TerminalOutput(unittest.TestCase):
 
     def test_frame_rate(self):
         app = """
-            import tkinter as tk
+            import time, tkinter as tk
             r = tk.Tk(); l = tk.Label(r, text="start"); l.pack()
             def step(i):
+                if i == 0: r.t0 = time.monotonic()
                 l.configure(text=f"n{i:03d}")
                 if i < 150: r.after(1, step, i + 1)
-                else: l.configure(text="ZZZZZZ"); r.after(200, r.destroy)
+                else:
+                    l.configure(text="ZZZZZZ")
+                    r.after(200, lambda: (print("elapsed %.3f" % (time.monotonic() - r.t0)), r.destroy()))
             r.after(50, step, 0); r.mainloop()
             """
         frames = {}
@@ -279,9 +283,12 @@ class TerminalOutput(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("ZZZZZZ", text)                        # 最後の内容は必ず送る
             frames[fps] = text.count("\033[?2026h")
+            if fps == "20":
+                # 書き換えにかかった時間はマシンの速さで変わるので、測った時間から上限を決める
+                elapsed = float(re.search(r"elapsed ([0-9.]+)", text).group(1))
         self.assertLess(frames["20"], frames[""])
         self.assertLess(frames[""], frames["0"])
-        self.assertLessEqual(frames["20"], 2 + 20 * 0.6)
+        self.assertLessEqual(frames["20"], 2 + 20 * elapsed)
         self.assertGreater(frames["0"], 100)
 
     def test_pass(self):

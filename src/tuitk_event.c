@@ -214,12 +214,12 @@ int TuiGrab_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv
 
 /* ---------------------------------------------------------- 入力の配送 */
 
-void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods)
+void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods, int release)
 {
     Ev ev;
     char buf[16];
     memset(&ev, 0, sizeof ev);
-    ev.type = EV_KEY;
+    ev.type = release ? EV_KEYREL : EV_KEY;
     ev.count = 1;
     ev.ch = ch;
     ev.state = mods | app->buttons;
@@ -477,12 +477,12 @@ void TuiEvent_Input(App *app, const TuiInput *in)
     if (in->type == TUI_IN_RESIZE) {
         TuiScreen_Resized();
         TuiApp_Relayout(app);
-    } else if (in->type == TUI_IN_KEY) {
+    } else if (in->type == TUI_IN_KEY || in->type == TUI_IN_KEYUP) {
         Win *w = app->focus ? app->focus : app->root;
         if (app->grab && !TuiWin_Contains(app->grab, w)) {
             w = app->grab;
         }
-        TuiEvent_Key(app, w, in->keysym, in->ch, in->mods);
+        TuiEvent_Key(app, w, in->keysym, in->ch, in->mods, in->type == TUI_IN_KEYUP);
     } else {
         Mouse(app, in);
     }

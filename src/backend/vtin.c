@@ -8,6 +8,7 @@
  *   Linux     ESC [ [ A (F1)
  *   拡張      ESC [ 27 ; 5 ; 9 ~   ESC [ 9 ; 5 u   (Ctrl+Tabなどを区別する端末。xtermのmodifyOtherKeysと
  *             Kittyのキーボード方式。どちらも画面を開くときに頼む)
+ *             ESC [ 97 ; 1 : 3 u   ESC [ 1 ; 1 : 3 A   (Kittyの方式で、キーを離したこと。:2は押し続けた繰り返し)
  *   貼り付け  ESC [ 200 ~ 中身 ESC [ 201 ~   (bracketed paste)
  */
 #include <stdio.h>
@@ -17,6 +18,7 @@
 
 static unsigned char buf[64];
 static int n, alt;                   /* altは、Escが前に付いていたこと */
+static int keyUp;                    /* 今読んでいる並びが、キーを離したことを表す */
 static int pressed;                  /* 最後に押したボタン(古い形式では、離したボタンが分からない) */
 static TuiInput queue[16];
 static int qHead, qCount;
@@ -68,7 +70,7 @@ static TuiInput *Push(TuiInputType type, unsigned mods)
 
 static void Key(const char *sym, unsigned ch, unsigned mods)
 {
-    TuiInput *in = Push(TUI_IN_KEY, mods);
+    TuiInput *in = Push(keyUp ? TUI_IN_KEYUP : TUI_IN_KEY, mods);
     if (!in) {
         return;
     }
@@ -220,7 +222,7 @@ static void Mouse(int b, int x, int y, int release)
 /* ESC [ ... 終わりの文字。bufには全体が入っている。 */
 static void Csi(void)
 {
-    int v[4] = {0, 0, 0, 0}, count = 0, i = 2, last = buf[n - 1], kind = 0;
+    int v[4] = {0, 0, 0, 0}, count = 0, i = 2, last = buf[n - 1], kind = 0, event = 1;
     unsigned mods;
     if (buf[2] == '[') {
         if (last >= 'A' && last <= 'E') {
@@ -242,6 +244,11 @@ static void Csi(void)
             }
         } else if (buf[i] == ';') {
             count++;
+        } else if (buf[i] == ':' && count == 1) {
+            /* 修飾の後ろは、Kittyの方式での種類(1:押した、2:繰り返し、3:離した) */
+            for (event = 0; i + 1 < n - 1 && buf[i + 1] >= '0' && buf[i + 1] <= '9'; i++) {
+                event = event * 10 + buf[i + 1] - '0';
+            }
         } else if (buf[i] == ':') {
             while (i + 1 < n - 1 && buf[i + 1] != ';') {
                 i++;       /* 細かい指定は使わない */
@@ -265,6 +272,7 @@ static void Csi(void)
         return;
     }
     mods = Mods(v[1]);
+    keyUp = event == 3;
     if (last == '~' && v[0] == 27 && count >= 2) {
         Char((unsigned)v[2], mods);
     } else if (last == '~') {
@@ -282,6 +290,7 @@ static void Csi(void)
     } else if (last != 'M' && !(last == 'R' && count && v[0] > 1)) {
         Letter(last, mods);
     }
+    keyUp = 0;
 }
 
 static int Done(void)

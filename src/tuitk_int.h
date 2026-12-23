@@ -557,7 +557,7 @@ Tcl_ObjCmdProc TuiBind_Cmd, TuiBindtags_Cmd, TuiEvent_Cmd;
 void TuiEvent_Simple(Win *w, EvType type);
 void TuiEvent_Virtual(Win *w, const char *name);
 void TuiEvent_Input(App *app, const TuiInput *in);
-void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods);
+void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigned int mods, int release);
 void TuiFocus_Set(App *app, Win *w);
 void TuiFocus_Activate(App *app, Win *top); /* topがNULLなら最前面を選ぶ */
 void TuiFocus_Forget(App *app, Win *w);

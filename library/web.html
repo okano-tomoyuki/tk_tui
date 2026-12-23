@@ -239,18 +239,25 @@ const NAMED = {
 function mods(e) { return (e.shiftKey ? 1 : 0) | (e.ctrlKey ? 4 : 0) | (e.altKey ? 8 : 0); }
 function sendText(s) { for (const ch of s) send("key 0 " + ch.codePointAt(0) + " -"); }
 
-ime.addEventListener("keydown", (e) => {
-  if (e.isComposing || e.keyCode === 229 || e.metaKey) return;
+// キーの知らせの中身("mods ch keysym")を作る。送らないキーならnull。
+function keyArgs(e) {
+  if (e.isComposing || e.keyCode === 229 || e.metaKey) return null;
   // 貼り付けは、paste のイベントで受け取る
-  if ((e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) || (e.shiftKey && e.key === "Insert")) return;
+  if ((e.ctrlKey && !e.altKey && (e.key === "v" || e.key === "V")) || (e.shiftKey && e.key === "Insert")) return null;
   const m = mods(e);
   const sym = NAMED[e.key] || (/^F([1-9]|1[0-2])$/.test(e.key) ? e.key : null);
-  if (sym) { send("key " + m + " 0 " + sym); e.preventDefault(); return; }
-  if ([...e.key].length === 1) {
-    // Shiftは文字に反映されているので外す(端末から読むときと同じ)
-    send("key " + (m & ~1) + " " + e.key.codePointAt(0) + " -");
-    e.preventDefault();
-  }
+  if (sym) return m + " 0 " + sym;
+  // Shiftは文字に反映されているので外す(端末から読むときと同じ)
+  if ([...e.key].length === 1) return (m & ~1) + " " + e.key.codePointAt(0) + " -";
+  return null;
+}
+ime.addEventListener("keydown", (e) => {
+  const a = keyArgs(e);
+  if (a) { send("key " + a); e.preventDefault(); }
+});
+ime.addEventListener("keyup", (e) => {
+  const a = keyArgs(e);
+  if (a) send("keyup " + a);
 });
 ime.addEventListener("compositionend", (e) => { sendText(e.data || ""); ime.value = ""; });
 ime.addEventListener("input", (e) => {

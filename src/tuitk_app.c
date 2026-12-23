@@ -977,16 +977,16 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 }
 
 /*
- * tuitk::inject key keysym|文字 ?mods?
+ * tuitk::inject key|keyup keysym|文字 ?mods?      keyupはキーを離したこと
  * tuitk::inject press|release button x y / motion x y / wheel delta x y / resize
  * tuitk::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
  * バックエンドから届いたのと同じ経路で入力を流す。
  */
 static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const kinds[] = {"key", "press", "release", "motion", "wheel", "resize", "raw", NULL};
-    static const TuiInputType types[] = {TUI_IN_KEY,   TUI_IN_PRESS,  TUI_IN_RELEASE, TUI_IN_MOTION,
-                                         TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
+    static const char *const kinds[] = {"key", "keyup", "press", "release", "motion", "wheel", "resize", "raw", NULL};
+    static const TuiInputType types[] = {TUI_IN_KEY,    TUI_IN_KEYUP, TUI_IN_PRESS,  TUI_IN_RELEASE,
+                                         TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
     App *app = (App *)cd;
     TuiInput in;
     int k, v[3] = {0, 0, 0}, i, need;
@@ -1022,7 +1022,7 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
     }
     memset(&in, 0, sizeof in);
     in.type = types[k];
-    if (in.type == TUI_IN_KEY) {
+    if (in.type == TUI_IN_KEY || in.type == TUI_IN_KEYUP) {
         const char *s;
         if (objc < 3 || objc > 4) {
             Tcl_WrongNumArgs(interp, 2, objv, "keysym ?mods?");

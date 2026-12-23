@@ -71,6 +71,10 @@ The screen is sent to the terminal at most 60 times per second (`TUITK_MAX_FPS`)
 Standard virtual events such as `<<Copy>>` `<<Paste>>` `<<SelectAll>>` `<<Undo>>` are supported, and `event add`
 changes their keys. The mouse works too. The sash of a `panedwindow` can only be moved with the mouse.
 
+`<KeyRelease>` fires in the Windows console, in the browser, and in terminals that support the kitty keyboard
+protocol (kitty, WezTerm, foot, Ghostty and others). Other terminals only report key presses, so bindings on
+`<KeyRelease>` never fire there.
+
 ## Windows and the taskbar
 
 ![Windows and the taskbar](images/windows.gif)
