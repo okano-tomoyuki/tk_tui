@@ -59,7 +59,7 @@ EDITABLE = ("ttk.Entry", "ttk.Spinbox", "ttk.Combobox")
 LISTS = {("ttk.Spinbox", "values"), ("ttk.Combobox", "values"), ("ttk.Treeview", "columns"),
          ("ttk.Treeview", "displaycolumns")}
 
-# tk_tuiにはあるが、本物のTkには無いもの
+# tktuiにはあるが、本物のTkには無いもの
 NOT_IN_TK = {("ttk.Frame", "background"), ("ttk.Labelframe", "background")} | {
     (c, o) for c in ("tk.Checkbutton", "tk.Radiobutton") for o in ("default", "repeatdelay", "repeatinterval")}
 

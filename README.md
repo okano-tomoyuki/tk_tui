@@ -245,8 +245,8 @@ PYTHONPATH=build/python python3 -m tktuiinter --pixels 8x16 designer example/sig
 デザイナーでF4を押すと、デザイナーを閉じて、生成したコードの処理の場所を開きます。
 
 ```vim
-set runtimepath+=~/tk_tui/designer/vim
-let g:tkdesign_env = {'PYTHONPATH': expand('~/tk_tui/build/python')}   " wheelを入れていれば不要
+set runtimepath+=~/tktui/designer/vim
+let g:tkdesign_env = {'PYTHONPATH': expand('~/tktui/build/python')}   " wheelを入れていれば不要
 ```
 
 | 設定 | 内容 |
