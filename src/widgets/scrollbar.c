@@ -11,6 +11,7 @@ typedef struct Scrollbar {
 #define OFF(f) ((int)offsetof(Scrollbar, f))
 #define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 
+/* clang-format off */
 static const OptSpec scrollbarSpecs[] = {
     {"-activebackground", "activeBackground", "Foreground", "default", OPT_COLOR, -1},
     {"-activerelief", "activeRelief", "Relief", "raised", OPT_RELIEF, -1},
@@ -34,6 +35,8 @@ static const OptSpec scrollbarSpecs[] = {
     {"-width", "width", "Width", "1", OPT_PIXELS, -1},
     END
 };
+/* clang-format on */
+/* clang-format off */
 static const OptSpec ttkScrollbarSpecs[] = {
     {"-class", "", "", "", OPT_STRING, -1},
     {"-command", "command", "Command", "", OPT_STRING, -1},
@@ -43,9 +46,17 @@ static const OptSpec ttkScrollbarSpecs[] = {
     {"-takefocus", "takeFocus", "TakeFocus", "0", OPT_STRING, -1},
     END
 };
+/* clang-format on */
 
-static int IsTtk(const Win *w) { return strncmp(w->wc->cmdName, "ttk::", 5) == 0; }
-static int Vertical(const Scrollbar *s) { return *s->orient == 'v'; }
+static int IsTtk(const Win *w)
+{
+    return strncmp(w->wc->cmdName, "ttk::", 5) == 0;
+}
+
+static int Vertical(const Scrollbar *s)
+{
+    return *s->orient == 'v';
+}
 
 static void Init(Win *w)
 {
@@ -60,8 +71,7 @@ static int Configured(Tcl_Interp *interp, Win *w)
     Scrollbar *s = (Scrollbar *)w->rec;
     size_t n = strlen(s->orient);
     if (n == 0 || (strncmp(s->orient, "vertical", n) != 0 && strncmp(s->orient, "horizontal", n) != 0)) {
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-            "bad orientation \"%s\": must be vertical or horizontal", s->orient));
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad orientation \"%s\": must be vertical or horizontal", s->orient));
         return TCL_ERROR;
     }
     return TCL_OK;
@@ -78,15 +88,34 @@ static void Measure(Win *w)
 static void Slider(const Win *w, const Scrollbar *s, int *pos, int *size)
 {
     int len = Vertical(s) ? w->h : w->w, a, b;
-    if (s->first <= 0 && s->last >= 1) { *pos = 0; *size = len; return; }
+    if (s->first <= 0 && s->last >= 1) {
+        *pos = 0;
+        *size = len;
+        return;
+    }
     a = (int)(s->first * len + 0.5);
     b = (int)(s->last * len + 0.5);
-    if (b <= a) b = a + 1;
-    if (len > 2) {
-        if (s->first > 0 && a == 0) { a = 1; if (b <= a) b = a + 1; }
-        if (s->last < 1 && b >= len) { b = len - 1; if (a >= b) a = b - 1; }
+    if (b <= a) {
+        b = a + 1;
     }
-    if (b > len) { a -= b - len; b = len; }
+    if (len > 2) {
+        if (s->first > 0 && a == 0) {
+            a = 1;
+            if (b <= a) {
+                b = a + 1;
+            }
+        }
+        if (s->last < 1 && b >= len) {
+            b = len - 1;
+            if (a >= b) {
+                a = b - 1;
+            }
+        }
+    }
+    if (b > len) {
+        a -= b - len;
+        b = len;
+    }
     *pos = a < 0 ? 0 : a;
     *size = b - *pos;
 }
@@ -99,34 +128,48 @@ static void Display(Win *w, Draw *d)
         const char *style = TuiStyle_Name(w, "");
         thumb = TuiStyle_Color(style, "-background", w->state, STYLE_NOROOT, NULL);
         trough = TuiStyle_Color(style, "-troughcolor", w->state, 0, NULL);
-        if (trough < 0) trough = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+        if (trough < 0) {
+            trough = TuiStyle_Color(".", "-background", w->state, 0, NULL);
+        }
         line = TuiStyle_Contrast(trough);
     }
     Slider(w, s, &pos, &size);
-    for (j = 0; j < w->h; j++)
+    for (j = 0; j < w->h; j++) {
         for (i = 0; i < w->w; i++) {
             int at = v ? j : i;
             if (at >= pos && at < pos + size && !(s->first <= 0 && s->last >= 1)) {
-                if (thumb >= 0) TuiDraw_Char(d, i, j, ' ', -1, thumb, 0);
-                else TuiDraw_Char(d, i, j, ' ', line, IsTtk(w) ? trough : -1, TUI_REVERSE);
+                if (thumb >= 0) {
+                    TuiDraw_Char(d, i, j, ' ', -1, thumb, 0);
+                } else {
+                    TuiDraw_Char(d, i, j, ' ', line, IsTtk(w) ? trough : -1, TUI_REVERSE);
+                }
             } else {
                 TuiDraw_Char(d, i, j, TuiGlyph(v ? 0x2502 : 0x2500), line, trough, TUI_DIM);
             }
         }
+    }
 }
 
 static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const subs[] = {"activate", "delta", "fraction", "get", "identify", "instate",
-                                       "set", "state", NULL};
+    static const char *const subs[] = {"activate", "delta", "fraction", "get", "identify",
+                                       "instate",  "set",   "state",    NULL};
+
     enum { ACTIVATE, DELTA, FRACTION, GET, IDENTIFY, INSTATE, SET, STATE };
+
     Scrollbar *s = (Scrollbar *)w->rec;
     int k, x = 0, y = 0, pos, size, len = Vertical(s) ? w->h : w->w, at;
     double a, b;
 
-    if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) return TCL_ERROR;
-    if (k == STATE || k == INSTATE) return IsTtk(w) ? TuiState_Command(interp, w, objc, objv) : TCL_CONTINUE;
-    if (k == ACTIVATE) return TCL_OK;
+    if (Tcl_GetIndexFromObj(interp, objv[0], subs, "option", 0, &k) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    if (k == STATE || k == INSTATE) {
+        return IsTtk(w) ? TuiState_Command(interp, w, objc, objv) : TCL_CONTINUE;
+    }
+    if (k == ACTIVATE) {
+        return TCL_OK;
+    }
     if (k == GET) {
         Tcl_Obj *v[2];
         v[0] = Tcl_NewDoubleObj(s->first);
@@ -139,15 +182,18 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         return TCL_ERROR;
     }
     if (k == SET) {
-        if (Tcl_GetDoubleFromObj(interp, objv[1], &a) != TCL_OK
-            || Tcl_GetDoubleFromObj(interp, objv[2], &b) != TCL_OK) return TCL_ERROR;
+        if (Tcl_GetDoubleFromObj(interp, objv[1], &a) != TCL_OK ||
+            Tcl_GetDoubleFromObj(interp, objv[2], &b) != TCL_OK) {
+            return TCL_ERROR;
+        }
         s->first = a < 0 ? 0 : a > 1 ? 1 : a;
         s->last = b < s->first ? s->first : b > 1 ? 1 : b;
         TuiApp_Redraw(w->app);
         return TCL_OK;
     }
-    if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK
-        || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK) return TCL_ERROR;
+    if (TuiGet_Coord(interp, objv[1], 0, &x) != TCL_OK || TuiGet_Coord(interp, objv[2], 1, &y) != TCL_OK) {
+        return TCL_ERROR;
+    }
     at = Vertical(s) ? y : x;
     if (k == DELTA) {
         Tcl_SetObjResult(interp, Tcl_NewDoubleObj(len > 0 ? (double)at / len : 0.0));
@@ -158,19 +204,24 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         const char *part = "";
         if (x >= 0 && y >= 0 && x < w->w && y < w->h) {
             Slider(w, s, &pos, &size);
-            if (IsTtk(w)) part = at < pos || at >= pos + size ? "trough" : "thumb";
-            else part = at < pos ? "trough1" : at >= pos + size ? "trough2" : "slider";
+            if (IsTtk(w)) {
+                part = at < pos || at >= pos + size ? "trough" : "thumb";
+            } else {
+                part = at < pos ? "trough1" : at >= pos + size ? "trough2" : "slider";
+            }
         }
         Tcl_SetObjResult(interp, Tcl_NewStringObj(part, -1));
     }
     return TCL_OK;
 }
 
-#define CLASS(cmd, cls, specs) \
+#define CLASS(cmd, cls, specs)                                                                                         \
     {cmd, cls, specs, sizeof(Scrollbar), 0, Init, Configured, Measure, Display, Command, NULL, NULL, NULL, NULL, NULL}
 
+/* clang-format off */
 const WidgetClass tuiScrollbarClasses[] = {
     CLASS("scrollbar", "Scrollbar", scrollbarSpecs),
     CLASS("ttk::scrollbar", "TScrollbar", ttkScrollbarSpecs),
     {NULL, NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL}
 };
+/* clang-format on */

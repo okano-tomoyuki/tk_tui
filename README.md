@@ -44,6 +44,10 @@ cmake -S . -B build/cmake && cmake --build build/cmake && ctest --test-dir build
 `make SAN=1 test`でAddressSanitizer付きのテストを実行します。pkg-configでのTclの名前が違う環境では、
 `make TCL_PC=tcl86`のように指定します。
 
+Cのソースの書式は`.clang-format`で決めています。clang-formatの版で整形の結果が変わるため、版を固定しています
+(`pip install clang-format==23.1.8`)。`make format`で整え、`make format-check`で整っているかを確かめます。
+表のように並べた初期化子は、`/* clang-format off */`と`/* clang-format on */`で囲みます。
+
 `make test`は、代表的な画面を丸ごと保存したもの(`test/snapshots`)とも比べます。見た目を意図して変えたときは、
 `make snapshot-update`で保存し直し、`git diff`で変わった所を確かめてください。`make snapshot-html`で、
 保存した画面と、違った画面を並べたHTML(`build/snapshots/index.html`)ができます。

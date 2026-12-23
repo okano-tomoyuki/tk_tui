@@ -16,7 +16,7 @@ extern "C" {
 #define TUITK_VERSION "0.1.0"
 
 /* 互換対象とするTkのバージョン。package provide Tk と tk_version に使う。 */
-#define TUITK_TK_VERSION     "8.6"
+#define TUITK_TK_VERSION "8.6"
 #define TUITK_TK_PATCH_LEVEL "8.6.0"
 
 #if defined(_WIN32) && defined(TUITK_BUILD_SHARED)

@@ -21,11 +21,10 @@ int main(int argc, char **argv)
         return 1;
     }
     Tcl_CreateObjCommand(interp, "hello", HelloCmd, NULL, NULL);
-    if (Tcl_Eval(interp,
-            "button .b -text {Click Me} -command hello\n"
-            "button .q -text Quit -command {destroy .}\n"
-            "pack .b .q -pady 1\n"
-            "focus .b") != TCL_OK) {
+    if (Tcl_Eval(interp, "button .b -text {Click Me} -command hello\n"
+                         "button .q -text Quit -command {destroy .}\n"
+                         "pack .b .q -pady 1\n"
+                         "focus .b") != TCL_OK) {
         Tuitk_Shutdown();
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;

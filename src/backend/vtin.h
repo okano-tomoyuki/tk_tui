@@ -11,9 +11,9 @@
 void TuiVtIn_Reset(void);
 void TuiVtIn_Feed(unsigned char b);
 /* 続きを待っている途中なら真。Escキーと、Escで始まる並びは、続きが来るかどうかでしか区別できない。 */
-int  TuiVtIn_Waiting(void);
+int TuiVtIn_Waiting(void);
 /* 続きが来なかった。届いた分だけで確定する。 */
 void TuiVtIn_Timeout(void);
-int  TuiVtIn_Next(TuiInput *in);
+int TuiVtIn_Next(TuiInput *in);
 
 #endif

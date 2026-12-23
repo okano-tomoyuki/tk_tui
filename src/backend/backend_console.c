@@ -47,9 +47,16 @@ static void Send(void)
         size_t k = n - i > 2048 ? 2048 : n - i;
         DWORD done, want;
         wchar_t *p = w;
-        if (i + k < n) while (k > 1 && ((unsigned char)s[i + k] & 0xC0) == 0x80) k--;   /* 文字の途中で切らない */
+        if (i + k < n) {
+            while (k > 1 && ((unsigned char)s[i + k] & 0xC0) == 0x80) {
+                k--;   /* 文字の途中で切らない */
+            }
+        }
         want = (DWORD)MultiByteToWideChar(CP_UTF8, 0, s + i, (int)k, w, 2048);
-        while (want && WriteConsoleW(hOut, p, want, &done, NULL) && done) { p += done; want -= done; }
+        while (want && WriteConsoleW(hOut, p, want, &done, NULL) && done) {
+            p += done;
+            want -= done;
+        }
         i += k;
     }
 }
@@ -72,7 +79,9 @@ static void Beep_(void)
 static int WindowSize(HANDLE h, int *w, int *ht)
 {
     CONSOLE_SCREEN_BUFFER_INFO info;
-    if (!GetConsoleScreenBufferInfo(h, &info)) return 0;
+    if (!GetConsoleScreenBufferInfo(h, &info)) {
+        return 0;
+    }
     *w = info.srWindow.Right - info.srWindow.Left + 1;
     *ht = info.srWindow.Bottom - info.srWindow.Top + 1;
     return *w > 0 && *ht > 0;
@@ -82,7 +91,9 @@ static int WindowSize(HANDLE h, int *w, int *ht)
 static void FitBuffer(int w, int h)
 {
     COORD size;
-    if (!ownBuffer) return;
+    if (!ownBuffer) {
+        return;
+    }
     size.X = (SHORT)w;
     size.Y = (SHORT)h;
     SetConsoleScreenBufferSize(hOut, size);
@@ -94,14 +105,23 @@ static void OpenBuffer(void)
     HANDLE b;
     int w, h;
     ownBuffer = 0;
-    if (mode && strcmp(mode, "pass") == 0) return;
+    if (mode && strcmp(mode, "pass") == 0) {
+        return;
+    }
     b = CreateConsoleScreenBuffer(GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                                   CONSOLE_TEXTMODE_BUFFER, NULL);
-    if (b == INVALID_HANDLE_VALUE) return;
-    if (!SetConsoleActiveScreenBuffer(b)) { CloseHandle(b); return; }
+    if (b == INVALID_HANDLE_VALUE) {
+        return;
+    }
+    if (!SetConsoleActiveScreenBuffer(b)) {
+        CloseHandle(b);
+        return;
+    }
     hOut = b;
     ownBuffer = 1;
-    if (WindowSize(hMain, &w, &h)) FitBuffer(w, h);
+    if (WindowSize(hMain, &w, &h)) {
+        FitBuffer(w, h);
+    }
 }
 
 /*
@@ -114,15 +134,29 @@ static void FitMain(void)
     SMALL_RECT r;
     COORD size;
     int w, h, top;
-    if (!WindowSize(hOut, &w, &h) || !GetConsoleScreenBufferInfo(hMain, &info)) return;
+    if (!WindowSize(hOut, &w, &h) || !GetConsoleScreenBufferInfo(hMain, &info)) {
+        return;
+    }
     size = info.dwSize;
-    if (size.X < w) size.X = (SHORT)w;
-    if (size.Y < h) size.Y = (SHORT)h;
-    if (size.X != info.dwSize.X || size.Y != info.dwSize.Y) SetConsoleScreenBufferSize(hMain, size);
+    if (size.X < w) {
+        size.X = (SHORT)w;
+    }
+    if (size.Y < h) {
+        size.Y = (SHORT)h;
+    }
+    if (size.X != info.dwSize.X || size.Y != info.dwSize.Y) {
+        SetConsoleScreenBufferSize(hMain, size);
+    }
     top = info.dwCursorPosition.Y - h + 1;      /* カーソルが見える位置。できるだけ元の上端のまま */
-    if (top < info.srWindow.Top) top = info.srWindow.Top;
-    if (top > size.Y - h) top = size.Y - h;
-    if (top < 0) top = 0;
+    if (top < info.srWindow.Top) {
+        top = info.srWindow.Top;
+    }
+    if (top > size.Y - h) {
+        top = size.Y - h;
+    }
+    if (top < 0) {
+        top = 0;
+    }
     r.Left = 0;
     r.Top = (SHORT)top;
     r.Right = (SHORT)(w - 1);
@@ -132,7 +166,9 @@ static void FitMain(void)
 
 static void CloseBuffer(void)
 {
-    if (!ownBuffer) return;
+    if (!ownBuffer) {
+        return;
+    }
     FitMain();
     SetConsoleActiveScreenBuffer(hMain);
     CloseHandle(hOut);
@@ -143,13 +179,23 @@ static void CloseBuffer(void)
 /* MSYS2やGit Bashの端末(mintty)の、疑似コンソールを使わない接続か。パイプの名前が"msys-…-pty…"になる */
 static int MsysPty(HANDLE h)
 {
-    union { FILE_NAME_INFO info; char buf[sizeof(FILE_NAME_INFO) + 512 * sizeof(WCHAR)]; } u;
+    union {
+        FILE_NAME_INFO info;
+        char buf[sizeof(FILE_NAME_INFO) + 512 * sizeof(WCHAR)];
+    } u;
+
     WCHAR name[513];
     DWORD n;
-    if (GetFileType(h) != FILE_TYPE_PIPE) return 0;
-    if (!GetFileInformationByHandleEx(h, FileNameInfo, &u, sizeof u)) return 0;
+    if (GetFileType(h) != FILE_TYPE_PIPE) {
+        return 0;
+    }
+    if (!GetFileInformationByHandleEx(h, FileNameInfo, &u, sizeof u)) {
+        return 0;
+    }
     n = u.info.FileNameLength / sizeof(WCHAR);
-    if (n > 512) n = 512;
+    if (n > 512) {
+        n = 512;
+    }
     memcpy(name, u.info.FileName, n * sizeof(WCHAR));
     name[n] = 0;
     return wcsstr(name, L"-pty") && (wcsstr(name, L"msys-") || wcsstr(name, L"cygwin-"));
@@ -164,17 +210,27 @@ static int OpenNewConsole(void)
     HANDLE std[3];
     DWORD ids[3] = {STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE};
     int i;
-    for (i = 0; i < 3; i++) std[i] = GetStdHandle(ids[i]);
+    for (i = 0; i < 3; i++) {
+        std[i] = GetStdHandle(ids[i]);
+    }
     FreeConsole();                                  /* 見えないコンソールにつながっていることがある */
-    if (!AllocConsole()) return 0;
-    for (i = 0; i < 3; i++) SetStdHandle(ids[i], std[i]);   /* AllocConsoleが書き換えた分を戻す */
-    hIn = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                      OPEN_EXISTING, 0, NULL);
+    if (!AllocConsole()) {
+        return 0;
+    }
+    for (i = 0; i < 3; i++) {
+        SetStdHandle(ids[i], std[i]);   /* AllocConsoleが書き換えた分を戻す */
+    }
+    hIn = CreateFileW(L"CONIN$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+                      0, NULL);
     hMain = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
                         OPEN_EXISTING, 0, NULL);
     if (hIn == INVALID_HANDLE_VALUE || hMain == INVALID_HANDLE_VALUE) {
-        if (hIn != INVALID_HANDLE_VALUE) CloseHandle(hIn);
-        if (hMain != INVALID_HANDLE_VALUE) CloseHandle(hMain);
+        if (hIn != INVALID_HANDLE_VALUE) {
+            CloseHandle(hIn);
+        }
+        if (hMain != INVALID_HANDLE_VALUE) {
+            CloseHandle(hMain);
+        }
         FreeConsole();
         return 0;
     }
@@ -185,7 +241,9 @@ static int OpenNewConsole(void)
 
 static void CloseNewConsole(void)
 {
-    if (!newConsole) return;
+    if (!newConsole) {
+        return;
+    }
     CloseHandle(hIn);
     CloseHandle(hMain);
     FreeConsole();
@@ -206,20 +264,22 @@ static int Start(char *err, size_t errlen)
             GetConsoleMode(hIn, &oldIn);
             GetConsoleMode(hMain, &oldOut);
         } else if (MsysPty(hIn) || MsysPty(hMain)) {
-            snprintf(err, errlen, "standard input/output is not a Windows console. This terminal (mintty of "
+            snprintf(err, errlen,
+                     "standard input/output is not a Windows console. This terminal (mintty of "
                      "Git Bash or MSYS2) runs programs without a pseudo console: start the program through "
                      "winpty, set MSYS=enable_pcon, or set TUITK_CONSOLE=new to open a separate console window");
             return -1;
         } else {
-            snprintf(err, errlen, "standard input/output is not a Windows console "
+            snprintf(err, errlen,
+                     "standard input/output is not a Windows console "
                      "(set TUITK_CONSOLE=new to open a separate console window)");
             return -1;
         }
     }
     hOut = hMain;
     OpenBuffer();
-    if (!SetConsoleMode(hOut, ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT
-                              | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
+    if (!SetConsoleMode(hOut,
+                        ENABLE_PROCESSED_OUTPUT | ENABLE_WRAP_AT_EOL_OUTPUT | ENABLE_VIRTUAL_TERMINAL_PROCESSING)) {
         CloseBuffer();
         CloseNewConsole();
         snprintf(err, errlen, "this console does not support escape sequences (Windows 10 or later is required)");
@@ -227,7 +287,10 @@ static int Start(char *err, size_t errlen)
     }
     /* ENABLE_PROCESSED_INPUTを外してCtrl+Cをキーとして受け取り、簡易編集モードも切る。 */
     SetConsoleMode(hIn, ENABLE_EXTENDED_FLAGS | ENABLE_WINDOW_INPUT | ENABLE_MOUSE_INPUT);
-    if (!WindowSize(hOut, &scrW, &scrH)) { scrW = 80; scrH = 25; }
+    if (!WindowSize(hOut, &scrW, &scrH)) {
+        scrW = 80;
+        scrH = 25;
+    }
     buttons = 0;
     highSurrogate = 0;
     qHead = qCount = 0;
@@ -260,24 +323,34 @@ static TuiInput *Push(TuiInputType type, DWORD ctrl)
 {
     TuiInput *in;
     const int cap = (int)(sizeof queue / sizeof queue[0]);
-    if (qCount == cap) return NULL;
+    if (qCount == cap) {
+        return NULL;
+    }
     in = &queue[(qHead + qCount++) % cap];
     memset(in, 0, sizeof *in);
     in->type = type;
-    if (ctrl & SHIFT_PRESSED) in->mods |= TUI_SHIFT;
-    if (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) in->mods |= TUI_CONTROL;
-    if (ctrl & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED)) in->mods |= TUI_ALT;
+    if (ctrl & SHIFT_PRESSED) {
+        in->mods |= TUI_SHIFT;
+    }
+    if (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) {
+        in->mods |= TUI_CONTROL;
+    }
+    if (ctrl & (LEFT_ALT_PRESSED | RIGHT_ALT_PRESSED)) {
+        in->mods |= TUI_ALT;
+    }
     return in;
 }
 
 static void DecodeKey(const KEY_EVENT_RECORD *k)
 {
-    static const struct { WORD vk; const char *sym; } map[] = {
-        {VK_UP, "Up"}, {VK_DOWN, "Down"}, {VK_LEFT, "Left"}, {VK_RIGHT, "Right"},
-        {VK_HOME, "Home"}, {VK_END, "End"}, {VK_PRIOR, "Prior"}, {VK_NEXT, "Next"},
-        {VK_INSERT, "Insert"}, {VK_DELETE, "Delete"}, {VK_BACK, "BackSpace"},
-        {VK_TAB, "Tab"}, {VK_RETURN, "Return"}, {VK_ESCAPE, "Escape"}
-    };
+    static const struct {
+        WORD vk;
+        const char *sym;
+    } map[] = {{VK_UP, "Up"},         {VK_DOWN, "Down"},     {VK_LEFT, "Left"},      {VK_RIGHT, "Right"},
+               {VK_HOME, "Home"},     {VK_END, "End"},       {VK_PRIOR, "Prior"},    {VK_NEXT, "Next"},
+               {VK_INSERT, "Insert"}, {VK_DELETE, "Delete"}, {VK_BACK, "BackSpace"}, {VK_TAB, "Tab"},
+               {VK_RETURN, "Return"}, {VK_ESCAPE, "Escape"}};
+
     DWORD ctrl = k->dwControlKeyState;
     unsigned int ch = (unsigned short)k->uChar.UnicodeChar;
     char sym[16] = "";
@@ -286,13 +359,19 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
     int isCtrl = (ctrl & (LEFT_CTRL_PRESSED | RIGHT_CTRL_PRESSED)) != 0;
 
     /* キーを離したイベントのうち、Alt+テンキーによる文字入力だけは拾う。 */
-    if (!k->bKeyDown && !(k->wVirtualKeyCode == VK_MENU && ch)) return;
+    if (!k->bKeyDown && !(k->wVirtualKeyCode == VK_MENU && ch)) {
+        return;
+    }
     /* IMEやペーストでは仮想キーが0になるため、文字があれば文字を優先する。 */
     if (k->wVirtualKeyCode && k->bKeyDown) {
-        for (i = 0; i < sizeof map / sizeof map[0]; i++)
-            if (map[i].vk == k->wVirtualKeyCode) strcpy(sym, map[i].sym);
-        if (k->wVirtualKeyCode >= VK_F1 && k->wVirtualKeyCode <= VK_F24)
+        for (i = 0; i < sizeof map / sizeof map[0]; i++) {
+            if (map[i].vk == k->wVirtualKeyCode) {
+                strcpy(sym, map[i].sym);
+            }
+        }
+        if (k->wVirtualKeyCode >= VK_F1 && k->wVirtualKeyCode <= VK_F24) {
             sprintf(sym, "F%d", k->wVirtualKeyCode - VK_F1 + 1);
+        }
     } else if (ch == '\r' || ch == '\n') {
         strcpy(sym, "Return");
     } else if (ch == '\t') {
@@ -303,7 +382,9 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
         strcpy(sym, "BackSpace");
     }
     if (*sym) {
-        if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) strcpy(in->keysym, sym);
+        if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) {
+            strcpy(in->keysym, sym);
+        }
         return;
     }
     /* ConPTYはNUL文字(端末でのCtrl+Space)を、US配列でのCtrl+@にあたるキーに変換して渡す。 */
@@ -316,13 +397,17 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
     }
     /* 絵文字などは、サロゲートの前半と後半の間に文字の無いキーイベントが挟まることがある。
        前半を捨てないよう、ここで抜ける。 */
-    if (!ch && !isCtrl) return;
+    if (!ch && !isCtrl) {
+        return;
+    }
     if (ch >= 0xD800 && ch < 0xDC00) {
         highSurrogate = (wchar_t)ch;
         return;
     }
     if (ch >= 0xDC00 && ch < 0xE000) {
-        if (!highSurrogate) return;
+        if (!highSurrogate) {
+            return;
+        }
         ch = 0x10000 + (((unsigned)highSurrogate - 0xD800) << 10) + (ch - 0xDC00);
     }
     highSurrogate = 0;
@@ -331,11 +416,17 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
     } else if (isCtrl && ch < 32) {
         /* 制御文字になっているので、元のキーの文字へ戻す。 */
         WORD vk = k->wVirtualKeyCode;
-        if (vk >= 'A' && vk <= 'Z') ch = (unsigned)(vk - 'A' + 'a');
-        else if (vk) ch = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0x7FFF;
-        else if (ch) ch += ch < 27 ? 0x60 : 0x40;
+        if (vk >= 'A' && vk <= 'Z') {
+            ch = (unsigned)(vk - 'A' + 'a');
+        } else if (vk) {
+            ch = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0x7FFF;
+        } else if (ch) {
+            ch += ch < 27 ? 0x60 : 0x40;
+        }
     }
-    if (ch < 32) return;   /* Shift単体など、文字を持たないキー */
+    if (ch < 32) {
+        return;   /* Shift単体など、文字を持たないキー */
+    }
     if ((in = Push(TUI_IN_KEY, ctrl)) != NULL) {
         in->ch = ch;
         in->mods &= ~(unsigned)TUI_SHIFT;   /* Shiftは文字に反映済み(Linuxの端末と揃える) */
@@ -344,9 +435,11 @@ static void DecodeKey(const KEY_EVENT_RECORD *k)
 
 static void DecodeMouse(const MOUSE_EVENT_RECORD *m)
 {
-    static const struct { DWORD bit; int button; } map[] = {
-        {FROM_LEFT_1ST_BUTTON_PRESSED, 1}, {FROM_LEFT_2ND_BUTTON_PRESSED, 2}, {RIGHTMOST_BUTTON_PRESSED, 3}
-    };
+    static const struct {
+        DWORD bit;
+        int button;
+    } map[] = {{FROM_LEFT_1ST_BUTTON_PRESSED, 1}, {FROM_LEFT_2ND_BUTTON_PRESSED, 2}, {RIGHTMOST_BUTTON_PRESSED, 3}};
+
     CONSOLE_SCREEN_BUFFER_INFO info;
     int x = m->dwMousePosition.X, y = m->dwMousePosition.Y;
     TuiInput *in = NULL;
@@ -359,19 +452,34 @@ static void DecodeMouse(const MOUSE_EVENT_RECORD *m)
     }
     if (m->dwEventFlags & MOUSE_WHEELED) {
         in = Push(TUI_IN_WHEEL, m->dwControlKeyState);
-        if (in) { in->x = x; in->y = y; in->delta = (short)HIWORD(m->dwButtonState) > 0 ? 120 : -120; }
+        if (in) {
+            in->x = x;
+            in->y = y;
+            in->delta = (short)HIWORD(m->dwButtonState) > 0 ? 120 : -120;
+        }
         return;
     }
     if (m->dwEventFlags & MOUSE_MOVED) {
         in = Push(TUI_IN_MOTION, m->dwControlKeyState);
-        if (in) { in->x = x; in->y = y; }
+        if (in) {
+            in->x = x;
+            in->y = y;
+        }
         return;
     }
-    if (m->dwEventFlags & ~(DWORD)DOUBLE_CLICK) return;
+    if (m->dwEventFlags & ~(DWORD)DOUBLE_CLICK) {
+        return;
+    }
     for (i = 0; i < sizeof map / sizeof map[0]; i++) {
-        if (!((buttons ^ m->dwButtonState) & map[i].bit)) continue;
+        if (!((buttons ^ m->dwButtonState) & map[i].bit)) {
+            continue;
+        }
         in = Push(m->dwButtonState & map[i].bit ? TUI_IN_PRESS : TUI_IN_RELEASE, m->dwControlKeyState);
-        if (in) { in->x = x; in->y = y; in->button = map[i].button; }
+        if (in) {
+            in->x = x;
+            in->y = y;
+            in->button = map[i].button;
+        }
     }
     buttons = m->dwButtonState;
 }
@@ -389,12 +497,18 @@ static int Poll(TuiInput *result)
             Push(TUI_IN_RESIZE, 0);
             break;
         }
-        if (!GetNumberOfConsoleInputEvents(hIn, &n) || n == 0) return 0;
-        if (!ReadConsoleInputW(hIn, &rec, 1, &n) || n == 0) return 0;
+        if (!GetNumberOfConsoleInputEvents(hIn, &n) || n == 0) {
+            return 0;
+        }
+        if (!ReadConsoleInputW(hIn, &rec, 1, &n) || n == 0) {
+            return 0;
+        }
         if (rec.EventType == KEY_EVENT) {
             int i, count = rec.Event.KeyEvent.wRepeatCount;
             for (i = 0; i < count || i == 0; i++) {
-                if (i == 8) break;
+                if (i == 8) {
+                    break;
+                }
                 DecodeKey(&rec.Event.KeyEvent);
             }
         } else if (rec.EventType == MOUSE_EVENT) {
@@ -413,7 +527,9 @@ static int OpenClip(void)
 {
     int i;
     for (i = 0; i < 10; i++) {                   /* 他のアプリケーションが開いている間は失敗する */
-        if (OpenClipboard(NULL)) return 1;
+        if (OpenClipboard(NULL)) {
+            return 1;
+        }
         Sleep(10);
     }
     return 0;
@@ -427,23 +543,36 @@ static void SetClipboard(const char *s, size_t n)
     HGLOBAL g;
     wchar_t *p;
     int i, lf = 0;
-    if (!w) return;
-    if (len) MultiByteToWideChar(CP_UTF8, 0, s, (int)n, w, len);
-    for (i = 0; i < len; i++) lf += w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r');
-    if ((g = GlobalAlloc(GMEM_MOVEABLE, ((size_t)len + (size_t)lf + 1) * sizeof(wchar_t))) && (p = (wchar_t *)GlobalLock(g))) {
+    if (!w) {
+        return;
+    }
+    if (len) {
+        MultiByteToWideChar(CP_UTF8, 0, s, (int)n, w, len);
+    }
+    for (i = 0; i < len; i++) {
+        lf += w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r');
+    }
+    if ((g = GlobalAlloc(GMEM_MOVEABLE, ((size_t)len + (size_t)lf + 1) * sizeof(wchar_t))) &&
+        (p = (wchar_t *)GlobalLock(g))) {
         for (i = 0; i < len; i++) {
-            if (w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r')) *p++ = L'\r';
+            if (w[i] == L'\n' && (i == 0 || w[i - 1] != L'\r')) {
+                *p++ = L'\r';
+            }
             *p++ = w[i];
         }
         *p = 0;
         GlobalUnlock(g);
         if (OpenClip()) {
             EmptyClipboard();
-            if (SetClipboardData(CF_UNICODETEXT, g)) g = NULL;    /* 渡したものはOSが持つ */
+            if (SetClipboardData(CF_UNICODETEXT, g)) {
+                g = NULL;    /* 渡したものはOSが持つ */
+            }
             CloseClipboard();
         }
     }
-    if (g) GlobalFree(g);
+    if (g) {
+        GlobalFree(g);
+    }
     free(w);
 }
 
@@ -453,13 +582,19 @@ static char *GetClipboard(void)
     HANDLE h;
     const wchar_t *w;
     char *s = NULL;
-    if (!OpenClip()) return NULL;
+    if (!OpenClip()) {
+        return NULL;
+    }
     if ((h = GetClipboardData(CF_UNICODETEXT)) && (w = (const wchar_t *)GlobalLock(h))) {
         int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, NULL, 0, NULL, NULL);
         if (n > 0 && (s = (char *)malloc((size_t)n))) {
             char *p = s, *q = s;
             WideCharToMultiByte(CP_UTF8, 0, w, -1, s, n, NULL, NULL);
-            for (; *p; p++) if (!(*p == '\r' && p[1] == '\n')) *q++ = *p;
+            for (; *p; p++) {
+                if (!(*p == '\r' && p[1] == '\n')) {
+                    *q++ = *p;
+                }
+            }
             *q = 0;
         }
         GlobalUnlock(h);
@@ -476,13 +611,13 @@ static int Ambiguous(void)
     DWORD done;
     int width = 1;
     SetConsoleCursorPosition(hOut, home);
-    if (WriteConsoleW(hOut, L"\x2500", 1, &done, NULL) && GetConsoleScreenBufferInfo(hOut, &info))
+    if (WriteConsoleW(hOut, L"\x2500", 1, &done, NULL) && GetConsoleScreenBufferInfo(hOut, &info)) {
         width = info.dwCursorPosition.X == 2 ? 2 : 1;
+    }
     TuiVtOut_Add("\033[H\033[2K");
     Send();
     return width;
 }
 
-const TuiBackend tuiConsoleBackend = {
-    "console", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep_, SetClipboard, GetClipboard, Ambiguous, NULL
-};
+const TuiBackend tuiConsoleBackend = {"console", 1,     Start,        Stop,         Size,      TuiVtOut_Put, Flush,
+                                      Poll,      Beep_, SetClipboard, GetClipboard, Ambiguous, NULL};

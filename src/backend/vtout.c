@@ -34,9 +34,13 @@ static void Append(const char *s, size_t n)
     if (len + n > cap) {
         size_t want = cap ? cap * 2 : 4096;
         char *p;
-        while (want < len + n) want *= 2;
+        while (want < len + n) {
+            want *= 2;
+        }
         p = (char *)realloc(out, want);
-        if (!p) return;
+        if (!p) {
+            return;
+        }
         out = p;
         cap = want;
     }
@@ -44,7 +48,10 @@ static void Append(const char *s, size_t n)
     len += n;
 }
 
-void TuiVtOut_Add(const char *s) { Append(s, strlen(s)); }
+void TuiVtOut_Add(const char *s)
+{
+    Append(s, strlen(s));
+}
 
 const char *TuiVtOut_Take(size_t *n)
 {
@@ -55,10 +62,12 @@ const char *TuiVtOut_Take(size_t *n)
 
 /* ------------------------------------------------------------------ 色 */
 
+/* clang-format off */
 static const int ansi16[16] = {
     0x000000, 0xcd0000, 0x00cd00, 0xcdcd00, 0x0000ee, 0xcd00cd, 0x00cdcd, 0xe5e5e5,
     0x7f7f7f, 0xff0000, 0x00ff00, 0xffff00, 0x5c5cff, 0xff00ff, 0x00ffff, 0xffffff
 };
+/* clang-format on */
 
 static long Distance(int a, int b)
 {
@@ -82,14 +91,22 @@ static int CubeRgb(int i)
 /* RGBを端末の色番号へ減色する。256色では、端末の設定に左右されない16番以降を使う。 */
 static int Nearest(int rgb)
 {
-    static struct { int rgb, colors, index; } cache[256];
+    static struct {
+        int rgb, colors, index;
+    } cache[256];
+
     unsigned slot = ((unsigned)rgb * 2654435761u >> 24) & 255;
     int i, lo = colorCount >= 256 ? 16 : 0, best = 0;
     long d, bestD = -1;
-    if (cache[slot].colors == colorCount && cache[slot].rgb == rgb) return cache[slot].index;
+    if (cache[slot].colors == colorCount && cache[slot].rgb == rgb) {
+        return cache[slot].index;
+    }
     for (i = lo; i < colorCount; i++) {
         d = Distance(rgb, lo ? CubeRgb(i) : ansi16[i]);
-        if (bestD < 0 || d < bestD) { bestD = d; best = i; }
+        if (bestD < 0 || d < bestD) {
+            bestD = d;
+            best = i;
+        }
     }
     cache[slot].rgb = rgb;
     cache[slot].colors = colorCount;
@@ -101,28 +118,45 @@ static void AddColor(int rgb, int base)
 {
     char buf[32];
     int i;
-    if (rgb < 0 || !colorCount) return;
+    if (rgb < 0 || !colorCount) {
+        return;
+    }
     if (colorCount >= VT_TRUECOLOR) {
         sprintf(buf, ";%d;2;%d;%d;%d", base + 8, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
     } else {
         i = Nearest(rgb);
-        if (colorCount >= 256) sprintf(buf, ";%d;5;%d", base + 8, i);
-        else sprintf(buf, ";%d", i < 8 ? base + i : base + 60 + i - 8);
+        if (colorCount >= 256) {
+            sprintf(buf, ";%d;5;%d", base + 8, i);
+        } else {
+            sprintf(buf, ";%d", i < 8 ? base + i : base + 60 + i - 8);
+        }
     }
     TuiVtOut_Add(buf);
 }
 
 static void SetStyle(const TuiCell *c)
 {
-    if (styleKnown && style.attr == c->attr && style.fg == c->fg && style.bg == c->bg) return;
+    if (styleKnown && style.attr == c->attr && style.fg == c->fg && style.bg == c->bg) {
+        return;
+    }
     style = *c;
     styleKnown = 1;
     TuiVtOut_Add("\033[0");
-    if (c->attr & TUI_BOLD) TuiVtOut_Add(";1");
-    if (c->attr & TUI_DIM) TuiVtOut_Add(";2");
-    if (c->attr & TUI_ITALIC) TuiVtOut_Add(";3");
-    if (c->attr & TUI_UNDERLINE) TuiVtOut_Add(";4");
-    if (c->attr & TUI_REVERSE) TuiVtOut_Add(";7");
+    if (c->attr & TUI_BOLD) {
+        TuiVtOut_Add(";1");
+    }
+    if (c->attr & TUI_DIM) {
+        TuiVtOut_Add(";2");
+    }
+    if (c->attr & TUI_ITALIC) {
+        TuiVtOut_Add(";3");
+    }
+    if (c->attr & TUI_UNDERLINE) {
+        TuiVtOut_Add(";4");
+    }
+    if (c->attr & TUI_REVERSE) {
+        TuiVtOut_Add(";7");
+    }
     AddColor(c->fg, 30);
     AddColor(c->bg, 40);
     TuiVtOut_Add("m");
@@ -132,12 +166,24 @@ static void SetStyle(const TuiCell *c)
 
 static char Ascii(unsigned int ch)
 {
-    if (ch < 0x80) return (char)ch;
-    if (ch == 0x2500 || ch == 0x2550 || ch == 0x2504) return '-';
-    if (ch == 0x2502 || ch == 0x2551 || ch == 0x2506) return '|';
-    if (ch >= 0x2500 && ch < 0x2580) return '+';
-    if (ch >= 0x2580 && ch < 0x25A0) return '#';
-    if (ch >= 0x2800 && ch < 0x2900) return '.';
+    if (ch < 0x80) {
+        return (char)ch;
+    }
+    if (ch == 0x2500 || ch == 0x2550 || ch == 0x2504) {
+        return '-';
+    }
+    if (ch == 0x2502 || ch == 0x2551 || ch == 0x2506) {
+        return '|';
+    }
+    if (ch >= 0x2500 && ch < 0x2580) {
+        return '+';
+    }
+    if (ch >= 0x2580 && ch < 0x25A0) {
+        return '#';
+    }
+    if (ch >= 0x2800 && ch < 0x2900) {
+        return '.';
+    }
     return '?';
 }
 
@@ -170,10 +216,15 @@ void TuiVtOut_Put(int x, int y, const TuiCell *c, int n)
     }
     curX = curY = -2;
     for (i = 0; i < n; i++) {
-        if (c[i].width == 0) continue;
+        if (c[i].width == 0) {
+            continue;
+        }
         if (!known) {
-            if (i) sprintf(buf, "\033[%dG", x + i + 1);
-            else sprintf(buf, "\033[%d;%dH", y + 1, x + 1);
+            if (i) {
+                sprintf(buf, "\033[%dG", x + i + 1);
+            } else {
+                sprintf(buf, "\033[%d;%dH", y + 1, x + 1);
+            }
             TuiVtOut_Add(buf);
         }
         SetStyle(&c[i]);
@@ -191,7 +242,9 @@ static void Synchronize(void)
 {
     static const char begin[] = "\033[?2026h";
     size_t n = sizeof begin - 1;
-    if (!len) return;
+    if (!len) {
+        return;
+    }
     TuiVtOut_Add("\033[?2026l");
     TuiVtOut_Add(begin);                          /* 場所を確保してから、先頭へ移す */
     memmove(out + n, out, len - n);
@@ -201,7 +254,9 @@ static void Synchronize(void)
 void TuiVtOut_Flush(int cx, int cy)
 {
     char buf[40];
-    if (cx < 0) cx = cy = -1;
+    if (cx < 0) {
+        cx = cy = -1;
+    }
     if (cx != curX || cy != curY) {
         if (cx >= 0) {
             sprintf(buf, "\033[%d;%dH\033[?25h", cy + 1, cx + 1);
@@ -222,8 +277,12 @@ char *TuiVtOut_Clipboard(const char *s, size_t n, size_t *len)
     const unsigned char *u = (const unsigned char *)s;
     char *out, *p;
     size_t i;
-    if (n > 1024 * 1024) return NULL;              /* 端末が受け付けないことが多い */
-    if (!(out = (char *)malloc(16 + (n + 2) / 3 * 4))) return NULL;
+    if (n > 1024 * 1024) {
+        return NULL;              /* 端末が受け付けないことが多い */
+    }
+    if (!(out = (char *)malloc(16 + (n + 2) / 3 * 4))) {
+        return NULL;
+    }
     p = out + sprintf(out, "\033]52;c;");
     for (i = 0; i + 2 < n; i += 3) {
         *p++ = digits[u[i] >> 2];

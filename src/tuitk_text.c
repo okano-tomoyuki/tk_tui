@@ -4,7 +4,9 @@
 
 static int Decode3(const unsigned char *u, unsigned int *cp)
 {
-    if ((u[1] & 0xC0) != 0x80 || (u[2] & 0xC0) != 0x80) return 0;
+    if ((u[1] & 0xC0) != 0x80 || (u[2] & 0xC0) != 0x80) {
+        return 0;
+    }
     *cp = (u[0] & 0x0Fu) << 12 | (u[1] & 0x3Fu) << 6 | (u[2] & 0x3Fu);
     return 1;
 }
@@ -20,21 +22,23 @@ int TuiUtf_Next(const char *s, const char *end, unsigned int *cp)
     unsigned int lo;
 
     *cp = u[0];
-    if (u[0] < 0x80) return 1;
+    if (u[0] < 0x80) {
+        return 1;
+    }
     if (u[0] >= 0xC0 && u[0] < 0xE0 && n >= 2 && (u[1] & 0xC0) == 0x80) {
         *cp = (u[0] & 0x1Fu) << 6 | (u[1] & 0x3Fu);
         return 2;
     }
     if (u[0] >= 0xE0 && u[0] < 0xF0 && n >= 3 && Decode3(u, cp)) {
-        if (*cp >= 0xD800 && *cp < 0xDC00 && n >= 6 && (u[3] & 0xF0) == 0xE0
-            && Decode3(u + 3, &lo) && lo >= 0xDC00 && lo < 0xE000) {
+        if (*cp >= 0xD800 && *cp < 0xDC00 && n >= 6 && (u[3] & 0xF0) == 0xE0 && Decode3(u + 3, &lo) && lo >= 0xDC00 &&
+            lo < 0xE000) {
             *cp = 0x10000 + ((*cp - 0xD800) << 10) + (lo - 0xDC00);
             return 6;
         }
         return 3;
     }
-    if (u[0] >= 0xF0 && u[0] < 0xF8 && n >= 4 && (u[1] & 0xC0) == 0x80
-        && (u[2] & 0xC0) == 0x80 && (u[3] & 0xC0) == 0x80) {
+    if (u[0] >= 0xF0 && u[0] < 0xF8 && n >= 4 && (u[1] & 0xC0) == 0x80 && (u[2] & 0xC0) == 0x80 &&
+        (u[3] & 0xC0) == 0x80) {
         *cp = (u[0] & 7u) << 18 | (u[1] & 0x3Fu) << 12 | (u[2] & 0x3Fu) << 6 | (u[3] & 0x3Fu);
         return 4;
     }
@@ -45,8 +49,9 @@ int TuiUtf_Next(const char *s, const char *end, unsigned int *cp)
 int TuiUtf_Encode(unsigned int cp, char *b)
 {
     int n = 0;
-    if (cp < 0x80) b[n++] = (char)cp;
-    else if (cp < 0x800) {
+    if (cp < 0x80) {
+        b[n++] = (char)cp;
+    } else if (cp < 0x800) {
         b[n++] = (char)(0xC0 | cp >> 6);
         b[n++] = (char)(0x80 | (cp & 0x3F));
     } else if (cp < 0x10000) {
@@ -68,7 +73,10 @@ int TuiUtf_Count(const char *s)
     const char *end = s + strlen(s);
     unsigned int cp;
     int n = 0;
-    while (s < end) { s += TuiUtf_Next(s, end, &cp); n++; }
+    while (s < end) {
+        s += TuiUtf_Next(s, end, &cp);
+        n++;
+    }
     return n;
 }
 
@@ -76,20 +84,28 @@ const char *TuiUtf_At(const char *s, int index)
 {
     const char *end = s + strlen(s);
     unsigned int cp;
-    while (s < end && index-- > 0) s += TuiUtf_Next(s, end, &cp);
+    while (s < end && index-- > 0) {
+        s += TuiUtf_Next(s, end, &cp);
+    }
     return s;
 }
 
-typedef struct Range { unsigned int lo, hi; } Range;
+typedef struct Range {
+    unsigned int lo, hi;
+} Range;
 
 static int InRanges(const Range *r, int n, unsigned int cp)
 {
     int lo = 0, hi = n - 1;
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
-        if (cp < r[mid].lo) hi = mid - 1;
-        else if (cp > r[mid].hi) lo = mid + 1;
-        else return 1;
+        if (cp < r[mid].lo) {
+            hi = mid - 1;
+        } else if (cp > r[mid].hi) {
+            lo = mid + 1;
+        } else {
+            return 1;
+        }
     }
     return 0;
 }
@@ -97,12 +113,20 @@ static int InRanges(const Range *r, int n, unsigned int cp)
 /* 曖昧な幅(East Asian Ambiguous)の文字の幅。端末に合わせて1か2(TuiUtf_SetAmbiguous) */
 static int ambiguous = 1;
 
-void TuiUtf_SetAmbiguous(int width) { ambiguous = width == 2 ? 2 : 1; }
-int  TuiUtf_Ambiguous(void) { return ambiguous; }
+void TuiUtf_SetAmbiguous(int width)
+{
+    ambiguous = width == 2 ? 2 : 1;
+}
+
+int TuiUtf_Ambiguous(void)
+{
+    return ambiguous;
+}
 
 /* 曖昧な幅の文字か。表はUnicode 15.0のEastAsianWidth.txtの"A"から、結合文字などを除いたもの。 */
 int TuiUtf_IsAmbiguous(unsigned int cp)
 {
+    /* clang-format off */
     static const Range table[] = {
         {0x00B0, 0x00B4}, {0x00B6, 0x00BA}, {0x00BC, 0x00BF}, {0x00C6, 0x00C6}, {0x00D0, 0x00D0},
         {0x00D7, 0x00D8}, {0x00DE, 0x00E1}, {0x00E6, 0x00E6}, {0x00E8, 0x00EA}, {0x00EC, 0x00ED},
@@ -140,6 +164,7 @@ int TuiUtf_IsAmbiguous(unsigned int cp)
         {0x1F130, 0x1F169}, {0x1F170, 0x1F18D}, {0x1F18F, 0x1F190}, {0x1F19B, 0x1F1AC}, {0xF0000, 0xFFFFD},
         {0x100000, 0x10FFFD}
     };
+    /* clang-format on */
     return cp >= 0xA1 && InRanges(table, (int)(sizeof table / sizeof table[0]), cp);
 }
 
@@ -151,6 +176,7 @@ int TuiUtf_IsAmbiguous(unsigned int cp)
  */
 int TuiUtf_CharWidth(unsigned int cp)
 {
+    /* clang-format off */
     static const Range zero[] = {
         {0x0300, 0x036F}, {0x0483, 0x0489}, {0x0591, 0x05BD}, {0x0610, 0x061A},
         {0x064B, 0x065F}, {0x0E31, 0x0E31}, {0x0E34, 0x0E3A}, {0x0E47, 0x0E4E},
@@ -159,6 +185,8 @@ int TuiUtf_CharWidth(unsigned int cp)
         {0xFE00, 0xFE0F}, {0xFE20, 0xFE2F}, {0xFEFF, 0xFEFF}, {0x1F3FB, 0x1F3FF},
         {0xE0001, 0xE007F}, {0xE0100, 0xE01EF}
     };
+    /* clang-format on */
+    /* clang-format off */
     static const Range wide[] = {
         {0x1100, 0x115F}, {0x231A, 0x231B}, {0x2329, 0x232A}, {0x23E9, 0x23EC},
         {0x23F0, 0x23F0}, {0x23F3, 0x23F3}, {0x25FD, 0x25FE}, {0x2614, 0x2615},
@@ -182,21 +210,30 @@ int TuiUtf_CharWidth(unsigned int cp)
         {0x1F7E0, 0x1F7EB}, {0x1F90C, 0x1F93A}, {0x1F93C, 0x1F945}, {0x1F947, 0x1FAFF},
         {0x20000, 0x3FFFD}
     };
-    if (cp < 0x300) return ambiguous == 2 && TuiUtf_IsAmbiguous(cp) ? 2 : 1;
-    if (InRanges(zero, (int)(sizeof zero / sizeof zero[0]), cp)) return 0;
-    if (InRanges(wide, (int)(sizeof wide / sizeof wide[0]), cp)) return 2;
+    /* clang-format on */
+    if (cp < 0x300) {
+        return ambiguous == 2 && TuiUtf_IsAmbiguous(cp) ? 2 : 1;
+    }
+    if (InRanges(zero, (int)(sizeof zero / sizeof zero[0]), cp)) {
+        return 0;
+    }
+    if (InRanges(wide, (int)(sizeof wide / sizeof wide[0]), cp)) {
+        return 2;
+    }
     return ambiguous == 2 && TuiUtf_IsAmbiguous(cp) ? 2 : 1;
 }
 
 /* 幅0の文字のうち、前の文字に重ねて表示するもの(アクセントや濁点など)。絵文字をつなぐものは捨てる */
 int TuiUtf_IsCombining(unsigned int cp)
 {
+    /* clang-format off */
     static const Range dropped[] = {
         {0x200B, 0x200F}, {0x202A, 0x202E}, {0x2060, 0x2064}, {0xFE00, 0xFE0F}, {0xFEFF, 0xFEFF},
         {0x1F3FB, 0x1F3FF}, {0xE0001, 0xE007F}, {0xE0100, 0xE01EF}
     };
-    return cp >= 0x300 && TuiUtf_CharWidth(cp) == 0
-        && !InRanges(dropped, (int)(sizeof dropped / sizeof dropped[0]), cp);
+    /* clang-format on */
+    return cp >= 0x300 && TuiUtf_CharWidth(cp) == 0 &&
+           !InRanges(dropped, (int)(sizeof dropped / sizeof dropped[0]), cp);
 }
 
 /* 分けて書いた濁点・半濁点(U+3099、U+309A)を前のかなと合わせた文字。合わせられなければ0。表はNFCから作った */
@@ -217,15 +254,20 @@ unsigned int TuiUtf_Compose(unsigned int base, unsigned int mark)
         {0x30CF, 0x309A, 0x30D1}, {0x30D2, 0x3099, 0x30D3}, {0x30D2, 0x309A, 0x30D4}, {0x30D5, 0x3099, 0x30D6},
         {0x30D5, 0x309A, 0x30D7}, {0x30D8, 0x3099, 0x30D9}, {0x30D8, 0x309A, 0x30DA}, {0x30DB, 0x3099, 0x30DC},
         {0x30DB, 0x309A, 0x30DD}, {0x30EF, 0x3099, 0x30F7}, {0x30F0, 0x3099, 0x30F8}, {0x30F1, 0x3099, 0x30F9},
-        {0x30F2, 0x3099, 0x30FA}, {0x30FD, 0x3099, 0x30FE}
-    };
+        {0x30F2, 0x3099, 0x30FA}, {0x30FD, 0x3099, 0x30FE}};
     int lo = 0, hi = (int)(sizeof table / sizeof table[0]) - 1;
-    if (mark != 0x3099 && mark != 0x309A) return 0;
+    if (mark != 0x3099 && mark != 0x309A) {
+        return 0;
+    }
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
-        if (table[mid][0] < base || (table[mid][0] == base && table[mid][1] < mark)) lo = mid + 1;
-        else if (table[mid][0] > base || table[mid][1] > mark) hi = mid - 1;
-        else return table[mid][2];
+        if (table[mid][0] < base || (table[mid][0] == base && table[mid][1] < mark)) {
+            lo = mid + 1;
+        } else if (table[mid][0] > base || table[mid][1] > mark) {
+            hi = mid - 1;
+        } else {
+            return table[mid][2];
+        }
     }
     return 0;
 }
@@ -253,7 +295,9 @@ static void AddLine(TextLayout *tl, int *cap, const char *s, const char *e)
     ln->s = s;
     ln->bytes = (int)(e - s);
     ln->width = TuiUtf_Width(s, ln->bytes);
-    if (ln->width > tl->width) tl->width = ln->width;
+    if (ln->width > tl->width) {
+        tl->width = ln->width;
+    }
 }
 
 void TuiText_Layout(TextLayout *tl, const char *s, int wrap)
@@ -263,7 +307,9 @@ void TuiText_Layout(TextLayout *tl, const char *s, int wrap)
 
     tl->lines = NULL;
     tl->count = tl->width = 0;
-    if (!*s) return;
+    if (!*s) {
+        return;
+    }
     while (p < end) {
         unsigned int cp;
         int n = TuiUtf_Next(p, end, &cp), cw = TuiUtf_CharWidth(cp);
@@ -289,7 +335,9 @@ void TuiText_Layout(TextLayout *tl, const char *s, int wrap)
             space = NULL;
             continue;
         }
-        if (cp == ' ') space = p;
+        if (cp == ' ') {
+            space = p;
+        }
         width += cw;
         p += n;
     }
@@ -298,7 +346,9 @@ void TuiText_Layout(TextLayout *tl, const char *s, int wrap)
 
 void TuiText_Free(TextLayout *tl)
 {
-    if (tl->lines) ckfree((char *)tl->lines);
+    if (tl->lines) {
+        ckfree((char *)tl->lines);
+    }
     tl->lines = NULL;
     tl->count = tl->width = 0;
 }

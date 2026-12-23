@@ -4,6 +4,7 @@
 #   make test       自動テストを実行する
 #   make python     Pythonのtkinterを端末に表示するパッケージを作る(make python-testでテスト)
 #   make wheel      pipで入れられるパッケージをdist/に作る
+#   make format     Cのソースをclang-formatで整える(make format-checkで確かめるだけ)
 #   make SAN=1      AddressSanitizer / UndefinedBehaviorSanitizer付き(出力先はbuild/make-san)
 #
 # Windowsでは MSYS2 の mingw64 シェルから同じ手順で使う。
@@ -99,9 +100,25 @@ $(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
 	@mkdir -p $(PY_OUT)
 	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(EXT_LIBS)
 
+# 整形の結果はclang-formatの版で変わるので、版を固定する。pip install clang-format==$(CLANG_FORMAT_VERSION)で入る。
+# 整形しないファイルは.clang-format-ignoreに書く。
+CLANG_FORMAT ?= clang-format
+CLANG_FORMAT_VERSION = 23.1.8
+FORMAT_SRC = $(shell git ls-files '*.c' '*.h')
+
+format: format-version
+	$(CLANG_FORMAT) -i $(FORMAT_SRC)
+
+format-check: format-version
+	$(CLANG_FORMAT) --dry-run -Werror $(FORMAT_SRC)
+
+format-version:
+	@$(CLANG_FORMAT) --version | grep -q 'version $(CLANG_FORMAT_VERSION)\b' || \
+	  { echo "clang-format $(CLANG_FORMAT_VERSION) is required: pip install clang-format==$(CLANG_FORMAT_VERSION)" >&2; exit 1; }
+
 clean:
 	rm -rf $(BUILD) build/python dist
 
 -include $(OBJ:.o=.d) $(BUILD)/app/tuish.d $(BUILD)/example/hello.d
 
-.PHONY: all test clean python python-test wheel snapshot-update snapshot-html
+.PHONY: all test clean python python-test wheel format format-check format-version snapshot-update snapshot-html

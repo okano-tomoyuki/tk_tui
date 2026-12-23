@@ -19,11 +19,11 @@ int TuiPlatform_TermSize(int *w, int *h);
  * 端末から入力があるか画面サイズが変わったとき、Tclのイベントループからready()を呼ぶ。
  * バックエンドの起動前に呼ぶこと。
  */
-int  TuiPlatform_WatchInput(void (*ready)(void));
+int TuiPlatform_WatchInput(void (*ready)(void));
 void TuiPlatform_UnwatchInput(void);
 
 /* 推測されにくい乱数でbufを埋める。成功で1。 */
-int  TuiPlatform_Random(unsigned char *buf, size_t n);
+int TuiPlatform_Random(unsigned char *buf, size_t n);
 
 /* ---- ここから下はPOSIXだけ(backend_ansi.cが使う) ---- */
 
@@ -31,17 +31,17 @@ int  TuiPlatform_Random(unsigned char *buf, size_t n);
  * 端末を1文字ずつ読める状態にし、enterを送る。終わるときはleaveを送って元に戻す。
  * 異常終了や一時停止の前にも元に戻すので、leaveは閉じるまで有効な文字列であること。
  */
-int  TuiPlatform_OpenTerminal(const char *enter, const char *leave);   /* 成功で1 */
+int TuiPlatform_OpenTerminal(const char *enter, const char *leave);   /* 成功で1 */
 void TuiPlatform_CloseTerminal(void);
 
 /* 1バイト読む。waitミリ秒まで待つ。読めたら1、無ければ0、端末が閉じられていれば-1。 */
-int  TuiPlatform_ReadTerminal(unsigned char *b, int wait);
+int TuiPlatform_ReadTerminal(unsigned char *b, int wait);
 void TuiPlatform_WriteTerminal(const char *s, size_t n);
 
 /* 前回呼んだ後に、一時停止から戻っていれば1。画面は描き直しが要る。 */
-int  TuiPlatform_TerminalResumed(void);
+int TuiPlatform_TerminalResumed(void);
 
 /* 端末の文字コードがUTF-8とみなせれば1。 */
-int  TuiPlatform_IsUtf8(void);
+int TuiPlatform_IsUtf8(void);
 
 #endif

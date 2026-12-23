@@ -1,0 +1,37 @@
+# Cのソースの書式。make formatで整え、make format-checkで確かめる。
+# 整形の結果は版で変わるので、clang-formatの版を固定する(Makefileのformatの説明を参照)。
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+ColumnLimit: 120
+UseTab: Never
+
+# 関数の{は次の行、それ以外(if、struct、switchなど)は同じ行
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterFunction: true
+
+# 1行に1文とし、if・else・for・whileの本体には必ず{}を付ける(デバッガで止めやすくするため)
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortBlocksOnASingleLine: Never
+SeparateDefinitionBlocks: Always
+InsertBraces: true
+
+IndentCaseLabels: false
+PointerAlignment: Right
+AlignTrailingComments:
+  Kind: Leave
+  OverEmptyLines: 0
+AlignConsecutiveMacros: None
+SpacesBeforeTrailingComments: 1
+IndentPPDirectives: AfterHash
+PPIndentWidth: 2
+
+# 表のように並べた初期化子やマクロは /* clang-format off */ と /* clang-format on */ で囲む。
+# #includeの順は変えない(tuitk_int.hなど、順に意味があるものがある)
+SortIncludes: Never
+ReflowComments: false

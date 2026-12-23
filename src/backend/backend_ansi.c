@@ -13,33 +13,55 @@
 
 /* ボタンを押していない間の移動(1003)に対応しない端末では、ドラッグ中の移動(1002)だけになる。 */
 #define ENTER "\033[?1049h\033[2J\033[?25l\033[?7l\033[?1002h\033[?1003h\033[?1006h\033[?2004h\033[>1u\033[>4;2m"
-#define LEAVE "\033[>4m\033[<u\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h\033[?1049l"
+#define LEAVE                                                                                                          \
+    "\033[>4m\033[<u\033[?2004l\033[?1006l\033[?1003l\033[?1002l\033[0m\033[2J\033[H\033[?7h\033[?25h\033[?1049l"
 
 /* Escで始まる並びの、続きを待つ時間(ミリ秒)。 */
 #define ESC_DELAY 25
 
 static int scrW, scrH;
 
-static int StartsWith(const char *s, const char *prefix) { return strncmp(s, prefix, strlen(prefix)) == 0; }
+static int StartsWith(const char *s, const char *prefix)
+{
+    return strncmp(s, prefix, strlen(prefix)) == 0;
+}
 
 /* 端末の色数。分からなければ16。 */
 static int Colors(const char *term)
 {
     const char *s = getenv("TUITK_COLORS"), *ct = getenv("COLORTERM");
     if (s && *s) {
-        if (strcmp(s, "truecolor") == 0) return VT_TRUECOLOR;
-        if (strcmp(s, "256") == 0) return 256;
-        if (strcmp(s, "16") == 0) return 16;
-        if (strcmp(s, "8") == 0) return 8;
-        if (strcmp(s, "0") == 0) return 0;
+        if (strcmp(s, "truecolor") == 0) {
+            return VT_TRUECOLOR;
+        }
+        if (strcmp(s, "256") == 0) {
+            return 256;
+        }
+        if (strcmp(s, "16") == 0) {
+            return 16;
+        }
+        if (strcmp(s, "8") == 0) {
+            return 8;
+        }
+        if (strcmp(s, "0") == 0) {
+            return 0;
+        }
     }
-    if (strstr(term, "direct")) return VT_TRUECOLOR;
+    if (strstr(term, "direct")) {
+        return VT_TRUECOLOR;
+    }
     /* GNU screenは24ビットの指定を読み誤る。tmuxは、外側の端末に合わせて減色する。 */
     if (!StartsWith(term, "screen") || getenv("TMUX")) {
-        if (ct && (strcmp(ct, "truecolor") == 0 || strcmp(ct, "24bit") == 0)) return VT_TRUECOLOR;
-        if (getenv("WT_SESSION")) return VT_TRUECOLOR;          /* Windows Terminal */
+        if (ct && (strcmp(ct, "truecolor") == 0 || strcmp(ct, "24bit") == 0)) {
+            return VT_TRUECOLOR;
+        }
+        if (getenv("WT_SESSION")) {
+            return VT_TRUECOLOR;          /* Windows Terminal */
+        }
     }
-    if (strstr(term, "256color")) return 256;
+    if (strstr(term, "256color")) {
+        return 256;
+    }
     return StartsWith(term, "vt") ? 0 : 16;
 }
 
@@ -47,7 +69,9 @@ static void Send(void)
 {
     size_t n;
     const char *s = TuiVtOut_Take(&n);
-    if (n) TuiPlatform_WriteTerminal(s, n);
+    if (n) {
+        TuiPlatform_WriteTerminal(s, n);
+    }
 }
 
 static int Start(char *err, size_t errlen)
@@ -66,7 +90,10 @@ static int Start(char *err, size_t errlen)
         snprintf(err, errlen, "cannot change the terminal settings");
         return -1;
     }
-    if (!TuiPlatform_TermSize(&scrW, &scrH)) { scrW = 80; scrH = 24; }
+    if (!TuiPlatform_TermSize(&scrW, &scrH)) {
+        scrW = 80;
+        scrH = 24;
+    }
     TuiVtIn_Reset();
     TuiVtOut_Init(Colors(term), TuiPlatform_IsUtf8());
     return 0;
@@ -102,8 +129,12 @@ static int Poll(TuiInput *in)
         unsigned char b;
         int w, h, got, resumed = TuiPlatform_TerminalResumed();
         if ((TuiPlatform_TermSize(&w, &h) && (w != scrW || h != scrH)) || resumed) {
-            if (resumed) TuiVtOut_Init(Colors(getenv("TERM") ? getenv("TERM") : ""), TuiPlatform_IsUtf8());
-            else { scrW = w; scrH = h; }
+            if (resumed) {
+                TuiVtOut_Init(Colors(getenv("TERM") ? getenv("TERM") : ""), TuiPlatform_IsUtf8());
+            } else {
+                scrW = w;
+                scrH = h;
+            }
             memset(in, 0, sizeof *in);
             in->type = TUI_IN_RESIZE;                /* 全体を描き直す */
             return 1;
@@ -111,10 +142,16 @@ static int Poll(TuiInput *in)
         /* 1バイトずつ読む。残りを端末側に置いておくと、処理の途中で別のイベントループに
            入っても(ダイアログなど)、Tclが入力の到着に気付ける。 */
         got = TuiPlatform_ReadTerminal(&b, TuiVtIn_Waiting() ? ESC_DELAY : 0);
-        if (got < 0) exit(1);                        /* 端末が閉じられた */
-        if (got) TuiVtIn_Feed(b);
-        else if (TuiVtIn_Waiting()) TuiVtIn_Timeout();
-        else return 0;
+        if (got < 0) {
+            exit(1);                        /* 端末が閉じられた */
+        }
+        if (got) {
+            TuiVtIn_Feed(b);
+        } else if (TuiVtIn_Waiting()) {
+            TuiVtIn_Timeout();
+        } else {
+            return 0;
+        }
     }
     return 1;
 }
@@ -129,7 +166,9 @@ static int Poll(TuiInput *in)
 static void Pass(const char *s, int n)
 {
     int i;
-    for (i = 0; i < n; i++) TuiVtIn_Feed((unsigned char)s[i]);
+    for (i = 0; i < n; i++) {
+        TuiVtIn_Feed((unsigned char)s[i]);
+    }
 }
 
 static int Ambiguous(void)
@@ -138,11 +177,16 @@ static int Ambiguous(void)
     int n = 0, width = 1, row, col, budget = 256;
     unsigned char b;
     static const char probe[] = "\033[H\342\224\200\033[6n", erase[] = "\033[H\033[2K";
-    if (!TuiPlatform_IsUtf8()) return 1;
+    if (!TuiPlatform_IsUtf8()) {
+        return 1;
+    }
     TuiPlatform_WriteTerminal(probe, sizeof probe - 1);
     /* 待つのは1バイトごとにPROBE_WAITまで。キーを押し続けられても終わるよう、読む量にも上限を置く */
     while (budget-- > 0 && TuiPlatform_ReadTerminal(&b, PROBE_WAIT) > 0) {
-        if (n == 0 && b != 0x1B) { Pass((const char *)&b, 1); continue; }
+        if (n == 0 && b != 0x1B) {
+            Pass((const char *)&b, 1);
+            continue;
+        }
         reply[n++] = (char)b;
         reply[n] = 0;
         /* ESC [ の後が数字と";"と"R"でなければ、返事ではない(キーや貼り付け) */
@@ -151,7 +195,9 @@ static int Ambiguous(void)
             n = 0;
             continue;
         }
-        if (b != 'R' && n < (int)sizeof reply - 1) continue;
+        if (b != 'R' && n < (int)sizeof reply - 1) {
+            continue;
+        }
         if (sscanf(reply, "\033[%d;%dR", &row, &col) == 2) {
             width = col == 3 ? 2 : 1;
             n = 0;
@@ -170,11 +216,12 @@ static void SetClipboard(const char *s, size_t n)
 {
     size_t len;
     char *seq = TuiVtOut_Clipboard(s, n, &len);
-    if (!seq) return;
+    if (!seq) {
+        return;
+    }
     TuiPlatform_WriteTerminal(seq, len);
     free(seq);
 }
 
-const TuiBackend tuiAnsiBackend = {
-    "ansi", 1, Start, Stop, Size, TuiVtOut_Put, Flush, Poll, Beep, SetClipboard, NULL, Ambiguous, NULL
-};
+const TuiBackend tuiAnsiBackend = {"ansi", 1,    Start,        Stop, Size,      TuiVtOut_Put, Flush,
+                                   Poll,   Beep, SetClipboard, NULL, Ambiguous, NULL};

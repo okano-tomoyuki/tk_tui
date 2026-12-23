@@ -10,8 +10,15 @@
 
 static App *current;   /* 端末は1つしか無いため、画面を持つAppもプロセスに1つ */
 
-App *TuiApp_Current(void) { return current; }
-App *TuiApp_Get(Tcl_Interp *interp) { return (App *)Tcl_GetAssocData(interp, ASSOC_KEY, NULL); }
+App *TuiApp_Current(void)
+{
+    return current;
+}
+
+App *TuiApp_Get(Tcl_Interp *interp)
+{
+    return (App *)Tcl_GetAssocData(interp, ASSOC_KEY, NULL);
+}
 
 /* ---------------------------------------------------------------- 再描画 */
 
@@ -19,22 +26,36 @@ App *TuiApp_Get(Tcl_Interp *interp) { return (App *)Tcl_GetAssocData(interp, ASS
 static void ClipSlave(Win *c, int *x0, int *y0, int *x1, int *y1)
 {
     int r[4], x, y;
-    if (c->mgr != MGR_CONTAINER || !c->master->container->clip) return;
+    if (c->mgr != MGR_CONTAINER || !c->master->container->clip) {
+        return;
+    }
     c->master->container->clip(c->master, r);
     TuiWin_RootPos(c->master, &x, &y);
-    if (*x0 < x + r[0]) *x0 = x + r[0];
-    if (*y0 < y + r[1]) *y0 = y + r[1];
-    if (*x1 > x + r[2]) *x1 = x + r[2];
-    if (*y1 > y + r[3]) *y1 = y + r[3];
+    if (*x0 < x + r[0]) {
+        *x0 = x + r[0];
+    }
+    if (*y0 < y + r[1]) {
+        *y0 = y + r[1];
+    }
+    if (*x1 > x + r[2]) {
+        *x1 = x + r[2];
+    }
+    if (*y1 > y + r[3]) {
+        *y1 = y + r[3];
+    }
 }
 
 static void DrawWin(Win *w, Draw *d)
 {
     Win *c;
-    if (w->wc->display) w->wc->display(w, d);
+    if (w->wc->display) {
+        w->wc->display(w, d);
+    }
     for (c = w->firstChild; c; c = c->next) {
         Draw cd;
-        if ((c->flags & WF_TOPLEVEL) || !(c->flags & WF_MAPPED)) continue;
+        if ((c->flags & WF_TOPLEVEL) || !(c->flags & WF_MAPPED)) {
+            continue;
+        }
         cd.ox = d->ox + c->x;
         cd.oy = d->oy + c->y;
         cd.x0 = cd.ox > d->x0 ? cd.ox : d->x0;
@@ -42,7 +63,9 @@ static void DrawWin(Win *w, Draw *d)
         cd.x1 = cd.ox + c->w < d->x1 ? cd.ox + c->w : d->x1;
         cd.y1 = cd.oy + c->h < d->y1 ? cd.oy + c->h : d->y1;
         ClipSlave(c, &cd.x0, &cd.y0, &cd.x1, &cd.y1);
-        if (cd.x0 < cd.x1 && cd.y0 < cd.y1) DrawWin(c, &cd);
+        if (cd.x0 < cd.x1 && cd.y0 < cd.y1) {
+            DrawWin(c, &cd);
+        }
     }
 }
 
@@ -67,12 +90,16 @@ static void DrawTop(App *app, Win *w, int sw, int sh)
             room = start - 4;   /* 右端のボタンと、題名の前後の空白を除いた幅 */
             if (room > 0) {
                 Draw td = f;
-                if (td.ox + 3 + room < td.x1) td.x1 = td.ox + 3 + room;
+                if (td.ox + 3 + room < td.x1) {
+                    td.x1 = td.ox + 3 + room;
+                }
                 TuiDraw_Char(&f, 2, 0, ' ', -1, -1, attr);
                 room = TuiDraw_Text(&td, 3, 0, t, (int)strlen(t), -1, -1, attr);
                 TuiDraw_Char(&f, 3 + room, 0, ' ', -1, -1, attr);
             }
-            if (*b) TuiDraw_Text(&f, start, 0, b, (int)strlen(b), -1, -1, attr);
+            if (*b) {
+                TuiDraw_Text(&f, start, 0, b, (int)strlen(b), -1, -1, attr);
+            }
         }
     }
     d.ox = w->x;
@@ -105,10 +132,16 @@ static void Remeasure(App *app, Win *w)
 {
     Win *c;
     if (w->wc && w->wc->configured && !(w->flags & WF_DEAD)) {
-        if (w->wc->configured(app->interp, w) != TCL_OK) Tcl_ResetResult(app->interp);
+        if (w->wc->configured(app->interp, w) != TCL_OK) {
+            Tcl_ResetResult(app->interp);
+        }
     }
-    if (w->wc && w->wc->measure && !(w->flags & WF_DEAD)) w->wc->measure(w);
-    for (c = w->firstChild; c; c = c->next) Remeasure(app, c);
+    if (w->wc && w->wc->measure && !(w->flags & WF_DEAD)) {
+        w->wc->measure(w);
+    }
+    for (c = w->firstChild; c; c = c->next) {
+        Remeasure(app, c);
+    }
 }
 
 /* tuitk::ambiguous ?1|2?  曖昧な幅の文字を何桁とみなすか。変えると、配置をやり直す */
@@ -121,13 +154,16 @@ static int AmbiguousCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *co
         return TCL_ERROR;
     }
     if (objc == 2) {
-        if (Tcl_GetIntFromObj(interp, objv[1], &width) != TCL_OK) return TCL_ERROR;
+        if (Tcl_GetIntFromObj(interp, objv[1], &width) != TCL_OK) {
+            return TCL_ERROR;
+        }
         if (width != 1 && width != 2) {
             Tcl_SetObjResult(interp, Tcl_NewStringObj("width must be 1 or 2", -1));
             return TCL_ERROR;
         }
-        if (width == TuiUtf_Ambiguous()) TuiScreen_ChooseAmbiguous(width);
-        else {
+        if (width == TuiUtf_Ambiguous()) {
+            TuiScreen_ChooseAmbiguous(width);
+        } else {
             TuiScreen_ChooseAmbiguous(width);
             if (app->root) {
                 Remeasure(app, app->root);
@@ -143,8 +179,12 @@ static int AmbiguousCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *co
 int TuiApp_Screen(App *app, Tcl_Interp *interp)
 {
     int before = TuiUtf_Ambiguous();
-    if (TuiScreen_Started()) return TCL_OK;
-    if (TuiScreen_Ensure(interp, OnTerminalReady) != TCL_OK) return TCL_ERROR;
+    if (TuiScreen_Started()) {
+        return TCL_OK;
+    }
+    if (TuiScreen_Ensure(interp, OnTerminalReady) != TCL_OK) {
+        return TCL_ERROR;
+    }
     if (TuiUtf_Ambiguous() != before && app->root) {
         Remeasure(app, app->root);
         app->styleDirty = 1;   /* ttkの部品は、measureで大きさを決め直す */
@@ -160,7 +200,9 @@ static void UpdateIdle(ClientData cd)
     int sw, sh;
 
     app->idlePending = 0;
-    if (!app->root) return;
+    if (!app->root) {
+        return;
+    }
     if (!TuiScreen_Started() && TuiApp_Screen(app, app->interp) != TCL_OK) {
         /* 画面を開けなければ続行しても何も表示できない。Tkの"no display"に相当する。 */
         fprintf(stderr, "%s\n", Tcl_GetStringResult(app->interp));
@@ -174,13 +216,18 @@ static void UpdateIdle(ClientData cd)
         /* 前回、下の通知の中で配置が変わっていると、描画だけ済んでいることがある。 */
         app->drawDirty = 1;
     }
-    if (app->root) TuiScroll_Flush(app);
+    if (app->root) {
+        TuiScroll_Flush(app);
+    }
     if (app->root && app->drawDirty) {
         app->drawDirty = 0;
         TuiScreen_Size(&sw, &sh);
         TuiScreen_Begin();
-        for (w = app->firstTop; w; w = w->top->next)
-            if (w->flags & WF_MAPPED) DrawTop(app, w, sw, sh);
+        for (w = app->firstTop; w; w = w->top->next) {
+            if (w->flags & WF_MAPPED) {
+                DrawTop(app, w, sw, sh);
+            }
+        }
         TuiTaskbar_Draw(app, sw, sh);
         TuiScreen_End();
     }
@@ -214,8 +261,7 @@ Win *TuiWin_FromObj(Tcl_Interp *interp, App *app, Tcl_Obj *obj)
 {
     Win *w = NULL;
     if (!app || !app->root) {
-        Tcl_SetObjResult(interp, Tcl_NewStringObj(
-            "can't invoke command: application has been destroyed", -1));
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("can't invoke command: application has been destroyed", -1));
         return NULL;
     }
     w = TuiWin_Find(app, Tcl_GetString(obj));
@@ -228,22 +274,31 @@ Win *TuiWin_FromObj(Tcl_Interp *interp, App *app, Tcl_Obj *obj)
 
 Win *TuiWin_Top(Win *w)
 {
-    while (!(w->flags & WF_TOPLEVEL)) w = w->parent;
+    while (!(w->flags & WF_TOPLEVEL)) {
+        w = w->parent;
+    }
     return w;
 }
 
 int TuiWin_Viewable(Win *w)
 {
     for (;; w = w->parent) {
-        if (!(w->flags & WF_MAPPED)) return 0;
-        if (w->flags & WF_TOPLEVEL) return 1;
+        if (!(w->flags & WF_MAPPED)) {
+            return 0;
+        }
+        if (w->flags & WF_TOPLEVEL) {
+            return 1;
+        }
     }
 }
 
 int TuiWin_Contains(Win *anc, Win *w)
 {
-    for (; w; w = w->parent)
-        if (w == anc) return 1;
+    for (; w; w = w->parent) {
+        if (w == anc) {
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -253,7 +308,9 @@ void TuiWin_RootPos(Win *w, int *x, int *y)
     for (;; w = w->parent) {
         *x += w->x;
         *y += w->y;
-        if (w->flags & WF_TOPLEVEL) return;
+        if (w->flags & WF_TOPLEVEL) {
+            return;
+        }
     }
 }
 
@@ -274,11 +331,16 @@ const char *TuiWin_Buttons(Win *w, int *start)
     int tw = w->w + 2;
     const char *b = "[x]";
     if (!t->transient) {
-        if (t->resizableW || t->resizableH) b = t->zoomed ? "[_][v][x]" : "[_][^][x]";
-        else b = "[_][x]";
+        if (t->resizableW || t->resizableH) {
+            b = t->zoomed ? "[_][v][x]" : "[_][^][x]";
+        } else {
+            b = "[_][x]";
+        }
     }
     /* 題名に4桁は残す。 */
-    if (tw < (int)strlen(b) + 2 + 7) b = tw >= 5 ? "[x]" : "";
+    if (tw < (int)strlen(b) + 2 + 7) {
+        b = tw >= 5 ? "[x]" : "";
+    }
     *start = tw - 1 - (int)strlen(b);
     return b;
 }
@@ -288,21 +350,33 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onButton)
     Win *w, *hit = NULL;
     int deco = 0, sx = x, sy = y, sw, sh;
 
-    if (onTitle) *onTitle = 0;
-    if (onButton) *onButton = 0;
+    if (onTitle) {
+        *onTitle = 0;
+    }
+    if (onButton) {
+        *onButton = 0;
+    }
     TuiScreen_Size(&sw, &sh);
-    if (y == sh - 1 && sh > 1 && TuiTaskbar_Shown(app)) return NULL;   /* タスクバー */
+    if (y == sh - 1 && sh > 1 && TuiTaskbar_Shown(app)) {
+        return NULL;   /* タスクバー */
+    }
     for (w = app->firstTop; w; w = w->top->next) {
         int m = TuiWin_HasDecoration(w) ? 1 : 0, mb = w->top->bar ? 1 : 0;
-        if (!(w->flags & WF_MAPPED)) continue;
+        if (!(w->flags & WF_MAPPED)) {
+            continue;
+        }
         if (x >= w->x - m && x < w->x + w->w + m && y >= w->y - mb - m && y < w->y + w->h + m) {
             hit = w;
             deco = x < w->x || x >= w->x + w->w || y < w->y - mb || y >= w->y + w->h;
         }
     }
-    if (!hit) return NULL;
+    if (!hit) {
+        return NULL;
+    }
     if (deco) {
-        if (onTitle) *onTitle = 1;
+        if (onTitle) {
+            *onTitle = 1;
+        }
         if (onButton && y == hit->y - 1 - (hit->top->bar != NULL)) {
             int start, col = x - (hit->x - 1);
             const char *b = TuiWin_Buttons(hit, &start);
@@ -315,17 +389,24 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onButton)
     }
     x -= hit->x;
     y -= hit->y;
-    if (y < 0) return hit->top->bar;
+    if (y < 0) {
+        return hit->top->bar;
+    }
     for (;;) {
         Win *c, *found = NULL;
-        for (c = hit->lastChild; c && !found; c = c->prev)
-            if (!(c->flags & WF_TOPLEVEL) && (c->flags & WF_MAPPED)
-                && x >= c->x && x < c->x + c->w && y >= c->y && y < c->y + c->h) {
+        for (c = hit->lastChild; c && !found; c = c->prev) {
+            if (!(c->flags & WF_TOPLEVEL) && (c->flags & WF_MAPPED) && x >= c->x && x < c->x + c->w && y >= c->y &&
+                y < c->y + c->h) {
                 int x0 = sx, y0 = sy, x1 = sx + 1, y1 = sy + 1;
                 ClipSlave(c, &x0, &y0, &x1, &y1);
-                if (x0 < x1 && y0 < y1) found = c;
+                if (x0 < x1 && y0 < y1) {
+                    found = c;
+                }
             }
-        if (!found) return hit;
+        }
+        if (!found) {
+            return hit;
+        }
         x -= found->x;
         y -= found->y;
         hit = found;
@@ -335,9 +416,19 @@ Win *TuiWin_At(App *app, int x, int y, int *onTitle, int *onButton)
 static void UnlinkChild(Win *w)
 {
     Win *p = w->parent;
-    if (!p) return;
-    if (w->prev) w->prev->next = w->next; else p->firstChild = w->next;
-    if (w->next) w->next->prev = w->prev; else p->lastChild = w->prev;
+    if (!p) {
+        return;
+    }
+    if (w->prev) {
+        w->prev->next = w->next;
+    } else {
+        p->firstChild = w->next;
+    }
+    if (w->next) {
+        w->next->prev = w->prev;
+    } else {
+        p->lastChild = w->prev;
+    }
     w->next = w->prev = NULL;
 }
 
@@ -346,15 +437,27 @@ static void LinkChild(Win *p, Win *w, Win *ref)
 {
     w->prev = ref;
     w->next = ref ? ref->next : p->firstChild;
-    if (w->next) w->next->prev = w; else p->lastChild = w;
-    if (ref) ref->next = w; else p->firstChild = w;
+    if (w->next) {
+        w->next->prev = w;
+    } else {
+        p->lastChild = w;
+    }
+    if (ref) {
+        ref->next = w;
+    } else {
+        p->firstChild = w;
+    }
 }
 
 static void UnlinkTop(Win *w)
 {
     Win **pp = &w->app->firstTop;
-    while (*pp && *pp != w) pp = &(*pp)->top->next;
-    if (*pp) *pp = w->top->next;
+    while (*pp && *pp != w) {
+        pp = &(*pp)->top->next;
+    }
+    if (*pp) {
+        *pp = w->top->next;
+    }
     w->top->next = NULL;
 }
 
@@ -363,15 +466,25 @@ void TuiWin_Restack(Win *w, Win *ref, int above)
 {
     if (w->flags & WF_TOPLEVEL) {
         Win **pp;
-        if (w == w->app->root) return;   /* "."は全画面なので常に最背面 */
-        if (ref && (!(ref->flags & WF_TOPLEVEL) || ref == w)) return;
+        if (w == w->app->root) {
+            return;   /* "."は全画面なので常に最背面 */
+        }
+        if (ref && (!(ref->flags & WF_TOPLEVEL) || ref == w)) {
+            return;
+        }
         UnlinkTop(w);
         pp = &w->app->firstTop;
         if (ref) {
-            while (*pp && *pp != ref) pp = &(*pp)->top->next;
-            if (above || ref == w->app->root) pp = &(*pp)->top->next;
+            while (*pp && *pp != ref) {
+                pp = &(*pp)->top->next;
+            }
+            if (above || ref == w->app->root) {
+                pp = &(*pp)->top->next;
+            }
         } else if (above) {
-            while (*pp) pp = &(*pp)->top->next;
+            while (*pp) {
+                pp = &(*pp)->top->next;
+            }
         } else if (*pp) {
             pp = &(*pp)->top->next;
         }
@@ -379,7 +492,9 @@ void TuiWin_Restack(Win *w, Win *ref, int above)
         *pp = w;
     } else {
         Win *p = w->parent;
-        if (ref == w || (ref && ref->parent != p)) return;
+        if (ref == w || (ref && ref->parent != p)) {
+            return;
+        }
         UnlinkChild(w);
         LinkChild(p, w, ref ? (above ? ref : ref->prev) : above ? p->lastChild : NULL);
     }
@@ -391,9 +506,15 @@ void TuiWin_Restack(Win *w, Win *ref, int above)
 static void FreeWin(char *mem)
 {
     Win *w = (Win *)mem;
-    if (w->gi) ckfree((char *)w->gi);
-    if (w->wc->release) w->wc->release(w);
-    if (w->rec) ckfree((char *)w->rec);
+    if (w->gi) {
+        ckfree((char *)w->gi);
+    }
+    if (w->wc->release) {
+        w->wc->release(w);
+    }
+    if (w->rec) {
+        ckfree((char *)w->rec);
+    }
     ckfree(w->path);
     ckfree(w->className);
     ckfree((char *)w);
@@ -405,7 +526,9 @@ void TuiWin_Destroy(Win *w)
     Tcl_HashEntry *e;
     Win *t;
 
-    if (w->flags & WF_DEAD) return;
+    if (w->flags & WF_DEAD) {
+        return;
+    }
     w->flags |= WF_DEAD;
     Tcl_Preserve(app);
     Tcl_Preserve(w);
@@ -414,37 +537,62 @@ void TuiWin_Destroy(Win *w)
         /* <Destroy>の中から再帰的に破棄中の子が残っていても無限ループしないようにする。 */
         Win *c = w->lastChild;
         TuiWin_Destroy(c);
-        if (w->lastChild == c) UnlinkChild(c);
+        if (w->lastChild == c) {
+            UnlinkChild(c);
+        }
     }
     TuiEvent_Simple(w, EV_DESTROY);
 
-    if (w->wc->destroy) w->wc->destroy(w);
-    while (w->firstSlave) TuiGeom_Forget(w->firstSlave);
+    if (w->wc->destroy) {
+        w->wc->destroy(w);
+    }
+    while (w->firstSlave) {
+        TuiGeom_Forget(w->firstSlave);
+    }
     TuiGeom_Forget(w);
     TuiGrid_FreeMaster(w);
     TuiBind_DeleteTag(app, w->path);
     w->flags &= ~(unsigned)WF_MAPPED;
 
-    if (app->pressWin == w) app->pressWin = NULL;
-    if (app->pointerWin == w) app->pointerWin = NULL;
-    if (app->dragTop == w) app->dragTop = NULL;
-    if (app->grab == w) app->grab = NULL;
+    if (app->pressWin == w) {
+        app->pressWin = NULL;
+    }
+    if (app->pointerWin == w) {
+        app->pointerWin = NULL;
+    }
+    if (app->dragTop == w) {
+        app->dragTop = NULL;
+    }
+    if (app->grab == w) {
+        app->grab = NULL;
+    }
     for (t = app->firstTop; t; t = t->top->next) {
-        if (t->top->focus == w) t->top->focus = NULL;
-        if (t->top->transient == w) t->top->transient = NULL;
-        if (t->top->bar == w) t->top->bar = NULL;
+        if (t->top->focus == w) {
+            t->top->focus = NULL;
+        }
+        if (t->top->transient == w) {
+            t->top->transient = NULL;
+        }
+        if (t->top->bar == w) {
+            t->top->bar = NULL;
+        }
     }
     if (w->flags & WF_TOPLEVEL) {
         Tcl_HashSearch s;
         UnlinkTop(w);
-        for (e = Tcl_FirstHashEntry(&w->top->protocols, &s); e; e = Tcl_NextHashEntry(&s))
+        for (e = Tcl_FirstHashEntry(&w->top->protocols, &s); e; e = Tcl_NextHashEntry(&s)) {
             Tcl_DecrRefCount((Tcl_Obj *)Tcl_GetHashValue(e));
+        }
         Tcl_DeleteHashTable(&w->top->protocols);
     }
     UnlinkChild(w);
     e = Tcl_FindHashEntry(&app->windows, w->path);
-    if (e) Tcl_DeleteHashEntry(e);
-    if (w == app->root) app->root = NULL;
+    if (e) {
+        Tcl_DeleteHashEntry(e);
+    }
+    if (w == app->root) {
+        app->root = NULL;
+    }
     TuiFocus_Forget(app, w);
 
     if (w->cmd) {
@@ -453,11 +601,17 @@ void TuiWin_Destroy(Win *w)
         Tcl_DeleteCommandFromToken(app->interp, cmd);
     }
     TuiOpt_Free(w);
-    if (w->bindtags) Tcl_DecrRefCount(w->bindtags);
+    if (w->bindtags) {
+        Tcl_DecrRefCount(w->bindtags);
+    }
     w->bindtags = NULL;
     if (w->top) {
-        if (w->top->title) ckfree(w->top->title);
-        if (w->top->iconName) ckfree(w->top->iconName);
+        if (w->top->title) {
+            ckfree(w->top->title);
+        }
+        if (w->top->iconName) {
+            ckfree(w->top->iconName);
+        }
         ckfree((char *)w->top);
         w->top = NULL;
     }
@@ -484,7 +638,9 @@ int TuiDestroy_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
     TUI_UNUSED(interp);
     for (i = 1; i < objc && app->root; i++) {
         Win *w = TuiWin_Find(app, Tcl_GetString(objv[i]));
-        if (w) TuiWin_Destroy(w);
+        if (w) {
+            TuiWin_Destroy(w);
+        }
     }
     return TCL_OK;
 }
@@ -523,7 +679,9 @@ static int WidgetCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         code = TuiOpt_Configure(interp, w, objc - 2, objv + 2);
     } else {
         code = TCL_CONTINUE;   /* 「該当サブコマンドなし」の合図 */
-        if (w->wc->command) code = w->wc->command(interp, w, objc - 1, objv + 1);
+        if (w->wc->command) {
+            code = w->wc->command(interp, w, objc - 1, objv + 1);
+        }
         if (code == TCL_CONTINUE) {
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad option \"%s\"", sub));
             code = TCL_ERROR;
@@ -539,8 +697,8 @@ static char *Dup(const char *s)
     return (char *)memcpy(ckalloc(n), s, n);
 }
 
-Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc,
-                   int objc, Tcl_Obj *const objv[])
+Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetClass *wc, int objc,
+                   Tcl_Obj *const objv[])
 {
     const char *dot = strrchr(path, '.'), *cls = NULL;
     Win *parent = NULL, *w;
@@ -563,19 +721,20 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
             return NULL;
         }
         if (isupper((unsigned char)dot[1])) {
-            Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-                "window name starts with an upper-case letter: \"%s\"", dot + 1));
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("window name starts with an upper-case letter: \"%s\"", dot + 1));
             return NULL;
         }
     }
     e = Tcl_CreateHashEntry(&app->windows, path, &isNew);
     if (!isNew) {
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-            "window name \"%s\" already exists in parent", dot + 1));
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("window name \"%s\" already exists in parent", dot + 1));
         return NULL;
     }
-    for (i = 0; i + 1 < objc; i += 2)
-        if (strcmp(Tcl_GetString(objv[i]), "-class") == 0) cls = Tcl_GetString(objv[i + 1]);
+    for (i = 0; i + 1 < objc; i += 2) {
+        if (strcmp(Tcl_GetString(objv[i]), "-class") == 0) {
+            cls = Tcl_GetString(objv[i + 1]);
+        }
+    }
 
     w = (Win *)ckalloc(sizeof(Win));
     memset(w, 0, sizeof(Win));
@@ -592,7 +751,9 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
     w->gi = (GeomInfo *)ckalloc(sizeof(GeomInfo));
     memset(w->gi, 0, sizeof(GeomInfo));
     w->parent = parent;
-    if (parent) LinkChild(parent, w, parent->lastChild);
+    if (parent) {
+        LinkChild(parent, w, parent->lastChild);
+    }
     if (isTop) {
         Win **pp = &app->firstTop;
         w->top = (Top *)ckalloc(sizeof(Top));
@@ -609,19 +770,26 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
         Tcl_InitHashTable(&w->top->protocols, TCL_STRING_KEYS);
         w->flags |= WF_TOPLEVEL;
         w->mgr = MGR_WM;
-        while (*pp) pp = &(*pp)->top->next;
+        while (*pp) {
+            pp = &(*pp)->top->next;
+        }
         *pp = w;
     }
-    if (!app->root) app->root = w;
+    if (!app->root) {
+        app->root = w;
+    }
     /* クラスもデータベースで指定できる。まだ決まっていないので、クラスを使った指定には当てはまらない。 */
     if (!cls && parent && !isMenu && strncmp(wc->cmdName, "ttk::", 5) != 0) {
-        for (i = 0; wc->specs[i].name && strcmp(wc->specs[i].name, "-class") != 0; i++) {}
+        for (i = 0; wc->specs[i].name && strcmp(wc->specs[i].name, "-class") != 0; i++) {
+        }
         if (wc->specs[i].name && (cls = TuiOptDb_Get(w, "class", "Class", "")) != NULL && *cls) {
             ckfree(w->className);
             w->className = Dup(cls);
         }
     }
-    if (wc->init) wc->init(w);
+    if (wc->init) {
+        wc->init(w);
+    }
     if (TuiOpt_Init(interp, w, objc, objv) != TCL_OK) {
         Tcl_Obj *msg = Tcl_GetObjResult(interp);
         Tcl_IncrRefCount(msg);
@@ -634,7 +802,10 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
     return w;
 }
 
-typedef struct CreateInfo { App *app; const WidgetClass *wc; } CreateInfo;
+typedef struct CreateInfo {
+    App *app;
+    const WidgetClass *wc;
+} CreateInfo;
 
 static int CreateCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
@@ -645,17 +816,22 @@ static int CreateCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         return TCL_ERROR;
     }
     if (!ci->app->root) {
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-            "can't invoke \"%s\" command: application has been destroyed", ci->wc->cmdName));
+        Tcl_SetObjResult(interp,
+                         Tcl_ObjPrintf("can't invoke \"%s\" command: application has been destroyed", ci->wc->cmdName));
         return TCL_ERROR;
     }
     w = TuiWin_Create(interp, ci->app, Tcl_GetString(objv[1]), ci->wc, objc - 2, objv + 2);
-    if (!w) return TCL_ERROR;
+    if (!w) {
+        return TCL_ERROR;
+    }
     Tcl_SetObjResult(interp, Tcl_NewStringObj(w->path, -1));
     return TCL_OK;
 }
 
-static void FreeCreateInfo(ClientData cd) { ckfree((char *)cd); }
+static void FreeCreateInfo(ClientData cd)
+{
+    ckfree((char *)cd);
+}
 
 /* ------------------------------------------------------------ 変数リンク */
 
@@ -665,13 +841,16 @@ static char *VarTrace(ClientData cd, Tcl_Interp *interp, const char *n1, const c
     const char *val;
     TUI_UNUSED(n1);
     TUI_UNUSED(n2);
-    if (flags & TCL_INTERP_DESTROYED) return NULL;
+    if (flags & TCL_INTERP_DESTROYED) {
+        return NULL;
+    }
     if (flags & TCL_TRACE_UNSETS) {
         /* unsetされてもウィジェットとの関連付けは残す。 */
         if (flags & TCL_TRACE_DESTROYED) {
-            if (vl->changed) vl->changed(vl->w, NULL);
-            Tcl_TraceVar(interp, vl->name,
-                         TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
+            if (vl->changed) {
+                vl->changed(vl->w, NULL);
+            }
+            Tcl_TraceVar(interp, vl->name, TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
         }
         return NULL;
     }
@@ -686,30 +865,35 @@ static char *VarTrace(ClientData cd, Tcl_Interp *interp, const char *n1, const c
 
 void TuiVar_Unlink(VarLink *vl)
 {
-    if (!vl->name) return;
-    Tcl_UntraceVar(vl->w->app->interp, vl->name,
-                   TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
+    if (!vl->name) {
+        return;
+    }
+    Tcl_UntraceVar(vl->w->app->interp, vl->name, TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
     ckfree(vl->name);
     vl->name = NULL;
 }
 
 void TuiVar_Link(VarLink *vl, Win *w, const char *name, void (*changed)(Win *, const char *))
 {
-    if (vl->name && strcmp(vl->name, name) == 0) return;
+    if (vl->name && strcmp(vl->name, name) == 0) {
+        return;
+    }
     TuiVar_Unlink(vl);
-    if (!*name) return;
+    if (!*name) {
+        return;
+    }
     vl->w = w;
     vl->changed = changed;
     vl->name = Dup(name);
-    Tcl_TraceVar(w->app->interp, vl->name,
-                 TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
+    Tcl_TraceVar(w->app->interp, vl->name, TCL_GLOBAL_ONLY | TCL_TRACE_WRITES | TCL_TRACE_UNSETS, VarTrace, vl);
 }
 
 int TuiVar_Set(VarLink *vl, const char *value)
 {
-    if (!vl->name) return TCL_OK;
-    return Tcl_SetVar(vl->w->app->interp, vl->name, value, TCL_GLOBAL_ONLY | TCL_LEAVE_ERR_MSG)
-        ? TCL_OK : TCL_ERROR;
+    if (!vl->name) {
+        return TCL_OK;
+    }
+    return Tcl_SetVar(vl->w->app->interp, vl->name, value, TCL_GLOBAL_ONLY | TCL_LEAVE_ERR_MSG) ? TCL_OK : TCL_ERROR;
 }
 
 /* ------------------------------------------------- 検査用コマンド(tuitk::) */
@@ -730,9 +914,13 @@ static int ScreenCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             const TuiCell *c = TuiScreen_Cell(x, y);
             char buf[8];
             int i;
-            if (!c || !c->width) continue;
+            if (!c || !c->width) {
+                continue;
+            }
             Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->ch ? c->ch : ' ', buf));
-            for (i = 0; i < 2 && c->comb[i]; i++) Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->comb[i], buf));
+            for (i = 0; i < 2 && c->comb[i]; i++) {
+                Tcl_AppendToObj(line, buf, TuiUtf_Encode(c->comb[i], buf));
+            }
         }
         Tcl_ListObjAppendElement(NULL, res, line);
     }
@@ -757,8 +945,9 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
         Tcl_WrongNumArgs(interp, 1, objv, "x y");
         return TCL_ERROR;
     }
-    if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK
-        || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK) return TCL_ERROR;
+    if (Tcl_GetIntFromObj(interp, objv[1], &x) != TCL_OK || Tcl_GetIntFromObj(interp, objv[2], &y) != TCL_OK) {
+        return TCL_ERROR;
+    }
     c = TuiScreen_Cell(x, y);
     if (!c) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj("cell is outside the screen", -1));
@@ -766,12 +955,17 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
     }
     d = Tcl_NewDictObj();
     attrs = Tcl_NewListObj(0, NULL);
-    for (i = 0; i < 5; i++)
-        if (c->attr & 1 << i) Tcl_ListObjAppendElement(NULL, attrs, Tcl_NewStringObj(names[i], -1));
+    for (i = 0; i < 5; i++) {
+        if (c->attr & 1 << i) {
+            Tcl_ListObjAppendElement(NULL, attrs, Tcl_NewStringObj(names[i], -1));
+        }
+    }
     {
         /* 重ねた結合文字も含める */
         Tcl_Obj *s = Tcl_NewStringObj(buf, TuiUtf_Encode(c->ch, buf));
-        for (i = 0; i < 2 && c->comb[i]; i++) Tcl_AppendToObj(s, buf, TuiUtf_Encode(c->comb[i], buf));
+        for (i = 0; i < 2 && c->comb[i]; i++) {
+            Tcl_AppendToObj(s, buf, TuiUtf_Encode(c->comb[i], buf));
+        }
         Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("char", -1), s);
     }
     Tcl_DictObjPut(NULL, d, Tcl_NewStringObj("width", -1), Tcl_NewIntObj(c->width));
@@ -791,7 +985,7 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     static const char *const kinds[] = {"key", "press", "release", "motion", "wheel", "resize", "raw", NULL};
-    static const TuiInputType types[] = {TUI_IN_KEY, TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION,
+    static const TuiInputType types[] = {TUI_IN_KEY,   TUI_IN_PRESS,  TUI_IN_RELEASE, TUI_IN_MOTION,
                                          TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
     App *app = (App *)cd;
     TuiInput in;
@@ -801,18 +995,28 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         Tcl_WrongNumArgs(interp, 1, objv, "kind ?arg ...?");
         return TCL_ERROR;
     }
-    if (Tcl_GetIndexFromObj(interp, objv[1], kinds, "kind", 0, &k) != TCL_OK) return TCL_ERROR;
+    if (Tcl_GetIndexFromObj(interp, objv[1], kinds, "kind", 0, &k) != TCL_OK) {
+        return TCL_ERROR;
+    }
     if (strcmp(kinds[k], "raw") == 0) {
-        if (TuiApp_Screen(app, interp) != TCL_OK) return TCL_ERROR;
+        if (TuiApp_Screen(app, interp) != TCL_OK) {
+            return TCL_ERROR;
+        }
         for (i = 2; i < objc; i++) {
             Tcl_Size n;
             const unsigned char *b = Tcl_GetByteArrayFromObj(objv[i], &n);
             for (; n > 0; n--) {
                 TuiVtIn_Feed(*b++);
-                while (app->root && TuiVtIn_Next(&in)) TuiEvent_Input(app, &in);
+                while (app->root && TuiVtIn_Next(&in)) {
+                    TuiEvent_Input(app, &in);
+                }
             }
-            if (TuiVtIn_Waiting()) TuiVtIn_Timeout();
-            while (app->root && TuiVtIn_Next(&in)) TuiEvent_Input(app, &in);
+            if (TuiVtIn_Waiting()) {
+                TuiVtIn_Timeout();
+            }
+            while (app->root && TuiVtIn_Next(&in)) {
+                TuiEvent_Input(app, &in);
+            }
         }
         return TCL_OK;
     }
@@ -825,13 +1029,22 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             return TCL_ERROR;
         }
         s = Tcl_GetString(objv[2]);
-        if (TuiUtf_Count(s) == 1) TuiUtf_Next(s, s + strlen(s), &in.ch);
-        else if ((in.ch = TuiKeysym_ToChar(s)) == 0) strncpy(in.keysym, s, sizeof in.keysym - 1);
+        if (TuiUtf_Count(s) == 1) {
+            TuiUtf_Next(s, s + strlen(s), &in.ch);
+        } else if ((in.ch = TuiKeysym_ToChar(s)) == 0) {
+            strncpy(in.keysym, s, sizeof in.keysym - 1);
+        }
         if (objc == 4) {
             s = Tcl_GetString(objv[3]);
-            if (strstr(s, "Shift")) in.mods |= TUI_SHIFT;
-            if (strstr(s, "Control")) in.mods |= TUI_CONTROL;
-            if (strstr(s, "Alt")) in.mods |= TUI_ALT;
+            if (strstr(s, "Shift")) {
+                in.mods |= TUI_SHIFT;
+            }
+            if (strstr(s, "Control")) {
+                in.mods |= TUI_CONTROL;
+            }
+            if (strstr(s, "Alt")) {
+                in.mods |= TUI_ALT;
+            }
         }
     } else {
         need = in.type == TUI_IN_RESIZE ? 0 : in.type == TUI_IN_MOTION ? 2 : 3;
@@ -839,13 +1052,18 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             Tcl_WrongNumArgs(interp, 2, objv, need == 3 ? "value x y" : need ? "x y" : NULL);
             return TCL_ERROR;
         }
-        for (i = 0; i < need; i++)
-            if (Tcl_GetIntFromObj(interp, objv[2 + i], &v[i]) != TCL_OK) return TCL_ERROR;
+        for (i = 0; i < need; i++) {
+            if (Tcl_GetIntFromObj(interp, objv[2 + i], &v[i]) != TCL_OK) {
+                return TCL_ERROR;
+            }
+        }
         in.x = v[need == 3 ? 1 : 0];
         in.y = v[need == 3 ? 2 : 1];
         in.button = in.delta = v[0];
     }
-    if (TuiApp_Screen(app, interp) != TCL_OK) return TCL_ERROR;
+    if (TuiApp_Screen(app, interp) != TCL_OK) {
+        return TCL_ERROR;
+    }
     TuiEvent_Input(app, &in);
     return TCL_OK;
 }
@@ -862,7 +1080,9 @@ static int ClipboardCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *co
     int k;
     (void)cd;
     if (objc < 2 || Tcl_GetIndexFromObj(interp, objv[1], subs, "subcommand", 0, &k) != TCL_OK) {
-        if (objc < 2) Tcl_WrongNumArgs(interp, 1, objv, "set|get|sent ?string?");
+        if (objc < 2) {
+            Tcl_WrongNumArgs(interp, 1, objv, "set|get|sent ?string?");
+        }
         return TCL_ERROR;
     }
     if (objc != (k == 0 ? 3 : 2)) {
@@ -872,7 +1092,9 @@ static int ClipboardCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *co
     if (k == 0) {
         Tcl_Size n;
         const char *s = Tcl_GetStringFromObj(objv[2], &n);
-        if (sent) Tcl_DecrRefCount(sent);
+        if (sent) {
+            Tcl_DecrRefCount(sent);
+        }
         sent = objv[2];
         Tcl_IncrRefCount(sent);
         TuiScreen_SetClipboard(s, (size_t)n);
@@ -898,14 +1120,19 @@ static int CloseCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const 
         return TCL_ERROR;
     }
     w = TuiWin_FromObj(interp, (App *)cd, objv[1]);
-    if (!w) return TCL_ERROR;
+    if (!w) {
+        return TCL_ERROR;
+    }
     TuiWm_Close(TuiWin_Top(w));
     return TCL_OK;
 }
 
 /* ---------------------------------------------------------------- 初期化 */
 
-static void FreeApp(char *mem) { ckfree(mem); }
+static void FreeApp(char *mem)
+{
+    ckfree(mem);
+}
 
 static void AppDeleted(ClientData cd, Tcl_Interp *interp)
 {
@@ -913,14 +1140,17 @@ static void AppDeleted(ClientData cd, Tcl_Interp *interp)
     Tcl_HashEntry *e;
     Tcl_HashSearch s;
     TUI_UNUSED(interp);
-    if (app->root) TuiWin_Destroy(app->root);
+    if (app->root) {
+        TuiWin_Destroy(app->root);
+    }
     TuiBind_FreeAll(app);
     TuiStyle_FreeAll(app);
     TuiOptDb_Clear(app);
     TuiFont_FreeAll();
     Canv_DrawFree();
-    for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s))
+    for (e = Tcl_FirstHashEntry(&app->virtuals, &s); e; e = Tcl_NextHashEntry(&s)) {
         Tcl_DecrRefCount((Tcl_Obj *)Tcl_GetHashValue(e));
+    }
     Tcl_DeleteHashTable(&app->virtuals);
     Tcl_DeleteHashTable(&app->windows);
     ckfree(app->appName);
@@ -939,21 +1169,42 @@ static void RegisterWidgets(App *app, const WidgetClass *wc)
 
 int Tuitk_Init(Tcl_Interp *interp)
 {
-    static const struct { const char *name; Tcl_ObjCmdProc *proc; } cmds[] = {
-        {"bell", TuiBell_Cmd}, {"bind", TuiBind_Cmd}, {"bindtags", TuiBindtags_Cmd},
-        {"destroy", TuiDestroy_Cmd}, {"event", TuiEvent_Cmd}, {"focus", TuiFocus_Cmd},
-        {"font", TuiFont_Cmd},
-        {"grab", TuiGrab_Cmd}, {"grid", TuiGrid_Cmd}, {"image", TuiImage_Cmd},
-        {"lower", TuiLower_Cmd}, {"option", TuiOption_Cmd},
-        {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},
-        {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
-        {"wm", TuiWm_Cmd}, {"tuitk::screen", ScreenCmd}, {"tuitk::cell", CellCmd},
-        {"tuitk::inject", InjectCmd}, {"tuitk::close", CloseCmd},
-        {"tuitk::clipboard", ClipboardCmd}, {"tuitk::taskbar", TuiTaskbar_Cmd},
-        {"tuitk::ambiguous", AmbiguousCmd},
-        {"tuitk::imagecell", TuiImageCell_Cmd}, {"tuitk::imagetext", TuiImageText_Cmd},
-        {"tuitk::canvascell", TuiCanvasCell_Cmd}, {"tuitk::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
-    };
+    static const struct {
+        const char *name;
+        Tcl_ObjCmdProc *proc;
+    } cmds[] = {{"bell", TuiBell_Cmd},
+                {"bind", TuiBind_Cmd},
+                {"bindtags", TuiBindtags_Cmd},
+                {"destroy", TuiDestroy_Cmd},
+                {"event", TuiEvent_Cmd},
+                {"focus", TuiFocus_Cmd},
+                {"font", TuiFont_Cmd},
+                {"grab", TuiGrab_Cmd},
+                {"grid", TuiGrid_Cmd},
+                {"image", TuiImage_Cmd},
+                {"lower", TuiLower_Cmd},
+                {"option", TuiOption_Cmd},
+                {"pack", TuiPack_Cmd},
+                {"place", TuiPlace_Cmd},
+                {"raise", TuiRaise_Cmd},
+                {"tk", TuiTk_Cmd},
+                {"ttk::style", TuiStyle_Cmd},
+                {"tkwait", TuiTkwait_Cmd},
+                {"winfo", TuiWinfo_Cmd},
+                {"wm", TuiWm_Cmd},
+                {"tuitk::screen", ScreenCmd},
+                {"tuitk::cell", CellCmd},
+                {"tuitk::inject", InjectCmd},
+                {"tuitk::close", CloseCmd},
+                {"tuitk::clipboard", ClipboardCmd},
+                {"tuitk::taskbar", TuiTaskbar_Cmd},
+                {"tuitk::ambiguous", AmbiguousCmd},
+                {"tuitk::imagecell", TuiImageCell_Cmd},
+                {"tuitk::imagetext", TuiImageText_Cmd},
+                {"tuitk::canvascell", TuiCanvasCell_Cmd},
+                {"tuitk::pixelcell", TuiPixelCell_Cmd},
+                {NULL, NULL}};
+
     App *app;
     Tcl_DString ds;
     const char *argv0, *slash;
@@ -961,12 +1212,15 @@ int Tuitk_Init(Tcl_Interp *interp)
 
 #ifdef USE_TCL_STUBS
     /* Tclのloadコマンドで読み込まれたとき。呼び出し側のTclを使う。 */
-    if (!Tcl_InitStubs(interp, "8.6", 0)) return TCL_ERROR;
+    if (!Tcl_InitStubs(interp, "8.6", 0)) {
+        return TCL_ERROR;
+    }
 #endif
-    if (TuiApp_Get(interp)) return TCL_OK;
+    if (TuiApp_Get(interp)) {
+        return TCL_OK;
+    }
     if (current) {
-        Tcl_SetObjResult(interp, Tcl_NewStringObj(
-            "tuitk is already in use by another interpreter", -1));
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("tuitk is already in use by another interpreter", -1));
         return TCL_ERROR;
     }
     app = (App *)ckalloc(sizeof(App));
@@ -977,7 +1231,9 @@ int Tuitk_Init(Tcl_Interp *interp)
     Tcl_InitHashTable(&app->bindings, TCL_STRING_KEYS);
     Tcl_InitHashTable(&app->virtuals, TCL_STRING_KEYS);
     argv0 = Tcl_GetVar(interp, "argv0", TCL_GLOBAL_ONLY);
-    if (!argv0 || !*argv0) argv0 = "tk";
+    if (!argv0 || !*argv0) {
+        argv0 = "tk";
+    }
     slash = strrchr(argv0, '/');
     app->appName = Dup(slash && slash[1] ? slash + 1 : argv0);
     current = app;
@@ -985,8 +1241,9 @@ int Tuitk_Init(Tcl_Interp *interp)
 
     Tcl_Eval(interp, "namespace eval ::ttk {}; namespace eval ::tk {}; namespace eval ::tuitk {}");
     TuiStyle_Init();
-    for (i = 0; cmds[i].name; i++)
+    for (i = 0; cmds[i].name; i++) {
         Tcl_CreateObjCommand(interp, cmds[i].name, cmds[i].proc, app, NULL);
+    }
     RegisterWidgets(app, tuiFrameClasses);
     RegisterWidgets(app, tuiButtonClasses);
     RegisterWidgets(app, tuiEntryClasses);
@@ -1014,11 +1271,17 @@ int Tuitk_Init(Tcl_Interp *interp)
     if (code == TCL_OK) {
         /* "."はtoplevelクラスとして作る。 */
         const WidgetClass *wc = tuiFrameClasses;
-        while (strcmp(wc->cmdName, "toplevel") != 0) wc++;
-        if (!TuiWin_Create(interp, app, ".", wc, 0, NULL)) code = TCL_ERROR;
+        while (strcmp(wc->cmdName, "toplevel") != 0) {
+            wc++;
+        }
+        if (!TuiWin_Create(interp, app, ".", wc, 0, NULL)) {
+            code = TCL_ERROR;
+        }
     }
     if (code != TCL_OK) {
-        if (current == app) current = NULL;
+        if (current == app) {
+            current = NULL;
+        }
         Tcl_DeleteAssocData(interp, ASSOC_KEY);
         return TCL_ERROR;
     }
@@ -1029,7 +1292,9 @@ int Tuitk_Init(Tcl_Interp *interp)
     app->root->className[0] = (char)toupper((unsigned char)app->root->className[0]);
     TuiFocus_Activate(app, app->root);
     Tcl_ResetResult(interp);
-    if (Tcl_PkgProvide(interp, "Tk", TUITK_TK_PATCH_LEVEL) != TCL_OK) return TCL_ERROR;
+    if (Tcl_PkgProvide(interp, "Tk", TUITK_TK_PATCH_LEVEL) != TCL_OK) {
+        return TCL_ERROR;
+    }
     return Tcl_PkgProvide(interp, "tuitk", TUITK_VERSION);
 }
 
@@ -1043,9 +1308,14 @@ int Tuitk_OpenScreen(Tcl_Interp *interp)
     return TuiApp_Screen(app, interp);
 }
 
-int Tuitk_GetNumMainWindows(void) { return current && current->root ? 1 : 0; }
+int Tuitk_GetNumMainWindows(void)
+{
+    return current && current->root ? 1 : 0;
+}
 
 void Tuitk_MainLoop(void)
 {
-    while (Tuitk_GetNumMainWindows() > 0) Tcl_DoOneEvent(0);
+    while (Tuitk_GetNumMainWindows() > 0) {
+        Tcl_DoOneEvent(0);
+    }
 }

@@ -9,8 +9,12 @@ const char *const tuiAnchorNames[] = {"n", "ne", "e", "se", "s", "sw", "w", "nw"
 static const char *const justifyNames[] = {"left", "right", "center", NULL};
 static const char *const reliefNames[] = {"flat", "groove", "raised", "ridge", "solid", "sunken", NULL};
 
-typedef struct NamedColor { const char *name; int rgb; } NamedColor;
+typedef struct NamedColor {
+    const char *name;
+    int rgb;
+} NamedColor;
 
+/* clang-format off */
 static const NamedColor colors[] = {
     {"aliceblue", 0xF0F8FF}, {"antiquewhite", 0xFAEBD7}, {"aquamarine", 0x7FFFD4},
     {"azure", 0xF0FFFF}, {"beige", 0xF5F5DC}, {"bisque", 0xFFE4C4}, {"black", 0x000000},
@@ -57,6 +61,7 @@ static const NamedColor colors[] = {
     {"violetred", 0xD02090}, {"wheat", 0xF5DEB3}, {"white", 0xFFFFFF}, {"whitesmoke", 0xF5F5F5},
     {"yellow", 0xFFFF00}, {"yellowgreen", 0x9ACD32}
 };
+/* clang-format on */
 
 static int CompareColor(const void *k, const void *e)
 {
@@ -70,16 +75,14 @@ int TuiGet_Color(Tcl_Interp *interp, const char *s, int *out)
     const char *p;
     const NamedColor *c;
 
-    if (!*s || strcmp(s, "default") == 0 || strncmp(s, "System", 6) == 0
-        || strncmp(s, "system", 6) == 0) {
+    if (!*s || strcmp(s, "default") == 0 || strncmp(s, "System", 6) == 0 || strncmp(s, "system", 6) == 0) {
         /* Windows/macOSのシステム色は端末の既定色とみなす。 */
         *out = TUI_DEFAULT_COLOR;
         return TCL_OK;
     }
     if (*s == '#') {
         size_t len = strlen(s + 1);
-        if ((len == 3 || len == 6 || len == 9 || len == 12)
-            && strspn(s + 1, "0123456789abcdefABCDEF") == len) {
+        if ((len == 3 || len == 6 || len == 9 || len == 12) && strspn(s + 1, "0123456789abcdefABCDEF") == len) {
             int k, rgb = 0;
             size_t per = len / 3;
             for (k = 0; k < 3; k++) {
@@ -93,12 +96,17 @@ int TuiGet_Color(Tcl_Interp *interp, const char *s, int *out)
         }
         goto bad;
     }
-    for (p = s; *p && n < sizeof key - 1; p++)
-        if (*p != ' ') key[n++] = (char)tolower((unsigned char)*p);
+    for (p = s; *p && n < sizeof key - 1; p++) {
+        if (*p != ' ') {
+            key[n++] = (char)tolower((unsigned char)*p);
+        }
+    }
     key[n] = 0;
-    c = (const NamedColor *)bsearch(key, colors, sizeof colors / sizeof colors[0],
-                                    sizeof colors[0], CompareColor);
-    if (c) { *out = c->rgb; return TCL_OK; }
+    c = (const NamedColor *)bsearch(key, colors, sizeof colors / sizeof colors[0], sizeof colors[0], CompareColor);
+    if (c) {
+        *out = c->rgb;
+        return TCL_OK;
+    }
     if ((strncmp(key, "gray", 4) == 0 || strncmp(key, "grey", 4) == 0) && isdigit((unsigned char)key[4])) {
         char *end;
         long v = strtol(key + 4, &end, 10);
@@ -112,16 +120,17 @@ int TuiGet_Color(Tcl_Interp *interp, const char *s, int *out)
         static const int pct[4] = {100, 93, 80, 55};
         int f = pct[key[n - 1] - '1'];
         key[n - 1] = 0;
-        c = (const NamedColor *)bsearch(key, colors, sizeof colors / sizeof colors[0],
-                                        sizeof colors[0], CompareColor);
+        c = (const NamedColor *)bsearch(key, colors, sizeof colors / sizeof colors[0], sizeof colors[0], CompareColor);
         if (c) {
-            *out = ((c->rgb >> 16 & 255) * f / 100) << 16 | ((c->rgb >> 8 & 255) * f / 100) << 8
-                 | ((c->rgb & 255) * f / 100);
+            *out = ((c->rgb >> 16 & 255) * f / 100) << 16 | ((c->rgb >> 8 & 255) * f / 100) << 8 |
+                   ((c->rgb & 255) * f / 100);
             return TCL_OK;
         }
     }
 bad:
-    if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("unknown color name \"%s\"", s));
+    if (interp) {
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("unknown color name \"%s\"", s));
+    }
     return TCL_ERROR;
 }
 
@@ -151,7 +160,9 @@ int TuiCell_Turn(int cells)
 
 int TuiGet_Coord(Tcl_Interp *interp, Tcl_Obj *obj, int vertical, int *out)
 {
-    if (Tcl_GetIntFromObj(interp, obj, out) != TCL_OK) return TCL_ERROR;
+    if (Tcl_GetIntFromObj(interp, obj, out) != TCL_OK) {
+        return TCL_ERROR;
+    }
     *out = TuiCell_At(*out, vertical);
     return TCL_OK;
 }
@@ -164,25 +175,54 @@ int TuiGet_Pixels(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *out)
     double d = strtod(s, &end), mm = 0;
     int cells = 0;
 
-    if (end == s) goto bad;
-    while (isspace((unsigned char)*end)) end++;
-    switch (*end) {
-    case 0: break;
-    case 'c': mm = 10; end++; break;
-    case 'i': mm = 25.4; end++; break;
-    case 'm': mm = 1; end++; break;
-    case 'p': mm = 25.4 / 72; end++; break;
-    case 'u': cells = 1; end++; break;
-    default: goto bad;
+    if (end == s) {
+        goto bad;
     }
-    while (isspace((unsigned char)*end)) end++;
-    if (*end || !(d > -1e6 && d < 1e6)) goto bad;
+    while (isspace((unsigned char)*end)) {
+        end++;
+    }
+    switch (*end) {
+    case 0:
+        break;
+    case 'c':
+        mm = 10;
+        end++;
+        break;
+    case 'i':
+        mm = 25.4;
+        end++;
+        break;
+    case 'm':
+        mm = 1;
+        end++;
+        break;
+    case 'p':
+        mm = 25.4 / 72;
+        end++;
+        break;
+    case 'u':
+        cells = 1;
+        end++;
+        break;
+    default:
+        goto bad;
+    }
+    while (isspace((unsigned char)*end)) {
+        end++;
+    }
+    if (*end || !(d > -1e6 && d < 1e6)) {
+        goto bad;
+    }
     /* 1x1のときは1セルを2.5mm、換算するときは画面を96dpiとみなす。 */
-    if (mm > 0) d *= mm * (tuiUnitW * tuiUnitH > 1 ? 96 / 25.4 : 1 / 2.5);
+    if (mm > 0) {
+        d *= mm * (tuiUnitW * tuiUnitH > 1 ? 96 / 25.4 : 1 / 2.5);
+    }
     *out = cells ? (int)(d < 0 ? d - 0.5 : d + 0.5) : TuiCell_Size(d, axis);
     return TCL_OK;
 bad:
-    if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad screen distance \"%s\"", s));
+    if (interp) {
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad screen distance \"%s\"", s));
+    }
     return TCL_ERROR;
 }
 
@@ -190,14 +230,20 @@ int TuiGet_Pad(Tcl_Interp *interp, Tcl_Obj *obj, TuiAxis axis, int *a, int *b)
 {
     Tcl_Size n;
     Tcl_Obj **v;
-    if (Tcl_ListObjGetElements(interp, obj, &n, &v) != TCL_OK) return TCL_ERROR;
-    if (n < 1 || n > 2 || TuiGet_Pixels(NULL, v[0], axis, a) != TCL_OK || *a < 0) goto bad;
+    if (Tcl_ListObjGetElements(interp, obj, &n, &v) != TCL_OK) {
+        return TCL_ERROR;
+    }
+    if (n < 1 || n > 2 || TuiGet_Pixels(NULL, v[0], axis, a) != TCL_OK || *a < 0) {
+        goto bad;
+    }
     *b = *a;
-    if (n == 2 && (TuiGet_Pixels(NULL, v[1], axis, b) != TCL_OK || *b < 0)) goto bad;
+    if (n == 2 && (TuiGet_Pixels(NULL, v[1], axis, b) != TCL_OK || *b < 0)) {
+        goto bad;
+    }
     return TCL_OK;
 bad:
-    Tcl_SetObjResult(interp, Tcl_ObjPrintf(
-        "bad pad value \"%s\": must be positive screen distance", Tcl_GetString(obj)));
+    Tcl_SetObjResult(interp,
+                     Tcl_ObjPrintf("bad pad value \"%s\": must be positive screen distance", Tcl_GetString(obj)));
     return TCL_ERROR;
 }
 
@@ -208,21 +254,36 @@ int TuiGet_Anchor(Tcl_Interp *interp, Tcl_Obj *obj, int *out)
 
 void TuiAnchor_Place(int a, int aw, int ah, int w, int h, int *x, int *y)
 {
-    *x = a == ANCHOR_W || a == ANCHOR_NW || a == ANCHOR_SW ? 0
-       : a == ANCHOR_E || a == ANCHOR_NE || a == ANCHOR_SE ? aw - w : (aw - w) / 2;
-    *y = a == ANCHOR_N || a == ANCHOR_NW || a == ANCHOR_NE ? 0
-       : a == ANCHOR_S || a == ANCHOR_SW || a == ANCHOR_SE ? ah - h : (ah - h) / 2;
+    *x = a == ANCHOR_W || a == ANCHOR_NW || a == ANCHOR_SW   ? 0
+         : a == ANCHOR_E || a == ANCHOR_NE || a == ANCHOR_SE ? aw - w
+                                                             : (aw - w) / 2;
+    *y = a == ANCHOR_N || a == ANCHOR_NW || a == ANCHOR_NE   ? 0
+         : a == ANCHOR_S || a == ANCHOR_SW || a == ANCHOR_SE ? ah - h
+                                                             : (ah - h) / 2;
 }
 
 static TuiAxis AxisOf(const char *name)
 {
-    static const struct { const char *part; TuiAxis axis; } axes[] = {
-        {"borderwidth", PX_LINE}, {"thickness", PX_LINE}, {"insertwidth", PX_LINE}, {"sashwidth", PX_LINE},
-        {"handlesize", PX_LINE}, {"sliderlength", PX_LINE}, {"-height", PX_H}, {"-pady", PX_Y}, {"-spacing", PX_Y},
-        {"-offset", PX_Y}, {"width", PX_W}, {"length", PX_W}, {NULL, PX_X}
-    };
+    static const struct {
+        const char *part;
+        TuiAxis axis;
+    } axes[] = {{"borderwidth", PX_LINE},
+                {"thickness", PX_LINE},
+                {"insertwidth", PX_LINE},
+                {"sashwidth", PX_LINE},
+                {"handlesize", PX_LINE},
+                {"sliderlength", PX_LINE},
+                {"-height", PX_H},
+                {"-pady", PX_Y},
+                {"-spacing", PX_Y},
+                {"-offset", PX_Y},
+                {"width", PX_W},
+                {"length", PX_W},
+                {NULL, PX_X}};
+
     int i;
-    for (i = 0; axes[i].part && !strstr(name, axes[i].part); i++) {}
+    for (i = 0; axes[i].part && !strstr(name, axes[i].part); i++) {
+    }
     return axes[i].axis;
 }
 
@@ -230,94 +291,143 @@ static TuiAxis AxisOf(const char *name)
 static Tcl_Obj *Default(const OptSpec *sp)
 {
     TuiAxis axis = sp->type == OPT_PIXELS ? AxisOf(sp->name) : PX_LINE;
-    if (axis == PX_LINE || tuiUnitW * tuiUnitH == 1 || !*sp->def) return Tcl_NewStringObj(sp->def, -1);
+    if (axis == PX_LINE || tuiUnitW * tuiUnitH == 1 || !*sp->def) {
+        return Tcl_NewStringObj(sp->def, -1);
+    }
     return Tcl_ObjPrintf("%d", atoi(sp->def) * (axis == PX_Y || axis == PX_H ? tuiUnitH : tuiUnitW));
 }
 
 static int Parse(Tcl_Interp *interp, const OptSet *set, const OptSpec *sp, Tcl_Obj *val)
 {
-    static const struct { const char *name; unsigned bits; } states[] = {
-        {"normal", 0}, {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"readonly", ST_READONLY}
-    };
+    static const struct {
+        const char *name;
+        unsigned bits;
+    } states[] = {{"normal", 0}, {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"readonly", ST_READONLY}};
+
     const char *s = Tcl_GetString(val);
     int tmp = 0, i;
     int *ip;
 
     if (sp->type == OPT_STATE) {
-        for (i = 0; i < 4; i++)
-            if (strcmp(s, states[i].name) == 0 && (sp->offset == STATES_TTK || i == 0 || i == 2
-                                                   || i == (sp->offset == STATES_ACTIVE ? 1 : sp->offset == STATES_READONLY ? 3 : 0))) {
+        for (i = 0; i < 4; i++) {
+            if (strcmp(s, states[i].name) == 0 && (sp->offset == STATES_TTK || i == 0 || i == 2 ||
+                                                   i == (sp->offset == STATES_ACTIVE     ? 1
+                                                         : sp->offset == STATES_READONLY ? 3
+                                                                                         : 0))) {
                 *set->state = (*set->state & ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY)) | states[i].bits;
                 return TCL_OK;
             }
+        }
         if (sp->offset == STATES_TTK) {     /* 本家のttkは、知らない名前をnormalとして扱う */
             *set->state &= ~(unsigned)(ST_ACTIVE | ST_DISABLED | ST_READONLY);
             return TCL_OK;
         }
-        if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad state \"%s\": must be %s", s,
-            sp->offset == STATES_ACTIVE ? "active, disabled, or normal"
-            : sp->offset == STATES_READONLY ? "disabled, normal, or readonly" : "disabled or normal"));
+        if (interp) {
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad state \"%s\": must be %s", s,
+                                                   sp->offset == STATES_ACTIVE     ? "active, disabled, or normal"
+                                                   : sp->offset == STATES_READONLY ? "disabled, normal, or readonly"
+                                                                                   : "disabled or normal"));
+        }
         return TCL_ERROR;
     }
     if (sp->type == OPT_IMAGE || sp->type == OPT_IMAGES) {
-        if (interp && TuiImage_Check(interp, s, sp->type == OPT_IMAGES) != TCL_OK) return TCL_ERROR;
+        if (interp && TuiImage_Check(interp, s, sp->type == OPT_IMAGES) != TCL_OK) {
+            return TCL_ERROR;
+        }
     } else if (sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
         static const char *const classic[] = {"bottom", "center", "left", "none", "right", "top", NULL};
         static const char *const ttk[] = {"none", "text", "image", "center", "top", "bottom", "left", "right", NULL};
-        if (*s && Tcl_GetIndexFromObj(interp, val, sp->type == OPT_COMPOUND ? classic : ttk, "compound",
-                                      TCL_EXACT, &i) != TCL_OK) return TCL_ERROR;
+        if (*s && Tcl_GetIndexFromObj(interp, val, sp->type == OPT_COMPOUND ? classic : ttk, "compound", TCL_EXACT,
+                                      &i) != TCL_OK) {
+            return TCL_ERROR;
+        }
     }
-    if (sp->type == OPT_STRING || sp->type == OPT_LIST || sp->type == OPT_IMAGE || sp->type == OPT_IMAGES || sp->type == OPT_IMAGESLAZY
-        || sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
-        if (sp->offset >= 0) *(const char **)(void *)((char *)set->rec + sp->offset) = s;
+    if (sp->type == OPT_STRING || sp->type == OPT_LIST || sp->type == OPT_IMAGE || sp->type == OPT_IMAGES ||
+        sp->type == OPT_IMAGESLAZY || sp->type == OPT_COMPOUND || sp->type == OPT_TTKCOMPOUND) {
+        if (sp->offset >= 0) {
+            *(const char **)(void *)((char *)set->rec + sp->offset) = s;
+        }
         return TCL_OK;
     }
     if (sp->type == OPT_DOUBLE) {
         double d = 0;
-        if (*s && Tcl_GetDoubleFromObj(interp, val, &d) != TCL_OK) return TCL_ERROR;
-        if (sp->offset >= 0) *(double *)(void *)((char *)set->rec + sp->offset) = d;
+        if (*s && Tcl_GetDoubleFromObj(interp, val, &d) != TCL_OK) {
+            return TCL_ERROR;
+        }
+        if (sp->offset >= 0) {
+            *(double *)(void *)((char *)set->rec + sp->offset) = d;
+        }
         return TCL_OK;
     }
     ip = sp->offset >= 0 ? (int *)(void *)((char *)set->rec + sp->offset) : &tmp;
     switch (sp->type) {
     case OPT_PIXELSUNSET:
-        if (!*s) { *ip = -1; return TCL_OK; }
+        if (!*s) {
+            *ip = -1;
+            return TCL_OK;
+        }
         return TuiGet_Pixels(interp, val, AxisOf(sp->name), ip);
     case OPT_PIXELS:
-        if (!*s) { *ip = 0; return TCL_OK; }
+        if (!*s) {
+            *ip = 0;
+            return TCL_OK;
+        }
         return TuiGet_Pixels(interp, val, AxisOf(sp->name), ip);
     case OPT_INT:
-        if (!*s) { *ip = 0; return TCL_OK; }
+        if (!*s) {
+            *ip = 0;
+            return TCL_OK;
+        }
         return Tcl_GetIntFromObj(interp, val, ip);
-    case OPT_BOOL:    return Tcl_GetBooleanFromObj(interp, val, ip);
+    case OPT_BOOL:
+        return Tcl_GetBooleanFromObj(interp, val, ip);
     case OPT_BOOLUNSET:
-        if (!*s) { *ip = -1; return TCL_OK; }
+        if (!*s) {
+            *ip = -1;
+            return TCL_OK;
+        }
         return Tcl_GetBooleanFromObj(interp, val, ip);
     case OPT_JUSTIFYUNSET:
-        if (!*s) { *ip = -1; return TCL_OK; }
+        if (!*s) {
+            *ip = -1;
+            return TCL_OK;
+        }
         return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
-    case OPT_COLOR:   return TuiGet_Color(interp, s, ip);
-    case OPT_ANCHOR:  return TuiGet_Anchor(interp, val, ip);
+    case OPT_COLOR:
+        return TuiGet_Color(interp, s, ip);
+    case OPT_ANCHOR:
+        return TuiGet_Anchor(interp, val, ip);
     case OPT_LABELANCHOR: {
         static const char *const names[] = {"e", "en", "es", "n", "ne", "nw", "s", "se", "sw", "w", "wn", "ws", NULL};
         return Tcl_GetIndexFromObj(interp, val, names, "labelanchor", 0, ip);
     }
-    case OPT_JUSTIFY: return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
+    case OPT_JUSTIFY:
+        return Tcl_GetIndexFromObj(interp, val, justifyNames, "justification", 0, ip);
     case OPT_RELIEFUNSET:
-        if (!*s) { *ip = -1; return TCL_OK; }
+        if (!*s) {
+            *ip = -1;
+            return TCL_OK;
+        }
         return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
-    case OPT_RELIEF:  return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
+    case OPT_RELIEF:
+        return Tcl_GetIndexFromObj(interp, val, reliefNames, "relief", 0, ip);
     case OPT_FONT:
-        if (!*s && !*sp->def) { *ip = 0; return TCL_OK; }   /* 既定が空の所では、空は「指定なし」 */
+        if (!*s && !*sp->def) {
+            *ip = 0;
+            return TCL_OK;
+        }   /* 既定が空の所では、空は「指定なし」 */
         return TuiGet_Font(interp, val, ip);
-    default:          return TCL_OK;
+    default:
+        return TCL_OK;
     }
 }
 
 static int Count(const OptSpec *sp)
 {
     int n = 0;
-    while (sp[n].name) n++;
+    while (sp[n].name) {
+        n++;
+    }
     return n;
 }
 
@@ -328,41 +438,48 @@ static int Lookup(Tcl_Interp *interp, const OptSpec *sp, const char *name, int f
     size_t len = strlen(name);
 
     for (i = 0; sp[i].name; i++) {
-        if (strcmp(sp[i].name, name) == 0) { hit = i; ambiguous = 0; break; }
+        if (strcmp(sp[i].name, name) == 0) {
+            hit = i;
+            ambiguous = 0;
+            break;
+        }
         if (len > 1 && strncmp(sp[i].name, name, len) == 0) {
             ambiguous = hit >= 0;
             hit = i;
         }
     }
     if (hit < 0 || ambiguous) {
-        Tcl_SetObjResult(interp, Tcl_ObjPrintf("%s option \"%s\"",
-                                               ambiguous ? "ambiguous" : "unknown", name));
+        Tcl_SetObjResult(interp, Tcl_ObjPrintf("%s option \"%s\"", ambiguous ? "ambiguous" : "unknown", name));
         return -1;
     }
-    if (followSynonym && sp[hit].type == OPT_SYNONYM)
+    if (followSynonym && sp[hit].type == OPT_SYNONYM) {
         return Lookup(interp, sp, sp[hit].dbName, 0);
+    }
     return hit;
 }
 
 static void CountImage(const OptSet *set, int i, int delta)
 {
     OptType t = set->specs[i].type;
-    if (set->opts[i] && (t == OPT_IMAGE || t == OPT_IMAGES || t == OPT_IMAGESLAZY))
+    if (set->opts[i] && (t == OPT_IMAGE || t == OPT_IMAGES || t == OPT_IMAGESLAZY)) {
         TuiImage_Use(Tcl_GetString(set->opts[i]), t != OPT_IMAGE, delta);
+    }
 }
 
 static void SetObj(OptSet *set, int i, Tcl_Obj *val)
 {
     Tcl_IncrRefCount(val);
     CountImage(set, i, -1);
-    if (set->opts[i]) Tcl_DecrRefCount(set->opts[i]);
+    if (set->opts[i]) {
+        Tcl_DecrRefCount(set->opts[i]);
+    }
     set->opts[i] = val;
     CountImage(set, i, 1);
 }
 
 /* 途中で失敗したら全オプションを元に戻す。 */
-static int Apply(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
-                 int created, OptApplied *applied, void *cd)
+static int Apply(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[], int created, OptApplied *applied,
+                 void *cd)
 {
     const OptSpec *sp = set->specs;
     int n = Count(sp), i, code = TCL_OK;
@@ -371,35 +488,50 @@ static int Apply(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[
     unsigned savedState = *set->state;
 
     memcpy(savedRec, set->rec, set->recSize);
-    for (i = 0; i < n; i++)
-        if ((savedOpts[i] = set->opts[i]) != NULL) Tcl_IncrRefCount(savedOpts[i]);
+    for (i = 0; i < n; i++) {
+        if ((savedOpts[i] = set->opts[i]) != NULL) {
+            Tcl_IncrRefCount(savedOpts[i]);
+        }
+    }
 
     for (i = 0; i < objc && code == TCL_OK; i += 2) {
         int k = Lookup(interp, sp, Tcl_GetString(objv[i]), 1);
-        if (k < 0) { code = TCL_ERROR; break; }
+        if (k < 0) {
+            code = TCL_ERROR;
+            break;
+        }
         if (i + 1 >= objc) {
             Tcl_SetObjResult(interp, Tcl_ObjPrintf("value for \"%s\" missing", Tcl_GetString(objv[i])));
             code = TCL_ERROR;
             break;
         }
         if (strcmp(sp[k].name, "-class") == 0 && created) {
-            Tcl_SetObjResult(interp, Tcl_NewStringObj(
-                "can't modify -class option after widget is created", -1));
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("can't modify -class option after widget is created", -1));
             code = TCL_ERROR;
             break;
         }
         code = Parse(interp, set, &sp[k], objv[i + 1]);
-        if (code == TCL_OK) SetObj(set, k, objv[i + 1]);
+        if (code == TCL_OK) {
+            SetObj(set, k, objv[i + 1]);
+        }
     }
-    if (code == TCL_OK && applied) code = applied(interp, cd);
+    if (code == TCL_OK && applied) {
+        code = applied(interp, cd);
+    }
     if (code != TCL_OK) {
         memcpy(set->rec, savedRec, set->recSize);
         *set->state = savedState;
-        for (i = 0; i < n; i++)
-            if (savedOpts[i]) SetObj(set, i, savedOpts[i]);
+        for (i = 0; i < n; i++) {
+            if (savedOpts[i]) {
+                SetObj(set, i, savedOpts[i]);
+            }
+        }
     }
-    for (i = 0; i < n; i++)
-        if (savedOpts[i]) Tcl_DecrRefCount(savedOpts[i]);
+    for (i = 0; i < n; i++) {
+        if (savedOpts[i]) {
+            Tcl_DecrRefCount(savedOpts[i]);
+        }
+    }
     ckfree((char *)savedOpts);
     ckfree(savedRec);
     return code;
@@ -417,34 +549,54 @@ static int InitSet(Tcl_Interp *interp, OptSet *set, Win *w)
     TuiFont_Watch(set);
     for (i = 0; i < n; i++) {
         const char *v = db ? db[i] : NULL;
-        if (sp[i].type == OPT_SYNONYM) continue;
-        if (w && strcmp(sp[i].name, "-class") == 0) v = strcmp(w->className, w->wc->className) != 0 ? w->className : NULL;
+        if (sp[i].type == OPT_SYNONYM) {
+            continue;
+        }
+        if (w && strcmp(sp[i].name, "-class") == 0) {
+            v = strcmp(w->className, w->wc->className) != 0 ? w->className : NULL;
+        }
         if (v) {
             SetObj(set, i, Tcl_NewStringObj(v, -1));
-            if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) == TCL_OK) continue;
+            if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) == TCL_OK) {
+                continue;
+            }
             /* 作りかけのまま片付けられるように、失敗しても残りの値は入れておく。 */
-            if (code == TCL_OK)
-                Tcl_AppendObjToErrorInfo(interp, Tcl_ObjPrintf(
-                    "\n    (database entry for \"%s\" in widget \"%s\")", sp[i].name, w->path));
+            if (code == TCL_OK) {
+                Tcl_AppendObjToErrorInfo(
+                    interp, Tcl_ObjPrintf("\n    (database entry for \"%s\" in widget \"%s\")", sp[i].name, w->path));
+            }
             code = TCL_ERROR;
         }
         SetObj(set, i, Default(&sp[i]));
-        if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) != TCL_OK) code = TCL_ERROR;
+        if (Parse(code == TCL_OK ? interp : NULL, set, &sp[i], set->opts[i]) != TCL_OK) {
+            code = TCL_ERROR;
+        }
     }
-    if (db) ckfree((char *)db);
+    if (db) {
+        ckfree((char *)db);
+    }
     return code;
 }
 
-int TuiSet_Init(Tcl_Interp *interp, OptSet *set) { return InitSet(interp, set, NULL); }
+int TuiSet_Init(Tcl_Interp *interp, OptSet *set)
+{
+    return InitSet(interp, set, NULL);
+}
 
 void TuiSet_Free(OptSet *set)
 {
     int i, n;
-    if (!set->opts) return;
+    if (!set->opts) {
+        return;
+    }
     TuiFont_Unwatch(set);
     n = Count(set->specs);
-    for (i = 0; i < n; i++)
-        if (set->opts[i]) { CountImage(set, i, -1); Tcl_DecrRefCount(set->opts[i]); }
+    for (i = 0; i < n; i++) {
+        if (set->opts[i]) {
+            CountImage(set, i, -1);
+            Tcl_DecrRefCount(set->opts[i]);
+        }
+    }
     ckfree((char *)set->opts);
     set->opts = NULL;
 }
@@ -454,8 +606,11 @@ void TuiResult_List(Tcl_Interp *interp)
     Tcl_Size n, i;
     int v;
     Tcl_Obj **e, *o = Tcl_DuplicateObj(Tcl_GetObjResult(interp));
-    if (Tcl_ListObjGetElements(NULL, o, &n, &e) == TCL_OK)
-        for (i = 0; i < n; i++) Tcl_GetIntFromObj(NULL, e[i], &v);   /* 整数は、整数として扱えるようになる */
+    if (Tcl_ListObjGetElements(NULL, o, &n, &e) == TCL_OK) {
+        for (i = 0; i < n; i++) {
+            Tcl_GetIntFromObj(NULL, e[i], &v);   /* 整数は、整数として扱えるようになる */
+        }
+    }
     Tcl_SetObjResult(interp, o);
 }
 
@@ -465,8 +620,8 @@ void TuiResult_List(Tcl_Interp *interp)
  */
 static Tcl_Obj *Value(const OptSet *set, int i)
 {
-    static const char *const plain[] = {"int", "double", "boolean", "booleanString", "wideInt", "bignum", "list",
-                                        "string", "bytearray", NULL};
+    static const char *const plain[] = {"int",    "double", "boolean", "booleanString", "wideInt",
+                                        "bignum", "list",   "string",  "bytearray",     NULL};
     Tcl_Obj *o = set->opts[i];
     Tcl_Size n;
     int k;
@@ -476,9 +631,17 @@ static Tcl_Obj *Value(const OptSet *set, int i)
         Tcl_ListObjLength(NULL, o, &n);
         return o;
     }
-    if (t == OPT_PIXELS || t == OPT_INT) Tcl_GetIntFromObj(NULL, o, &k);
-    if (!o->typePtr) return o;
-    for (k = 0; plain[k]; k++) if (strcmp(o->typePtr->name, plain[k]) == 0) return o;
+    if (t == OPT_PIXELS || t == OPT_INT) {
+        Tcl_GetIntFromObj(NULL, o, &k);
+    }
+    if (!o->typePtr) {
+        return o;
+    }
+    for (k = 0; plain[k]; k++) {
+        if (strcmp(o->typePtr->name, plain[k]) == 0) {
+            return o;
+        }
+    }
     return Tcl_NewStringObj(Tcl_GetString(o), -1);
 }
 
@@ -488,28 +651,33 @@ static Tcl_Obj *Describe(const OptSet *set, int i)
     Tcl_Obj *v[5];
     v[0] = Tcl_NewStringObj(sp->name, -1);
     v[1] = Tcl_NewStringObj(sp->dbName, -1);
-    if (sp->type == OPT_SYNONYM) return Tcl_NewListObj(2, v);
+    if (sp->type == OPT_SYNONYM) {
+        return Tcl_NewListObj(2, v);
+    }
     v[2] = Tcl_NewStringObj(sp->dbClass, -1);
     v[3] = Default(sp);
     v[4] = Value(set, i);
     return Tcl_NewListObj(5, v);
 }
 
-static int Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
-                     int created, OptApplied *applied, void *cd, int *changed)
+static int Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[], int created, OptApplied *applied,
+                     void *cd, int *changed)
 {
     int i;
     *changed = 0;
     if (objc == 0) {
         Tcl_Obj *all = Tcl_NewListObj(0, NULL);
-        for (i = 0; set->specs[i].name; i++)
+        for (i = 0; set->specs[i].name; i++) {
             Tcl_ListObjAppendElement(NULL, all, Describe(set, i));
+        }
         Tcl_SetObjResult(interp, all);
         return TCL_OK;
     }
     if (objc == 1) {
         i = Lookup(interp, set->specs, Tcl_GetString(objv[0]), 1);
-        if (i < 0) return TCL_ERROR;
+        if (i < 0) {
+            return TCL_ERROR;
+        }
         Tcl_SetObjResult(interp, Describe(set, i));
         return TCL_OK;
     }
@@ -517,8 +685,8 @@ static int Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const o
     return Apply(interp, set, objc, objv, created, applied, cd);
 }
 
-int TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
-                     OptApplied *applied, void *cd, int *changed)
+int TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[], OptApplied *applied, void *cd,
+                     int *changed)
 {
     return Configure(interp, set, objc, objv, 0, applied, cd, changed);
 }
@@ -526,17 +694,21 @@ int TuiSet_Configure(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const o
 int TuiSet_Cget(Tcl_Interp *interp, const OptSet *set, Tcl_Obj *name)
 {
     int i = Lookup(interp, set->specs, Tcl_GetString(name), 1);
-    if (i < 0) return TCL_ERROR;
+    if (i < 0) {
+        return TCL_ERROR;
+    }
     Tcl_SetObjResult(interp, Value(set, i));
     return TCL_OK;
 }
 
-int TuiSet_Options(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[],
-                   OptApplied *applied, void *cd, int *changed)
+int TuiSet_Options(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const objv[], OptApplied *applied, void *cd,
+                   int *changed)
 {
     int i;
     *changed = 0;
-    if (objc == 1) return TuiSet_Cget(interp, set, objv[0]);
+    if (objc == 1) {
+        return TuiSet_Cget(interp, set, objv[0]);
+    }
     if (objc == 0) {
         Tcl_Obj *all = Tcl_NewListObj(0, NULL);
         for (i = 0; set->specs[i].name; i++) {
@@ -553,12 +725,13 @@ int TuiSet_Options(Tcl_Interp *interp, OptSet *set, int objc, Tcl_Obj *const obj
 void TuiSet_Override(OptSet *set, const char *name, const char *value)
 {
     int i;
-    for (i = 0; set->specs[i].name; i++)
+    for (i = 0; set->specs[i].name; i++) {
         if (strcmp(set->specs[i].name, name) == 0) {
             SetObj(set, i, Tcl_NewStringObj(value, -1));
             Parse(NULL, set, &set->specs[i], set->opts[i]);
             return;
         }
+    }
 }
 
 /* ---------------------------------------------------- ウィジェット向けの窓口 */
@@ -577,13 +750,17 @@ static OptSet WinSet(Win *w)
 static int WinApplied(Tcl_Interp *interp, void *cd)
 {
     Win *w = (Win *)cd;
-    if (w->wc->configured && w->wc->configured(interp, w) != TCL_OK) return TCL_ERROR;
+    if (w->wc->configured && w->wc->configured(interp, w) != TCL_OK) {
+        return TCL_ERROR;
+    }
     return TuiStyle_Check(interp, w);
 }
 
 static void WinChanged(Win *w)
 {
-    if (w->wc->measure) w->wc->measure(w);
+    if (w->wc->measure) {
+        w->wc->measure(w);
+    }
     TuiApp_Relayout(w->app);
 }
 
@@ -592,8 +769,12 @@ int TuiOpt_Init(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
     OptSet set = WinSet(w);
     int code = InitSet(interp, &set, w);
     w->opts = set.opts;
-    if (code == TCL_OK) code = Apply(interp, &set, objc, objv, 0, WinApplied, w);
-    if (code == TCL_OK) WinChanged(w);
+    if (code == TCL_OK) {
+        code = Apply(interp, &set, objc, objv, 0, WinApplied, w);
+    }
+    if (code == TCL_OK) {
+        WinChanged(w);
+    }
     return code;
 }
 
@@ -601,7 +782,9 @@ int TuiOpt_Configure(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
 {
     OptSet set = WinSet(w);
     int changed, code = Configure(interp, &set, objc, objv, w->cmd != NULL, WinApplied, w, &changed);
-    if (code == TCL_OK && changed) WinChanged(w);
+    if (code == TCL_OK && changed) {
+        WinChanged(w);
+    }
     return code;
 }
 
@@ -620,8 +803,11 @@ void TuiOpt_Override(Win *w, const char *name, const char *value)
 const char *TuiOpt_Get(Win *w, const char *name)
 {
     int i;
-    for (i = 0; w->opts && w->wc->specs[i].name; i++)
-        if (strcmp(w->wc->specs[i].name, name) == 0) return Tcl_GetString(w->opts[i]);
+    for (i = 0; w->opts && w->wc->specs[i].name; i++) {
+        if (strcmp(w->wc->specs[i].name, name) == 0) {
+            return Tcl_GetString(w->opts[i]);
+        }
+    }
     return NULL;
 }
 
@@ -632,13 +818,15 @@ void TuiOpt_Free(Win *w)
     w->opts = NULL;
 }
 
-static const struct { const char *name; unsigned bit; } stateNames[] = {
-    {"active", ST_ACTIVE}, {"disabled", ST_DISABLED}, {"focus", ST_FOCUS},
-    {"pressed", ST_PRESSED}, {"selected", ST_SELECTED}, {"background", 0x100},
-    {"alternate", ST_ALTERNATE}, {"invalid", ST_INVALID}, {"readonly", ST_READONLY},
-    {"hover", 0x200}, {"reserved1", 0x400}, {"reserved2", 0x800}, {"reserved3", 0x1000},
-    {"user3", 0x2000}, {"user2", 0x4000}, {"user1", 0x8000}
-};
+static const struct {
+    const char *name;
+    unsigned bit;
+} stateNames[] = {
+    {"active", ST_ACTIVE},     {"disabled", ST_DISABLED}, {"focus", ST_FOCUS},         {"pressed", ST_PRESSED},
+    {"selected", ST_SELECTED}, {"background", 0x100},     {"alternate", ST_ALTERNATE}, {"invalid", ST_INVALID},
+    {"readonly", ST_READONLY}, {"hover", 0x200},          {"reserved1", 0x400},        {"reserved2", 0x800},
+    {"reserved3", 0x1000},     {"user3", 0x2000},         {"user2", 0x4000},           {"user1", 0x8000}};
+
 enum { STATE_COUNT = sizeof stateNames / sizeof stateNames[0] };
 
 int TuiState_Spec(Tcl_Interp *interp, Tcl_Obj *spec, unsigned *on, unsigned *off)
@@ -647,13 +835,18 @@ int TuiState_Spec(Tcl_Interp *interp, Tcl_Obj *spec, unsigned *on, unsigned *off
     Tcl_Obj **v;
     int k;
     *on = *off = 0;
-    if (Tcl_ListObjGetElements(interp, spec, &n, &v) != TCL_OK) return TCL_ERROR;
+    if (Tcl_ListObjGetElements(interp, spec, &n, &v) != TCL_OK) {
+        return TCL_ERROR;
+    }
     for (i = 0; i < n; i++) {
         const char *s = Tcl_GetString(v[i]);
         int neg = *s == '!';
-        for (k = 0; k < STATE_COUNT && strcmp(stateNames[k].name, s + neg) != 0; k++) {}
+        for (k = 0; k < STATE_COUNT && strcmp(stateNames[k].name, s + neg) != 0; k++) {
+        }
         if (k == STATE_COUNT) {
-            if (interp) Tcl_SetObjResult(interp, Tcl_ObjPrintf("Invalid state name %s", s + neg));
+            if (interp) {
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("Invalid state name %s", s + neg));
+            }
             return TCL_ERROR;
         }
         *(neg ? off : on) |= stateNames[k].bit;
@@ -673,10 +866,14 @@ int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *cons
         TuiGet_Usage(interp, 1, objv, instate ? "state-spec ?script?" : "state-spec");
         return TCL_ERROR;
     }
-    if (objc >= 2 && TuiState_Spec(interp, objv[1], &on, &off) != TCL_OK) return TCL_ERROR;
+    if (objc >= 2 && TuiState_Spec(interp, objv[1], &on, &off) != TCL_OK) {
+        return TCL_ERROR;
+    }
     if (instate) {
         int match = (*state & on) == on && (*state & off) == 0;
-        if (objc == 3) return match ? Tcl_EvalObjEx(interp, objv[2], 0) : TCL_OK;
+        if (objc == 3) {
+            return match ? Tcl_EvalObjEx(interp, objv[2], 0) : TCL_OK;
+        }
         Tcl_SetObjResult(interp, Tcl_NewBooleanObj(match));
         return TCL_OK;
     }
@@ -685,9 +882,10 @@ int TuiState_Change(Tcl_Interp *interp, unsigned *state, int objc, Tcl_Obj *cons
     *state = (*state | on) & ~off;
     for (k = 0; k < STATE_COUNT; k++) {
         unsigned b = stateNames[k].bit;
-        if (objc == 1 ? (*state & b) != 0 : ((old ^ *state) & b) != 0)
-            Tcl_ListObjAppendElement(NULL, res, Tcl_ObjPrintf("%s%s",
-                objc == 2 && !(old & b) ? "!" : "", stateNames[k].name));
+        if (objc == 1 ? (*state & b) != 0 : ((old ^ *state) & b) != 0) {
+            Tcl_ListObjAppendElement(NULL, res,
+                                     Tcl_ObjPrintf("%s%s", objc == 2 && !(old & b) ? "!" : "", stateNames[k].name));
+        }
     }
     /* リストではなく文字列で返す。tkinterは、str()で文字列に直してから分けるため。 */
     Tcl_IncrRefCount(res);
@@ -700,10 +898,13 @@ int TuiState_Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]
 {
     unsigned old = w->state, state = old;
     int code;
-    if (strcmp(Tcl_GetString(objv[0]), "instate") == 0)   /* スクリプトの実行中に変わり得る */
+    if (strcmp(Tcl_GetString(objv[0]), "instate") == 0) {   /* スクリプトの実行中に変わり得る */
         return TuiState_Change(interp, &state, objc, objv);
+    }
     code = TuiState_Change(interp, &w->state, objc, objv);
-    if (w->state != old) TuiApp_Redraw(w->app);
+    if (w->state != old) {
+        TuiApp_Redraw(w->app);
+    }
     return code;
 }
 
@@ -715,8 +916,14 @@ void TuiGet_Usage(Tcl_Interp *interp, int n, Tcl_Obj *const objv[], const char *
 int TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical)
 {
     size_t n = strlen(s);
-    if (n && strncmp(s, "horizontal", n) == 0) { *vertical = 0; return TCL_OK; }
-    if (n && strncmp(s, "vertical", n) == 0) { *vertical = 1; return TCL_OK; }
+    if (n && strncmp(s, "horizontal", n) == 0) {
+        *vertical = 0;
+        return TCL_OK;
+    }
+    if (n && strncmp(s, "vertical", n) == 0) {
+        *vertical = 1;
+        return TCL_OK;
+    }
     Tcl_SetObjResult(interp, Tcl_ObjPrintf("bad orient \"%s\": must be horizontal or vertical", s));
     return TCL_ERROR;
 }
@@ -725,24 +932,45 @@ int TuiGet_Orient(Tcl_Interp *interp, const char *s, int *vertical)
 static int TopDigit(double x)
 {
     int n = 0;
-    if (x < 0) x = -x;
-    if (x == 0) return 0;
-    while (x >= 10 && n < 300) { x /= 10; n++; }
-    while (x < 1 - 1e-9 && n > -300) { x *= 10; n--; }
+    if (x < 0) {
+        x = -x;
+    }
+    if (x == 0) {
+        return 0;
+    }
+    while (x >= 10 && n < 300) {
+        x /= 10;
+        n++;
+    }
+    while (x < 1 - 1e-9 && n > -300) {
+        x *= 10;
+        n--;
+    }
     return n;
 }
 
 void TuiGet_NumberFormat(char buf[32], double from, double to, double step, int digits)
 {
     int top = TopDigit((from < 0 ? -from : from) > (to < 0 ? -to : to) ? from : to), after;
-    if (digits <= 0) digits = top - TopDigit(step) + 1;
-    if (digits < 1) digits = 1;
-    if (digits > 17) digits = 17;
+    if (digits <= 0) {
+        digits = top - TopDigit(step) + 1;
+    }
+    if (digits < 1) {
+        digits = 1;
+    }
+    if (digits > 17) {
+        digits = 17;
+    }
     after = digits - top - 1;
-    if (after < 0) after = 0;
+    if (after < 0) {
+        after = 0;
+    }
     /* 指数表記の方が短くなる、極端な値だけをそうする。 */
-    if ((top >= 0 ? top : 1) + after + (after > 0) <= digits + 4 + (digits > 1)) sprintf(buf, "%%.%df", after);
-    else sprintf(buf, "%%.%de", digits - 1);
+    if ((top >= 0 ? top : 1) + after + (after > 0) <= digits + 4 + (digits > 1)) {
+        sprintf(buf, "%%.%df", after);
+    } else {
+        sprintf(buf, "%%.%de", digits - 1);
+    }
 }
 
 int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])
@@ -752,7 +980,9 @@ int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])
     int i, code;
 
     pad[0] = pad[1] = pad[2] = pad[3] = 0;
-    if (!*s) return TCL_OK;
+    if (!*s) {
+        return TCL_OK;
+    }
     o = Tcl_NewStringObj(s, -1);
     Tcl_IncrRefCount(o);
     code = Tcl_ListObjGetElements(interp, o, &n, &v);
@@ -761,8 +991,9 @@ int TuiGet_Padding(Tcl_Interp *interp, const char *s, int pad[4])
         code = TCL_ERROR;
     }
     /* 左 上 右 下。省略分は対称に補う。縦と横で換算が違うので、値からそれぞれ求める。 */
-    for (i = 0; code == TCL_OK && n > 0 && i < 4; i++)
+    for (i = 0; code == TCL_OK && n > 0 && i < 4; i++) {
         code = TuiGet_Pixels(interp, v[i < (int)n ? i : i == 3 && n > 1 ? 1 : 0], i % 2 ? PX_Y : PX_X, &pad[i]);
+    }
     Tcl_DecrRefCount(o);
     return code;
 }

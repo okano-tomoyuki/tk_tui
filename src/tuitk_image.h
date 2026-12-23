@@ -5,7 +5,10 @@
 #include "tuitk_int.h"
 
 /* 1画素4バイト(R, G, B, 不透明度)。 */
-typedef struct Pixels { unsigned char *p; int w, h; } Pixels;
+typedef struct Pixels {
+    unsigned char *p;
+    int w, h;
+} Pixels;
 
 #define TUI_MAX_PIXELS (1 << 26)       /* 1枚の上限。壊れたファイルや巨大な指定への備え */
 int TuiPixels_Valid(double w, double h);

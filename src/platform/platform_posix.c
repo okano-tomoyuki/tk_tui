@@ -21,15 +21,16 @@
 #include "platform.h"
 #include "../backend/backend.h"
 
-const TuiBackend *const tuiBackends[] = {
-    &tuiAnsiBackend,
-    &tuiHeadlessBackend, &tuiWebBackend, NULL
-};
+const TuiBackend *const tuiBackends[] = {&tuiAnsiBackend, &tuiHeadlessBackend, &tuiWebBackend, NULL};
 
 static void (*readyProc)(void);
 static int termOut = -1;             /* 画面を開いている間の端末(元の標準出力の複製)。-1なら標準出力 */
 
-static int Out(void) { return termOut >= 0 ? termOut : STDOUT_FILENO; }
+static int Out(void)
+{
+    return termOut >= 0 ? termOut : STDOUT_FILENO;
+}
+
 static int winchPipe[2] = {-1, -1};
 static struct sigaction oldWinch;
 
@@ -41,8 +42,9 @@ int TuiPlatform_IsTerminal(void)
 int TuiPlatform_TermSize(int *w, int *h)
 {
     struct winsize ws;
-    if (ioctl(Out(), TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0 || ws.ws_row == 0)
+    if (ioctl(Out(), TIOCGWINSZ, &ws) != 0 || ws.ws_col == 0 || ws.ws_row == 0) {
         return 0;
+    }
     *w = ws.ws_col;
     *h = ws.ws_row;
     return 1;
@@ -62,7 +64,9 @@ static void OnStdin(ClientData cd, int mask)
 {
     (void)cd;
     (void)mask;
-    if (readyProc) readyProc();
+    if (readyProc) {
+        readyProc();
+    }
 }
 
 static void OnPipe(ClientData cd, int mask)
@@ -70,8 +74,11 @@ static void OnPipe(ClientData cd, int mask)
     char buf[32];
     (void)cd;
     (void)mask;
-    while (read(winchPipe[0], buf, sizeof buf) > 0) {}
-    if (readyProc) readyProc();
+    while (read(winchPipe[0], buf, sizeof buf) > 0) {
+    }
+    if (readyProc) {
+        readyProc();
+    }
 }
 
 int TuiPlatform_WatchInput(void (*ready)(void))
@@ -79,7 +86,9 @@ int TuiPlatform_WatchInput(void (*ready)(void))
     struct sigaction sa;
     int i;
 
-    if (pipe(winchPipe) != 0) return 0;
+    if (pipe(winchPipe) != 0) {
+        return 0;
+    }
     for (i = 0; i < 2; i++) {
         fcntl(winchPipe[i], F_SETFL, O_NONBLOCK);
         fcntl(winchPipe[i], F_SETFD, FD_CLOEXEC);
@@ -97,7 +106,9 @@ int TuiPlatform_WatchInput(void (*ready)(void))
 
 void TuiPlatform_UnwatchInput(void)
 {
-    if (!readyProc) return;
+    if (!readyProc) {
+        return;
+    }
     readyProc = NULL;
     sigaction(SIGWINCH, &oldWinch, NULL);
     Tcl_DeleteFileHandler(STDIN_FILENO);
@@ -115,6 +126,7 @@ static volatile sig_atomic_t opened, resumed;
 static pid_t owner;                  /* forkした子プロセスは、親の画面に触れない */
 
 static const int fatal[] = {SIGHUP, SIGINT, SIGQUIT, SIGTERM, SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGILL};
+
 enum { FATAL = sizeof fatal / sizeof fatal[0] };
 static struct sigaction oldFatal[FATAL], oldStop, oldCont;
 
@@ -130,7 +142,9 @@ void TuiPlatform_WriteTerminal(const char *s, size_t n)
             struct pollfd p;                          /* 書き込みを待たない設定にされている */
             p.fd = Out();
             p.events = POLLOUT;
-            if (poll(&p, 1, 1000) == 0) return;
+            if (poll(&p, 1, 1000) == 0) {
+                return;
+            }
         } else if (!(k < 0 && errno == EINTR)) {
             return;
         }
@@ -147,16 +161,24 @@ static void Hold(void)
 {
     const char *mode = getenv("TUITK_OUTPUT");
     int out;
-    if (mode && strcmp(mode, "pass") == 0) return;
+    if (mode && strcmp(mode, "pass") == 0) {
+        return;
+    }
     fflush(stdout);
     fflush(stderr);
-    if ((out = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)) < 0) return;
-    if (!(holdFile = tmpfile())) { close(out); return; }
+    if ((out = fcntl(STDOUT_FILENO, F_DUPFD_CLOEXEC, 3)) < 0) {
+        return;
+    }
+    if (!(holdFile = tmpfile())) {
+        close(out);
+        return;
+    }
     holdFd = fileno(holdFile);
     termOut = out;
     dup2(holdFd, STDOUT_FILENO);
-    if (isatty(STDERR_FILENO) && (savedErr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)) >= 0)
+    if (isatty(STDERR_FILENO) && (savedErr = fcntl(STDERR_FILENO, F_DUPFD_CLOEXEC, 3)) >= 0) {
         dup2(holdFd, STDERR_FILENO);
+    }
 }
 
 /* ためたものを端末へ書き、ためる先を空にする。シグナルハンドラの中からも呼ぶ。 */
@@ -164,19 +186,32 @@ static void Replay(void)
 {
     char b[4096];
     ssize_t k;
-    if (holdFd < 0 || lseek(holdFd, 0, SEEK_SET) != 0) return;
-    while ((k = read(holdFd, b, sizeof b)) > 0 || (k < 0 && errno == EINTR))
-        if (k > 0) TuiPlatform_WriteTerminal(b, (size_t)k);
-    if (ftruncate(holdFd, 0) == 0) lseek(holdFd, 0, SEEK_SET);
+    if (holdFd < 0 || lseek(holdFd, 0, SEEK_SET) != 0) {
+        return;
+    }
+    while ((k = read(holdFd, b, sizeof b)) > 0 || (k < 0 && errno == EINTR)) {
+        if (k > 0) {
+            TuiPlatform_WriteTerminal(b, (size_t)k);
+        }
+    }
+    if (ftruncate(holdFd, 0) == 0) {
+        lseek(holdFd, 0, SEEK_SET);
+    }
 }
 
 /* 標準出力と標準エラー出力を元に戻す。シグナルハンドラの中からも呼ぶ(fcloseしないのはそのため)。 */
 static void Unhold(void)
 {
-    if (termOut < 0) return;
+    if (termOut < 0) {
+        return;
+    }
     Replay();
     dup2(termOut, STDOUT_FILENO);
-    if (savedErr >= 0) { dup2(savedErr, STDERR_FILENO); close(savedErr); savedErr = -1; }
+    if (savedErr >= 0) {
+        dup2(savedErr, STDERR_FILENO);
+        close(savedErr);
+        savedErr = -1;
+    }
     close(termOut);
     termOut = -1;
 }
@@ -196,7 +231,11 @@ static void Enter(void)
 /* 端末を戻してから、本来の動作(終了)に任せる。SA_RESETHANDで、既定の動作に戻してある。 */
 static void OnFatal(int sig)
 {
-    if (opened && getpid() == owner) { opened = 0; Leave(); Unhold(); }
+    if (opened && getpid() == owner) {
+        opened = 0;
+        Leave();
+        Unhold();
+    }
     raise(sig);
 }
 
@@ -204,7 +243,10 @@ static void OnStop(int sig)
 {
     int saved = errno;
     (void)sig;
-    if (opened && getpid() == owner) { Leave(); Replay(); }
+    if (opened && getpid() == owner) {
+        Leave();
+        Replay();
+    }
     raise(SIGSTOP);
     errno = saved;
 }
@@ -226,7 +268,9 @@ static void Catch(int sig, void (*handler)(int), int flags, struct sigaction *ol
 {
     struct sigaction sa;
     sigaction(sig, NULL, old);
-    if ((old->sa_flags & SA_SIGINFO) || old->sa_handler != SIG_DFL) return;
+    if ((old->sa_flags & SA_SIGINFO) || old->sa_handler != SIG_DFL) {
+        return;
+    }
     memset(&sa, 0, sizeof sa);
     sa.sa_handler = handler;
     sa.sa_flags = flags;
@@ -238,24 +282,32 @@ static void Uncatch(int sig, void (*handler)(int), const struct sigaction *old)
 {
     struct sigaction now;
     sigaction(sig, NULL, &now);
-    if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == handler) sigaction(sig, old, NULL);
+    if (!(now.sa_flags & SA_SIGINFO) && now.sa_handler == handler) {
+        sigaction(sig, old, NULL);
+    }
 }
 
 int TuiPlatform_OpenTerminal(const char *enter, const char *leave)
 {
     int i;
-    if (tcgetattr(STDIN_FILENO, &original) != 0) return 0;
+    if (tcgetattr(STDIN_FILENO, &original) != 0) {
+        return 0;
+    }
     raw = original;
     raw.c_iflag &= ~(tcflag_t)(IGNBRK | BRKINT | PARMRK | ISTRIP | INLCR | IGNCR | ICRNL | IXON);
     raw.c_lflag &= ~(tcflag_t)(ECHO | ECHONL | ICANON | ISIG | IEXTEN);
     raw.c_cflag = (raw.c_cflag & ~(tcflag_t)(CSIZE | PARENB)) | CS8;
     raw.c_cc[VMIN] = 0;
     raw.c_cc[VTIME] = 0;
-    if (tcsetattr(STDIN_FILENO, TCSADRAIN, &raw) != 0) return 0;
+    if (tcsetattr(STDIN_FILENO, TCSADRAIN, &raw) != 0) {
+        return 0;
+    }
     enterText = enter;
     leaveText = leave;
     resumed = 0;
-    for (i = 0; i < FATAL; i++) Catch(fatal[i], OnFatal, (int)SA_RESETHAND, &oldFatal[i]);
+    for (i = 0; i < FATAL; i++) {
+        Catch(fatal[i], OnFatal, (int)SA_RESETHAND, &oldFatal[i]);
+    }
     Catch(SIGTSTP, OnStop, SA_RESTART, &oldStop);
     Catch(SIGCONT, OnCont, SA_RESTART, &oldCont);
     owner = getpid();
@@ -268,15 +320,25 @@ int TuiPlatform_OpenTerminal(const char *enter, const char *leave)
 void TuiPlatform_CloseTerminal(void)
 {
     int i;
-    if (!opened) return;
+    if (!opened) {
+        return;
+    }
     opened = 0;
-    if (getpid() != owner) return;
+    if (getpid() != owner) {
+        return;
+    }
     Leave();
     fflush(stdout);
     fflush(stderr);
     Unhold();
-    if (holdFile) { fclose(holdFile); holdFile = NULL; holdFd = -1; }
-    for (i = 0; i < FATAL; i++) Uncatch(fatal[i], OnFatal, &oldFatal[i]);
+    if (holdFile) {
+        fclose(holdFile);
+        holdFile = NULL;
+        holdFd = -1;
+    }
+    for (i = 0; i < FATAL; i++) {
+        Uncatch(fatal[i], OnFatal, &oldFatal[i]);
+    }
     Uncatch(SIGTSTP, OnStop, &oldStop);
     Uncatch(SIGCONT, OnCont, &oldCont);
 }
@@ -288,10 +350,16 @@ int TuiPlatform_ReadTerminal(unsigned char *b, int wait)
     p.fd = STDIN_FILENO;
     p.events = POLLIN;
     p.revents = 0;
-    if (poll(&p, 1, wait) <= 0) return 0;
+    if (poll(&p, 1, wait) <= 0) {
+        return 0;
+    }
     k = read(STDIN_FILENO, b, 1);
-    if (k == 1) return 1;
-    if (k < 0 && (errno == EINTR || errno == EAGAIN)) return 0;
+    if (k == 1) {
+        return 1;
+    }
+    if (k < 0 && (errno == EINTR || errno == EAGAIN)) {
+        return 0;
+    }
     return k < 0 || (p.revents & (POLLHUP | POLLERR)) ? -1 : 0;
 }
 
@@ -308,18 +376,22 @@ int TuiPlatform_IsUtf8(void)
     const char *cs;
     setlocale(LC_CTYPE, "");
     cs = nl_langinfo(CODESET);
-    return !*cs || strcmp(cs, "UTF-8") == 0 || strcmp(cs, "utf8") == 0
-        || strcmp(cs, "ANSI_X3.4-1968") == 0 || strcmp(cs, "US-ASCII") == 0;
+    return !*cs || strcmp(cs, "UTF-8") == 0 || strcmp(cs, "utf8") == 0 || strcmp(cs, "ANSI_X3.4-1968") == 0 ||
+           strcmp(cs, "US-ASCII") == 0;
 }
 
 int TuiPlatform_Random(unsigned char *buf, size_t n)
 {
     int fd = open("/dev/urandom", O_RDONLY);
     size_t got = 0;
-    if (fd < 0) return 0;
+    if (fd < 0) {
+        return 0;
+    }
     while (got < n) {
         ssize_t r = read(fd, buf + got, n - got);
-        if (r <= 0) break;
+        if (r <= 0) {
+            break;
+        }
         got += (size_t)r;
     }
     close(fd);

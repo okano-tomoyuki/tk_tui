@@ -8,11 +8,32 @@
 #include <stdlib.h>
 #include "backend.h"
 
-static int Start(char *err, size_t errlen) { (void)err; (void)errlen; return 0; }
-static void Stop(void) {}
-static void Beep(void) {}
-static int Poll(TuiInput *in) { (void)in; return 0; }
-static void Flush(int x, int y) { (void)x; (void)y; }
+static int Start(char *err, size_t errlen)
+{
+    (void)err;
+    (void)errlen;
+    return 0;
+}
+
+static void Stop(void)
+{
+}
+
+static void Beep(void)
+{
+}
+
+static int Poll(TuiInput *in)
+{
+    (void)in;
+    return 0;
+}
+
+static void Flush(int x, int y)
+{
+    (void)x;
+    (void)y;
+}
 
 static void Size(int *w, int *h)
 {
@@ -25,9 +46,11 @@ static void Size(int *w, int *h)
 
 static void Put(int x, int y, const TuiCell *cells, int n)
 {
-    (void)x; (void)y; (void)cells; (void)n;
+    (void)x;
+    (void)y;
+    (void)cells;
+    (void)n;
 }
 
-const TuiBackend tuiHeadlessBackend = {
-    "headless", 0, Start, Stop, Size, Put, Flush, Poll, Beep, NULL, NULL, NULL, NULL
-};
+const TuiBackend tuiHeadlessBackend = {"headless", 0,    Start, Stop, Size, Put, Flush,
+                                       Poll,       Beep, NULL,  NULL, NULL, NULL};

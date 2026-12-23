@@ -12,28 +12,33 @@
 /* 色は0xRRGGBB。TUI_DEFAULT_COLORは端末の既定色。減色はバックエンドの責務。 */
 #define TUI_DEFAULT_COLOR (-1)
 
-#define TUI_BOLD      0x01
-#define TUI_DIM       0x02
+#define TUI_BOLD 0x01
+#define TUI_DIM 0x02
 #define TUI_UNDERLINE 0x04
-#define TUI_REVERSE   0x08
-#define TUI_ITALIC    0x10
+#define TUI_REVERSE 0x08
+#define TUI_ITALIC 0x10
 
 typedef struct TuiCell {
-    unsigned int  ch;     /* Unicodeコードポイント */
-    unsigned int  comb[2];/* chに重ねる結合文字(アクセントなど)。0なら無し */
+    unsigned int ch;     /* Unicodeコードポイント */
+    unsigned int comb[2];/* chに重ねる結合文字(アクセントなど)。0なら無し */
     unsigned char width;  /* 1、2、または0(直前の全角文字の右半分) */
     unsigned char attr;
     int fg, bg;
 } TuiCell;
 
 /* 修飾キー。値はX11(=Tkの%s)に合わせてある。 */
-#define TUI_SHIFT   0x0001
+#define TUI_SHIFT 0x0001
 #define TUI_CONTROL 0x0004
-#define TUI_ALT     0x0008
+#define TUI_ALT 0x0008
 #define TUI_BUTTON_MASK(n) (0x80u << (n))
 
 typedef enum TuiInputType {
-    TUI_IN_KEY, TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE,
+    TUI_IN_KEY,
+    TUI_IN_PRESS,
+    TUI_IN_RELEASE,
+    TUI_IN_MOTION,
+    TUI_IN_WHEEL,
+    TUI_IN_RESIZE,
     TUI_IN_PASTE           /* 端末の貼り付け(bracketed paste)。textに中身が入る */
 } TuiInputType;
 
@@ -50,19 +55,19 @@ typedef struct TuiInput {
 
 typedef struct TuiBackend {
     const char *name;
-    int  watches_terminal; /* 真なら端末入力をイベントループで監視する */
-    int  (*start)(char *err, size_t errlen);              /* 成功で0 */
+    int watches_terminal; /* 真なら端末入力をイベントループで監視する */
+    int (*start)(char *err, size_t errlen);              /* 成功で0 */
     void (*stop)(void);
     void (*size)(int *w, int *h);
     void (*put)(int x, int y, const TuiCell *cells, int n); /* 変化した範囲だけが渡る */
     void (*flush)(int cursor_x, int cursor_y);            /* cursor_x < 0 でカーソル非表示 */
-    int  (*poll)(TuiInput *in);                           /* ブロックしない。入力があれば1 */
+    int (*poll)(TuiInput *in);                           /* ブロックしない。入力があれば1 */
     void (*beep)(void);
     /* OSのクリップボード。使えなければNULL。getはmallocしたUTF-8の文字列か、無ければNULLを返す */
     void (*set_clipboard)(const char *utf8, size_t n);
     char *(*get_clipboard)(void);
     /* 曖昧な幅の文字(罫線など)を、端末が何桁で表示するか(1か2)。startの後に1回だけ呼ぶ。NULLなら1 */
-    int  (*ambiguous)(void);
+    int (*ambiguous)(void);
     /*
      * 端末の代わりに自分で入力を受け取るバックエンド(watches_terminalが偽)が、入力が届いたときに
      * 呼ぶ関数を受け取る。startより前に呼ばれる。NULLなら使わない。

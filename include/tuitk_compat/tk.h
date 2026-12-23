@@ -10,11 +10,11 @@
 
 #include "../tuitk.h"
 
-#define TK_VERSION     TUITK_TK_VERSION
+#define TK_VERSION TUITK_TK_VERSION
 #define TK_PATCH_LEVEL TUITK_TK_PATCH_LEVEL
 
-#define Tk_Init               Tuitk_Init
-#define Tk_MainLoop           Tuitk_MainLoop
-#define Tk_GetNumMainWindows  Tuitk_GetNumMainWindows
+#define Tk_Init Tuitk_Init
+#define Tk_MainLoop Tuitk_MainLoop
+#define Tk_GetNumMainWindows Tuitk_GetNumMainWindows
 
 #endif
