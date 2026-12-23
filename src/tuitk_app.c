@@ -1051,7 +1051,9 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
         need = in.type == TUI_IN_RESIZE ? (objc == 4 ? 2 : 0) : in.type == TUI_IN_MOTION ? 2 : 3;
         if (objc != 2 + need) {
             Tcl_WrongNumArgs(interp, 2, objv,
-                             in.type == TUI_IN_RESIZE ? "?width height?" : need == 3 ? "value x y" : "x y");
+                             in.type == TUI_IN_RESIZE ? "?width height?"
+                             : need == 3              ? "value x y"
+                                                      : "x y");
             return TCL_ERROR;
         }
         for (i = 0; i < need; i++) {
