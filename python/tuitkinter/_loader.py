@@ -67,6 +67,7 @@ def pixelcell(width=None, height=None):
 
 # python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TUITK_ROOTに従う
 root_state = None
+load_hooks = []     # Tkを読み込むたびに、Tclのインタプリタを渡して呼ぶ(testingが使う)
 
 
 def _load_tk(tk):
@@ -80,6 +81,8 @@ def _load_tk(tk):
     # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tuitkの窓は数えないので、自分で終わらせる。
     tk.createcommand(_QUIT, lambda *args: _loops and tk.quit())
     tk.call("trace", "add", "command", ".", "delete", _QUIT)
+    for hook in list(load_hooks):
+        hook(tk)
 
 
 _shim = types.ModuleType("_tkinter", _tkinter.__doc__)

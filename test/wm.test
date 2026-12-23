@@ -325,3 +325,13 @@ test taskbar-1.6 {標準のダイアログはタスクバーに並べない} -bo
     tk_chooseColor -parent .t
     set ::r
 } -cleanup {restoreRoot; unset ::r} -result {{{. normal} {.t normal}} . {{. normal} {.t normal}} {{. normal} {.t normal}} .t}
+
+test wm-resize-1.1 {headlessでは、tuitk::inject resizeで画面の大きさを変えられる} -body {
+    tuitk::inject resize 50 12
+    update
+    set r [list [winfo screenwidth .] [winfo screenheight .] [llength [tuitk::screen]]]
+    lappend r [catch {tuitk::inject resize 0 5} msg] $msg [catch {tuitk::inject resize 5} msg] $msg
+} -cleanup {
+    tuitk::inject resize 80 24
+    update
+} -result {50 12 12 1 {size must be between 1x1 and 1000x1000} 1 {wrong # args: should be "tuitk::inject resize ?width height?"}}

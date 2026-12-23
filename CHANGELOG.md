@@ -9,6 +9,9 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Added
 
+- `tuitkinter.testing` (experimental): run tkinter programs on an in-memory screen to test them without a display,
+  with `text()`, `find()`, `type()`, `press()`, `click()`, `wait_for()` and more
+- `tuitk::inject resize width height` sets the screen size with the headless backend
 - `<KeyRelease>` events in the Windows console, in the browser (`TUITK_BACKEND=web`), and in terminals that support the
   kitty keyboard protocol
 - macOS (Apple Silicon) support, and a `macosx_11_0_arm64` wheel

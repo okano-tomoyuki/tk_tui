@@ -978,7 +978,8 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 
 /*
  * tuitk::inject key|keyup keysym|文字 ?mods?      keyupはキーを離したこと
- * tuitk::inject press|release button x y / motion x y / wheel delta x y / resize
+ * tuitk::inject press|release button x y / motion x y / wheel delta x y
+ * tuitk::inject resize ?幅 高さ?      大きさを指定できるのはheadlessのときだけ(テスト用)
  * tuitk::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
  * バックエンドから届いたのと同じ経路で入力を流す。
  */
@@ -989,7 +990,7 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
                                          TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
     App *app = (App *)cd;
     TuiInput in;
-    int k, v[3] = {0, 0, 0}, i, need;
+    int k, v[3] = {0, 0, 0}, i, need = 0;
 
     if (objc < 2) {
         Tcl_WrongNumArgs(interp, 1, objv, "kind ?arg ...?");
@@ -1047,9 +1048,12 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             }
         }
     } else {
-        need = in.type == TUI_IN_RESIZE ? 0 : in.type == TUI_IN_MOTION ? 2 : 3;
+        need = in.type == TUI_IN_RESIZE ? (objc == 4 ? 2 : 0) : in.type == TUI_IN_MOTION ? 2 : 3;
         if (objc != 2 + need) {
-            Tcl_WrongNumArgs(interp, 2, objv, need == 3 ? "value x y" : need ? "x y" : NULL);
+            Tcl_WrongNumArgs(interp, 2, objv,
+                             in.type == TUI_IN_RESIZE ? "?width height?"
+                             : need == 3              ? "value x y"
+                                                      : "x y");
             return TCL_ERROR;
         }
         for (i = 0; i < need; i++) {
@@ -1063,6 +1067,17 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
     }
     if (TuiApp_Screen(app, interp) != TCL_OK) {
         return TCL_ERROR;
+    }
+    if (in.type == TUI_IN_RESIZE && need == 2) {
+        if (!TuiScreen_Headless()) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("the size can only be given with the headless backend", -1));
+            return TCL_ERROR;
+        }
+        if (in.x < 1 || in.y < 1 || in.x > 1000 || in.y > 1000) {
+            Tcl_SetObjResult(interp, Tcl_NewStringObj("size must be between 1x1 and 1000x1000", -1));
+            return TCL_ERROR;
+        }
+        TuiHeadless_SetSize(in.x, in.y);
     }
     TuiEvent_Input(app, &in);
     return TCL_OK;

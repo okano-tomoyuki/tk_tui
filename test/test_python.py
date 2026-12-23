@@ -171,6 +171,95 @@ def gui(body):
     return out
 
 
+class Testing(unittest.TestCase):
+    """tuitkinter.testing。環境変数を空にして、Screenが自分でheadlessに切り替えることも確かめる"""
+
+    NOENV = dict(TUITK_BACKEND="", TUITK_SIZE="", TUITK_ROOT="", TUITK_TASKBAR="")
+
+    def check(self, code, expected, module=False):
+        rc, out, err = run(code, module=module, **self.NOENV)
+        self.assertEqual((rc, out), (0, expected), err)
+
+    def test_flow(self):
+        self.check("""
+            import tkinter as real
+            from tuitkinter import testing
+            def app():
+                import tkinter as tk
+                r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
+                status = tk.Label(r, text="ready"); status.pack()
+                def save():
+                    status.configure(text="saved " + e.get())
+                    r.after(50, lambda: status.configure(text="done \u6771\u4eac"))
+                tk.Button(r, text="Save", command=save).pack()
+                r.bind("<Control-s>", lambda ev: status.configure(text="key"))
+                r.bind("<KeyRelease-x>", lambda ev: status.configure(text="up"))
+                return tk
+            for i in range(2):
+                with testing.Screen(40, 10) as s:
+                    tk = app()
+                    print(tk is not real, tk.__name__, len(s.lines()), max(map(len, s.lines())) <= 40)
+                    s.type("ab\u6771c")
+                    s.click("Save")
+                    print(repr(s.lines()[1].strip()), s.find("Save"))
+                    x, y = s.wait_for("done")
+                    print(s.find("\u4eac") == (x + 7, y), s.cell(x + 5, y), s.cell(x + 6, y).width)
+                    s.press("Control-s"); print("key" in s.text())
+                    s.release("x"); print("up" in s.text())
+                    s.resize(30, 6); print(len(s.lines()), s.size)
+                    s.root.after(10000, print, "never")
+                import tkinter
+                print(tkinter is real)
+            """, ("True tuitkinter 10 True\n'saved ab\u6771c' (18, 2)\n"
+                  "True Cell(char='\u6771', width=2, fg='default', bg='default', attrs=()) 0\n"
+                  "True\nTrue\n6 (30, 6)\nTrue\n") * 2)
+
+    def test_errors(self):
+        self.check("""
+            from tuitkinter import testing
+            with testing.Screen() as s:
+                import tkinter as tk
+                r = tk.Tk(); tk.Button(r, text="Boom", command=lambda: 1 / 0).pack()
+                try:
+                    s.click("Boom")
+                except ZeroDivisionError as e:
+                    print("raised", e.__traceback__ is not None)
+                for f in (lambda: s.click("nothing"), lambda: s.wait_for("nothing", 0.05)):
+                    try:
+                        f()
+                    except AssertionError as e:
+                        print(str(e).splitlines()[0])
+                for key in ("Hyper-a", "Control-"):
+                    try:
+                        s.press(key)
+                    except ValueError as e:
+                        print("ValueError")
+                print(testing.Screen._parse_key("Control--"), testing.Screen._parse_key("-"))
+                try:
+                    testing.Screen().start()
+                except RuntimeError as e:
+                    print(e)
+            with testing.Screen(raise_errors=False) as s:
+                import tkinter as tk
+                r = tk.Tk(); tk.Button(r, text="Boom", command=lambda: 1 / 0).pack()
+                s.click("Boom"); print("not raised")
+            """, "raised True\n'nothing' is not on the screen:\n'nothing' did not appear within 0.05s:\n"
+                 "ValueError\nValueError\n('-', 'Control') ('-', '')\n"
+                 "tuitk is already showing a screen: destroy the other Tk windows first\nnot raised\n")
+
+    def test_under_module_runner(self):
+        """python -m tuitkinter で動かしているときは、差し替えたままにする"""
+        self.check("""
+            import tkinter
+            from tuitkinter import testing
+            with testing.Screen(20, 4) as s:
+                r = tkinter.Tk(); tkinter.Label(r, text="hi").pack()
+                print(s.text().strip())
+            import tkinter as again
+            print(again.__name__, again is tkinter)
+            """, "hi\ntuitkinter True\n", module=True)
+
+
 @unittest.skipIf(os.name == "nt", "端末(pty)はPOSIXだけ")
 class TerminalOutput(unittest.TestCase):
     """本物の端末(pty)で、画面を使っている間の出力をためておくこと"""
