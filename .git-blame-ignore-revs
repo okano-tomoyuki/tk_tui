@@ -1,0 +1,5 @@
+# git blameで飛ばす、書式だけを変えたコミット。
+# git config blame.ignoreRevsFile .git-blame-ignore-revs で使う(GitHubは自動で読む)。
+
+# Cのソースの書式をclang-formatで決めて整形する
+5630cf06aa617ce9dab42f5d709f75e4910755f64bb99c518a188013cf43b1a2
