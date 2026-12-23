@@ -1,6 +1,6 @@
 /* scrollbar.c -- scrollbar / ttk::scrollbar */
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 typedef struct Scrollbar {
     const char *orient;

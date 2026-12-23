@@ -1,4 +1,4 @@
-"""tkinterの戻り値の値と型を書き出す。本物のTkとtktuiinterで同じになることを確かめる(types.sh参照)。"""
+"""tkinterの戻り値の値と型を書き出す。本物のTkとtuitkinterで同じになることを確かめる(types.sh参照)。"""
 import tkinter as tk
 import tkinter.font
 from tkinter import ttk

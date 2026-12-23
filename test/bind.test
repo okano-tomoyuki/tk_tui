@@ -78,24 +78,24 @@ test bind-3.2 {マウスの座標} -setup bindSetup -body {
     bind .g <Button-1> {lappend ::log %x %y %X %Y %b %K}
     bind .g <MouseWheel> {lappend ::log %D}
     click 4 6
-    tktui::inject wheel -120 4 6
+    tuitk::inject wheel -120 4 6
     set ::log
 } -cleanup cleanupWindows -result {4 1 4 6 1 ?? -120}
 test bind-3.3 {押している間は範囲外でも届く} -setup bindSetup -body {
     bind .f <B1-Motion> {lappend ::log %x,%y}
     bind .f <ButtonRelease-1> {lappend ::log up}
-    tktui::inject press 1 2 2
-    tktui::inject motion 30 9
-    tktui::inject release 1 30 9
-    tktui::inject motion 3 3
+    tuitk::inject press 1 2 2
+    tuitk::inject motion 30 9
+    tuitk::inject release 1 30 9
+    tuitk::inject motion 3 3
     set ::log
 } -cleanup cleanupWindows -result {30,9 up}
 test bind-3.4 {Enter/Leave} -setup bindSetup -body {
     bind .f <Enter> {lappend ::log in}
     bind .f <Leave> {lappend ::log out}
-    tktui::inject motion 50 20
+    tuitk::inject motion 50 20
     set ::log {}
-    tktui::inject motion 1 1; tktui::inject motion 2 1; tktui::inject motion 50 20
+    tuitk::inject motion 1 1; tuitk::inject motion 2 1; tuitk::inject motion 50 20
     set ::log
 } -cleanup cleanupWindows -result {in out}
 test bind-3.5 {<Configure>} -setup bindSetup -body {

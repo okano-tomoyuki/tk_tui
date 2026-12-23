@@ -4,11 +4,11 @@
 const char *const tuiWebPage[] = {
     "<!DOCTYPE html>",
     "<!-- ブラウザ用のバックエンド(src/backend/backend_web.c)が返すページ。",
-    "     編集したら tools/embed_web.sh を実行し、src/tktui_web_page.c を更新すること。 -->",
+    "     編集したら tools/embed_web.sh を実行し、src/tuitk_web_page.c を更新すること。 -->",
     "<html lang=\"ja\">",
     "<head>",
     "<meta charset=\"utf-8\">",
-    "<title>tktui</title>",
+    "<title>tuitk</title>",
     "<style>",
     "html, body { margin: 0; height: 100%; overflow: hidden; background: #1e1e1e; }",
     "#screen { position: absolute; left: 0; top: 0; color: #d4d4d4; white-space: pre; cursor: default;",

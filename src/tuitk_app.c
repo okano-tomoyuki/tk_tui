@@ -1,12 +1,12 @@
-/* tktui_app.c -- 初期化、ウィンドウ木、再描画の制御 */
+/* tuitk_app.c -- 初期化、ウィンドウ木、再描画の制御 */
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 #include "backend/vtin.h"
 
-#define ASSOC_KEY "tktui"
+#define ASSOC_KEY "tuitk"
 
 static App *current;   /* 端末は1つしか無いため、画面を持つAppもプロセスに1つ */
 
@@ -111,7 +111,7 @@ static void Remeasure(App *app, Win *w)
     for (c = w->firstChild; c; c = c->next) Remeasure(app, c);
 }
 
-/* tktui::ambiguous ?1|2?  曖昧な幅の文字を何桁とみなすか。変えると、配置をやり直す */
+/* tuitk::ambiguous ?1|2?  曖昧な幅の文字を何桁とみなすか。変えると、配置をやり直す */
 static int AmbiguousCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     App *app = (App *)cd;
@@ -602,7 +602,7 @@ Win *TuiWin_Create(Tcl_Interp *interp, App *app, const char *path, const WidgetC
         w->top->serial = ++app->topSerial;
         if (!app->root) {
             /* ルートの最初の状態は、環境変数で変えられる。 */
-            const char *s = getenv("TKTUI_ROOT");
+            const char *s = getenv("TUITK_ROOT");
             w->top->zoomed = s && strcmp(s, "zoomed") == 0;
             w->top->fullscreen = s && strcmp(s, "fullscreen") == 0;
         }
@@ -712,7 +712,7 @@ int TuiVar_Set(VarLink *vl, const char *value)
         ? TCL_OK : TCL_ERROR;
 }
 
-/* ------------------------------------------------- 検査用コマンド(tktui::) */
+/* ------------------------------------------------- 検査用コマンド(tuitk::) */
 
 static int ScreenCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
@@ -783,9 +783,9 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 }
 
 /*
- * tktui::inject key keysym|文字 ?mods?
- * tktui::inject press|release button x y / motion x y / wheel delta x y / resize
- * tktui::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
+ * tuitk::inject key keysym|文字 ?mods?
+ * tuitk::inject press|release button x y / motion x y / wheel delta x y / resize
+ * tuitk::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
  * バックエンドから届いたのと同じ経路で入力を流す。
  */
 static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
@@ -851,9 +851,9 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
 }
 
 /*
- * tktui::clipboard set 文字列    OSのクリップボードに書く
- * tktui::clipboard get           OSのクリップボードを読む。読めなければエラー
- * tktui::clipboard sent          最後にsetした文字列(テスト用)
+ * tuitk::clipboard set 文字列    OSのクリップボードに書く
+ * tuitk::clipboard get           OSのクリップボードを読む。読めなければエラー
+ * tuitk::clipboard sent          最後にsetした文字列(テスト用)
  */
 static int ClipboardCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
@@ -937,7 +937,7 @@ static void RegisterWidgets(App *app, const WidgetClass *wc)
     }
 }
 
-int Tktui_Init(Tcl_Interp *interp)
+int Tuitk_Init(Tcl_Interp *interp)
 {
     static const struct { const char *name; Tcl_ObjCmdProc *proc; } cmds[] = {
         {"bell", TuiBell_Cmd}, {"bind", TuiBind_Cmd}, {"bindtags", TuiBindtags_Cmd},
@@ -947,12 +947,12 @@ int Tktui_Init(Tcl_Interp *interp)
         {"lower", TuiLower_Cmd}, {"option", TuiOption_Cmd},
         {"pack", TuiPack_Cmd}, {"place", TuiPlace_Cmd}, {"raise", TuiRaise_Cmd},
         {"tk", TuiTk_Cmd}, {"ttk::style", TuiStyle_Cmd}, {"tkwait", TuiTkwait_Cmd}, {"winfo", TuiWinfo_Cmd},
-        {"wm", TuiWm_Cmd}, {"tktui::screen", ScreenCmd}, {"tktui::cell", CellCmd},
-        {"tktui::inject", InjectCmd}, {"tktui::close", CloseCmd},
-        {"tktui::clipboard", ClipboardCmd}, {"tktui::taskbar", TuiTaskbar_Cmd},
-        {"tktui::ambiguous", AmbiguousCmd},
-        {"tktui::imagecell", TuiImageCell_Cmd}, {"tktui::imagetext", TuiImageText_Cmd},
-        {"tktui::canvascell", TuiCanvasCell_Cmd}, {"tktui::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
+        {"wm", TuiWm_Cmd}, {"tuitk::screen", ScreenCmd}, {"tuitk::cell", CellCmd},
+        {"tuitk::inject", InjectCmd}, {"tuitk::close", CloseCmd},
+        {"tuitk::clipboard", ClipboardCmd}, {"tuitk::taskbar", TuiTaskbar_Cmd},
+        {"tuitk::ambiguous", AmbiguousCmd},
+        {"tuitk::imagecell", TuiImageCell_Cmd}, {"tuitk::imagetext", TuiImageText_Cmd},
+        {"tuitk::canvascell", TuiCanvasCell_Cmd}, {"tuitk::pixelcell", TuiPixelCell_Cmd}, {NULL, NULL}
     };
     App *app;
     Tcl_DString ds;
@@ -966,7 +966,7 @@ int Tktui_Init(Tcl_Interp *interp)
     if (TuiApp_Get(interp)) return TCL_OK;
     if (current) {
         Tcl_SetObjResult(interp, Tcl_NewStringObj(
-            "tktui is already in use by another interpreter", -1));
+            "tuitk is already in use by another interpreter", -1));
         return TCL_ERROR;
     }
     app = (App *)ckalloc(sizeof(App));
@@ -983,7 +983,7 @@ int Tktui_Init(Tcl_Interp *interp)
     current = app;
     Tcl_SetAssocData(interp, ASSOC_KEY, AppDeleted, app);
 
-    Tcl_Eval(interp, "namespace eval ::ttk {}; namespace eval ::tk {}; namespace eval ::tktui {}");
+    Tcl_Eval(interp, "namespace eval ::ttk {}; namespace eval ::tk {}; namespace eval ::tuitk {}");
     TuiStyle_Init();
     for (i = 0; cmds[i].name; i++)
         Tcl_CreateObjCommand(interp, cmds[i].name, cmds[i].proc, app, NULL);
@@ -1001,8 +1001,8 @@ int Tktui_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiPanedClasses);
     RegisterWidgets(app, tuiCanvasClasses);
 
-    Tcl_SetVar(interp, "tk_version", TKTUI_TK_VERSION, TCL_GLOBAL_ONLY);
-    Tcl_SetVar(interp, "tk_patchLevel", TKTUI_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);
+    Tcl_SetVar(interp, "tk_version", TUITK_TK_VERSION, TCL_GLOBAL_ONLY);
+    Tcl_SetVar(interp, "tk_patchLevel", TUITK_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);
 
     Tcl_DStringInit(&ds);
     for (i = 0; tuiLibraryScript[i]; i++) {
@@ -1029,23 +1029,23 @@ int Tktui_Init(Tcl_Interp *interp)
     app->root->className[0] = (char)toupper((unsigned char)app->root->className[0]);
     TuiFocus_Activate(app, app->root);
     Tcl_ResetResult(interp);
-    if (Tcl_PkgProvide(interp, "Tk", TKTUI_TK_PATCH_LEVEL) != TCL_OK) return TCL_ERROR;
-    return Tcl_PkgProvide(interp, "tktui", TKTUI_VERSION);
+    if (Tcl_PkgProvide(interp, "Tk", TUITK_TK_PATCH_LEVEL) != TCL_OK) return TCL_ERROR;
+    return Tcl_PkgProvide(interp, "tuitk", TUITK_VERSION);
 }
 
-int Tktui_OpenScreen(Tcl_Interp *interp)
+int Tuitk_OpenScreen(Tcl_Interp *interp)
 {
     App *app = TuiApp_Get(interp);
     if (!app || !app->root) {
-        Tcl_SetObjResult(interp, Tcl_NewStringObj("tktui has no main window", -1));
+        Tcl_SetObjResult(interp, Tcl_NewStringObj("tuitk has no main window", -1));
         return TCL_ERROR;
     }
     return TuiApp_Screen(app, interp);
 }
 
-int Tktui_GetNumMainWindows(void) { return current && current->root ? 1 : 0; }
+int Tuitk_GetNumMainWindows(void) { return current && current->root ? 1 : 0; }
 
-void Tktui_MainLoop(void)
+void Tuitk_MainLoop(void)
 {
-    while (Tktui_GetNumMainWindows() > 0) Tcl_DoOneEvent(0);
+    while (Tuitk_GetNumMainWindows() > 0) Tcl_DoOneEvent(0);
 }

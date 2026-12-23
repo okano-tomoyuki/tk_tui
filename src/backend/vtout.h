@@ -3,8 +3,8 @@
  *
  * OSにも端末にも触れない。組み立てた文字列はUTF-8で、送るのは呼び出し側が行う。
  */
-#ifndef TKTUI_VTOUT_H
-#define TKTUI_VTOUT_H
+#ifndef TUITK_VTOUT_H
+#define TUITK_VTOUT_H
 
 #include "backend.h"
 

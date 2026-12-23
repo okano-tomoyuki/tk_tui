@@ -8,7 +8,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 #define SLIDER 2
 

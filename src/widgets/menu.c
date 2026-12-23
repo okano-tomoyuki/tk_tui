@@ -3,11 +3,11 @@
  *
  * ポップアップは枠の無いトップレベル、メニューバーはトップレベルの子ウィンドウとして表す。
  * メニューバーは、元のメニューと項目(Model)を共有する。
- * 開閉やキー操作の流れはlibrary/tktui.tclにある。
+ * 開閉やキー操作の流れはlibrary/tuitk.tclにある。
  */
 #include <stdio.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 enum { KIND_POPUP, KIND_BAR };
 enum { CASCADE, CHECK, COMMAND, RADIO, SEPARATOR, TEAROFF };

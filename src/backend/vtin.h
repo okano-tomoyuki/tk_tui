@@ -3,8 +3,8 @@
  *
  * OSにも端末にも触れない。1バイトずつ渡し、できた入力を取り出す。
  */
-#ifndef TKTUI_VTIN_H
-#define TKTUI_VTIN_H
+#ifndef TUITK_VTIN_H
+#define TUITK_VTIN_H
 
 #include "backend.h"
 

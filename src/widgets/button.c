@@ -1,7 +1,7 @@
 /* button.c -- label / message / button / menubutton / checkbutton / radiobutton と、それぞれのttk版 */
 #include <stdlib.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 enum { KIND_LABEL, KIND_BUTTON, KIND_CHECK, KIND_RADIO, KIND_MENU, KIND_MESSAGE };
 #define IS_LABEL(k) ((k) == KIND_LABEL || (k) == KIND_MESSAGE)

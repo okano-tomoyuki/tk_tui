@@ -10,7 +10,7 @@
  * generic/ttk/ttkPanedwindow.cの手順に基づく(thirdparty/LICENSE-tk.txt)。
  */
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 typedef struct PaneOpts {
     const char *width, *height, *sticky, *stretch;   /* width、heightは空なら子の要求に従う */

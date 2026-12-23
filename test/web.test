@@ -9,7 +9,7 @@ set webApp [makeFile {
     fconfigure stdout -buffering line
     fileevent stdin readable {if {[gets stdin line] < 0} exit}
     wm attributes . -fullscreen 1
-    tktui::taskbar off
+    tuitk::taskbar off
     label .l -text "\u3053\u3093\u306b\u3061\u306f web" -anchor w
     entry .e
     button .b -text Push -command {puts "pushed"}
@@ -22,12 +22,12 @@ set webApp [makeFile {
 
 # 子プロセスを起動し、表示されたURLからホスト、番号、合言葉を返す。
 proc webStart {} {
-    set saved [array get ::env TKTUI_*]
-    set ::env(TKTUI_BACKEND) web
-    set ::env(TKTUI_WEB) 127.0.0.1:0
-    unset -nocomplain ::env(TKTUI_SIZE)
+    set saved [array get ::env TUITK_*]
+    set ::env(TUITK_BACKEND) web
+    set ::env(TUITK_WEB) 127.0.0.1:0
+    unset -nocomplain ::env(TUITK_SIZE)
     set ::child [open |[list [info nameofexecutable] $::webApp 2>@1] r+]
-    array unset ::env TKTUI_*
+    array unset ::env TUITK_*
     array set ::env $saved
     fconfigure $::child -buffering line
     set line [gets $::child]
@@ -218,22 +218,22 @@ test web-1.9 {終了をブラウザに伝える} -body {
 } -cleanup webStop -result {[{"t":"end"}]<close>}
 
 test web-1.10 {待ち受けられなければエラー} -body {
-    set saved [array get ::env TKTUI_*]
-    set ::env(TKTUI_BACKEND) web
-    set ::env(TKTUI_WEB) 256.0.0.1:1
+    set saved [array get ::env TUITK_*]
+    set ::env(TUITK_BACKEND) web
+    set ::env(TUITK_WEB) 256.0.0.1:1
     set f [open |[list [info nameofexecutable] $::webApp 2>@1] r]
-    array unset ::env TKTUI_*
+    array unset ::env TUITK_*
     array set ::env $saved
     set out [read $f]
     catch {close $f}
-    string match "couldn't start tktui display: cannot listen on 256.0.0.1:1 *" $out
+    string match "couldn't start tuitk display: cannot listen on 256.0.0.1:1 *" $out
 } -result 1
 
-test web-2.1 {src/tktui_web_page.cがlibrary/web.htmlと一致している} -constraints unix -body {
+test web-2.1 {src/tuitk_web_page.cがlibrary/web.htmlと一致している} -constraints unix -body {
     set root [file join $testDir ..]
     set tmp [makeFile {} page.c]
     exec sh [file join $root tools embed_web.sh] $tmp
-    set a [open $tmp]; set b [open [file join $root src tktui_web_page.c]]
+    set a [open $tmp]; set b [open [file join $root src tuitk_web_page.c]]
     set same [expr {[read $a] eq [read $b]}]
     close $a; close $b
     set same

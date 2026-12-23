@@ -46,8 +46,8 @@ test treeview-1.4 {タグの色。先に作られたタグが優先される} -s
     .t item src -tags {cold hot}
     .t item doc -tags cold
     update
-    set a [tktui::cell 3 2]
-    set b [tktui::cell 3 3]
+    set a [tuitk::cell 3 2]
+    set b [tuitk::cell 3 3]
     list [expr {[dict get $a fg] eq [dict get $b fg]}] [expr {[dict get $a bg] eq [dict get $b bg]}]
 } -cleanup tvCleanup -result {0 1}
 
@@ -71,17 +71,17 @@ test treeview-2.2 {最小幅より狭くなったら、横にスクロールす�
 } -cleanup tvCleanup -match glob -result {10 10 {0.0 0.6*} 1 0}
 test treeview-2.3 {見出しの境界線をつまんで幅を変える} -setup tvSetup -body {
     set r [.t identify region 16 1]
-    tktui::inject press 1 16 1
-    tktui::inject motion 20 1
-    tktui::inject release 1 20 1
+    tuitk::inject press 1 16 1
+    tuitk::inject motion 20 1
+    tuitk::inject release 1 20 1
     update
     lappend r [.t column #0 -width] [.t column size -width] [.t column date -width] [.t identify region 20 1]
 } -cleanup tvCleanup -result {separator 20 4 14 separator}
 test treeview-2.4 {見出しのクリック。外で離したら実行しない} -setup tvSetup -body {
     click 20 1
-    tktui::inject press 1 20 1
-    tktui::inject motion 20 5
-    tktui::inject release 1 20 5
+    tuitk::inject press 1 20 1
+    tuitk::inject motion 20 5
+    tuitk::inject release 1 20 5
     update
     list $log [.t heading size state]
 } -cleanup tvCleanup -result {size {}}
@@ -156,7 +156,7 @@ test treeview-5.1 {スクロールと見出しの固定} -setup tvSetup -body {
     .t see n19
     update
     lappend r [string match *n19* [row 6]] [string match *Name* [row 1]]
-    tktui::inject wheel 120 5 5
+    tuitk::inject wheel 120 5 5
     update
     lappend r [string match *n19* [row 6]]
 } -cleanup tvCleanup -match glob -result {{0.0 0.22*} 1 1 0}

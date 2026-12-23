@@ -102,11 +102,11 @@ test button-1.4 {外で離すと実行されない} -body {
     set ::n 0
     pack [button .b -text OK -command {incr ::n}]
     update
-    tktui::inject press 1 [winfo rootx .b] 0
+    tuitk::inject press 1 [winfo rootx .b] 0
     set a [.b cget -state]
-    tktui::inject motion 0 10
+    tuitk::inject motion 0 10
     set b [.b cget -state]
-    tktui::inject release 1 0 10
+    tuitk::inject release 1 0 10
     list $::n $a $b
 } -cleanup cleanupWindows -result {0 active normal}
 test button-1.5 {無効なボタン} -body {

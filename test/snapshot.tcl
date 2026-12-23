@@ -2,7 +2,7 @@
 #
 #   snapshot 名前     今の画面を test/snapshots/名前.txt と比べる。違えば、違う行を示して失敗する
 #
-# 保存し直すとき:  make snapshot-update  (環境変数TKTUI_SNAPSHOT_UPDATE=1で、違うものを書き直す)
+# 保存し直すとき:  make snapshot-update  (環境変数TUITK_SNAPSHOT_UPDATE=1で、違うものを書き直す)
 # 見比べるとき:    make snapshot-html    (build/snapshots/index.html)
 #
 # ファイルの形(Gitの差分で読めるように、文字だけで書く):
@@ -14,9 +14,9 @@
 namespace eval ::snapshot {
     variable dir [file join [file dirname [file normalize [info script]]] snapshots]
     # 違ったときに今の画面を書き出す場所。make snapshot-htmlは、ここと保存したものを並べる
-    variable out [expr {[info exists ::env(TKTUI_SNAPSHOT_OUT)] ? $::env(TKTUI_SNAPSHOT_OUT)
+    variable out [expr {[info exists ::env(TUITK_SNAPSHOT_OUT)] ? $::env(TUITK_SNAPSHOT_OUT)
                         : [file join [file dirname [file dirname [file normalize [info script]]]] build snapshots]}]
-    variable update [expr {[info exists ::env(TKTUI_SNAPSHOT_UPDATE)] && $::env(TKTUI_SNAPSHOT_UPDATE) eq "1"}]
+    variable update [expr {[info exists ::env(TUITK_SNAPSHOT_UPDATE)] && $::env(TUITK_SNAPSHOT_UPDATE) eq "1"}]
     variable letters [split ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 ""]
 }
 
@@ -24,10 +24,10 @@ namespace eval ::snapshot {
 proc ::snapshot::capture {} {
     variable letters
     update
-    set lines [tktui::screen]
+    set lines [tuitk::screen]
     set h [llength $lines]
     set w 0
-    while {![catch {tktui::cell $w 0}]} {incr w}
+    while {![catch {tuitk::cell $w 0}]} {incr w}
     set text {}
     foreach line $lines {lappend text [string trimright $line]}
     set style {}
@@ -37,7 +37,7 @@ proc ::snapshot::capture {} {
         set row ""
         set prev .
         for {set x 0} {$x < $w} {incr x} {
-            set c [tktui::cell $x $y]
+            set c [tuitk::cell $x $y]
             if {[dict get $c width] == 0} {append row $prev; continue}
             set key [list [dict get $c fg] [dict get $c bg] {*}[dict get $c attrs]]
             if {![dict exists $codes $key]} {

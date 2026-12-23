@@ -1,12 +1,12 @@
 /*
- * tktui_taskbar.c -- 端末の最下行の、窓の一覧
+ * tuitk_taskbar.c -- 端末の最下行の、窓の一覧
  *
  * 並べるのは、表示している窓と最小化した窓。ダイアログ(wm transient)と、隠した窓(wm withdraw)は並べない。
  * 既定は「自動」で、最小化した窓があるときか、並べる窓が2つ以上あるときだけ出す。
  */
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 enum { MAX_ITEMS = 64 };
 
@@ -120,14 +120,14 @@ static void Cycle(App *app, int step)
 
 void TuiTaskbar_Init(App *app)
 {
-    const char *s = getenv("TKTUI_TASKBAR");
+    const char *s = getenv("TUITK_TASKBAR");
     app->taskbar = s && strcmp(s, "on") == 0 ? TASKBAR_ON : s && strcmp(s, "off") == 0 ? TASKBAR_OFF : TASKBAR_AUTO;
 }
 
 /*
- * tktui::taskbar ?auto|on|off?      出し方を調べる、変える
- * tktui::taskbar items              並べている窓({パス 状態}の一覧。状態はactive、normal、iconic)
- * tktui::taskbar next|prev          次・前の窓へ移る(F6、Shift+F6)
+ * tuitk::taskbar ?auto|on|off?      出し方を調べる、変える
+ * tuitk::taskbar items              並べている窓({パス 状態}の一覧。状態はactive、normal、iconic)
+ * tuitk::taskbar next|prev          次・前の窓へ移る(F6、Shift+F6)
  */
 int TuiTaskbar_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {

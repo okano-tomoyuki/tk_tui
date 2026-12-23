@@ -5,18 +5,18 @@
 #   - 題名の行のドラッグで移動、右端・下端の枠のドラッグで大きさの変更
 #   - 題名の行の [_] 最小化、[^] 最大化([v]で元に戻す)、[x] 閉じる。題名のダブルクリックでも最大化
 #   - 最下行のタスクバーのクリックで窓の切り替え。F6とShift+F6でも移れる
-#   - 環境変数で最初の状態を変える: TKTUI_ROOT=zoomed、TKTUI_ROOT=fullscreen、TKTUI_TASKBAR=on|off
+#   - 環境変数で最初の状態を変える: TUITK_ROOT=zoomed、TUITK_ROOT=fullscreen、TUITK_TASKBAR=on|off
 
 wm title . "窓の操作"
 bind . <Control-q> {destroy .}
 
 set count 0
-set taskbar [tktui::taskbar]
+set taskbar [tuitk::taskbar]
 
 # 窓の状態を一覧にして、定期的に更新する。
 proc refresh {} {
     .list delete 0 end
-    foreach item [tktui::taskbar items] {
+    foreach item [tuitk::taskbar items] {
         lassign $item w state
         .list insert end [format "%-10s %-8s %s" $w $state [wm geometry $w]]
     }
@@ -70,7 +70,7 @@ button .s.icon -text 最小化 -command {wm iconify .}
 button .s.full -text 全画面の切り替え -command fullscreen
 labelframe .t -text タスクバー
 foreach mode {auto on off} {
-    radiobutton .t.$mode -text $mode -value $mode -variable taskbar -command {tktui::taskbar $taskbar}
+    radiobutton .t.$mode -text $mode -value $mode -variable taskbar -command {tuitk::taskbar $taskbar}
     pack .t.$mode -side left -padx 1
 }
 listbox .list -height 5 -width 44

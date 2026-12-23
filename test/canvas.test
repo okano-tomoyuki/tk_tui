@@ -6,7 +6,7 @@
 proc err script {catch {uplevel 1 $script} r; return $r}
 proc cv {args} {canvas .c {*}$args; pack .c -anchor nw; update}
 proc px {x y} {
-    set c [tktui::cell $x $y]
+    set c [tuitk::cell $x $y]
     list [dict get $c char] {*}[lmap k {fg bg} {expr {[dict get $c $k] in {default -1 {}} ? "-" : [dict get $c $k]}}]
 }
 proc rows {n} {
@@ -15,7 +15,7 @@ proc rows {n} {
     for {set i 0} {$i < $n} {incr i} {lappend r [row $i]}
     return $r
 }
-proc done {} {cleanupWindows; tktui::canvascell 8 16; image delete {*}[image names]}
+proc done {} {cleanupWindows; tuitk::canvascell 8 16; image delete {*}[image names]}
 
 # ---- コマンドと誤り
 
@@ -48,14 +48,14 @@ normal {bad screen distance "x"} 3.0}
 test canvas-1.5 {postscriptは使えない} -body {
     cv
     err {.c postscript}
-} -cleanup done -result {canvas postscript is not supported by tktui}
+} -cleanup done -result {canvas postscript is not supported by tuitk}
 test canvas-1.6 {canvascell} -body {
     cv -width 80 -height 32
-    set r [list [tktui::canvascell] [err {tktui::canvascell 1}] [err {tktui::canvascell 0 1}]]
-    tktui::canvascell 4 8
+    set r [list [tuitk::canvascell] [err {tuitk::canvascell 1}] [err {tuitk::canvascell 0 1}]]
+    tuitk::canvascell 4 8
     update
-    lappend r [tktui::canvascell] [winfo reqwidth .c] [winfo reqheight .c] [winfo width .c]
-} -cleanup done -result {{8 16} {wrong # args: should be "tktui::canvascell ?width height?"}\
+    lappend r [tuitk::canvascell] [winfo reqwidth .c] [winfo reqheight .c] [winfo width .c]
+} -cleanup done -result {{8 16} {wrong # args: should be "tuitk::canvascell ?width height?"}\
 {cell size must be between 1 and 10000} {4 8} 20 4 80}
 
 # ---- 項目の操作
@@ -320,7 +320,7 @@ test canvas-5.3 {EnterとLeave、currentタグ} -body {
     .c create rectangle 48 0 80 32 -fill blue
     .c bind all <Enter> {lappend ::r +[.c find withtag current]}
     .c bind all <Leave> {lappend ::r -[.c find withtag current]}
-    foreach x {2 3 7 15} {tktui::inject motion $x 0; update}
+    foreach x {2 3 7 15} {tuitk::inject motion $x 0; update}
     set ::r
 } -cleanup done -result {+1 -1 +2 -2}
 test canvas-5.4 {ボタンを押している間は、項目を保つ} -body {
@@ -330,19 +330,19 @@ test canvas-5.4 {ボタンを押している間は、項目を保つ} -body {
     .c create rectangle 48 0 80 32 -fill blue
     .c bind a <B1-Motion> {lappend ::r %x}
     .c bind all <ButtonRelease-1> {lappend ::r up[.c find withtag current]}
-    tktui::inject press 1 2 0
-    foreach x {7 12} {tktui::inject motion $x 0}
-    tktui::inject release 1 12 0
+    tuitk::inject press 1 2 0
+    foreach x {7 12} {tuitk::inject motion $x 0}
+    tuitk::inject release 1 12 0
     update
     list $::r [.c find withtag current]
 } -cleanup done -result {{60 100 up1} {}}
 test canvas-5.5 {細い線も、同じセルを指せば当たる} -body {
     cv -width 160 -height 64
     .c create line 0 1 160 1
-    tktui::inject motion 5 0
+    tuitk::inject motion 5 0
     update
     set r [.c find withtag current]
-    tktui::inject motion 5 1
+    tuitk::inject motion 5 1
     update
     lappend r [.c find withtag current]
 } -cleanup done -result {1 {}}
@@ -372,7 +372,7 @@ test canvas-5.8 {束縛の中で、項目やcanvasを消してもよい} -body {
     set r [list [.c find all]]
     .c create rectangle 0 0 40 32 -fill red
     .c bind all <Enter> {destroy .c}
-    tktui::inject motion 3 0
+    tuitk::inject motion 3 0
     update
     lappend r [winfo exists .c]
 } -cleanup done -result {{} 0}

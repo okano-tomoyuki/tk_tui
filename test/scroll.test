@@ -72,16 +72,16 @@ test scrollbar-1.1 {矢印の無い溝とつまみの操作} -setup listSetup -b
 } -cleanup cleanupWindows -result {3 0}
 test scrollbar-1.2 {つまみのドラッグ} -setup listSetup -body {
     set x [winfo rootx .s]
-    tktui::inject press 1 $x 0
-    tktui::inject motion $x 2
-    tktui::inject release 1 $x 2
+    tuitk::inject press 1 $x 0
+    tuitk::inject motion $x 2
+    tuitk::inject release 1 $x 2
     update
     .l nearest 0
 } -cleanup cleanupWindows -result 8
 test scrollbar-1.3 {ホイール} -setup listSetup -body {
-    tktui::inject wheel -120 [winfo rootx .s] 1; update
+    tuitk::inject wheel -120 [winfo rootx .s] 1; update
     set a [.l nearest 0]
-    tktui::inject wheel 120 1 1; update
+    tuitk::inject wheel 120 1 1; update
     list $a [.l nearest 0]
 } -cleanup cleanupWindows -result {3 0}
 test scrollbar-1.4 {identify} -setup listSetup -body {
@@ -113,7 +113,7 @@ test listbox-1.4 {extended} -setup {listSetup -selectmode extended} -body {
     click 1 1
     key {Down Shift} {Down Shift}
     set a [.l curselection]
-    tktui::inject press 1 1 0; tktui::inject motion 1 2; tktui::inject release 1 1 2; update
+    tuitk::inject press 1 1 0; tuitk::inject motion 1 2; tuitk::inject release 1 1 2; update
     list $a [.l curselection]
 } -cleanup cleanupWindows -result {{1 2 3} {0 1 2}}
 test listbox-1.5 {-listvariable} -body {

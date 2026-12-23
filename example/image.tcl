@@ -2,9 +2,9 @@
 # 使い方: tuish example/image.tcl ?ファイル?     省略すると、その場で描いた絵を表示する
 package require Tk
 
-wm title . "tktui image"
+wm title . "tuitk image"
 
-# tktuiでは8x16ピクセルを1文字分に縮めて表示する。この比率はtktui::imagecellで変えられる。
+# tuitkでは8x16ピクセルを1文字分に縮めて表示する。この比率はtuitk::imagecellで変えられる。
 set tui [expr {[tk windowingsystem] eq "tui"}]
 set cell 8
 
@@ -31,7 +31,7 @@ proc zoom {step} {
     global cell tui
     if {!$tui} return
     set cell [expr {min(64, max(1, $cell + $step))}]
-    tktui::imagecell $cell [expr {2 * $cell}]
+    tuitk::imagecell $cell [expr {2 * $cell}]
     showStatus
 }
 

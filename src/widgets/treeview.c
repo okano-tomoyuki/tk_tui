@@ -5,7 +5,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 #define INDENT 2              /* 階層1つ分の字下げ。開閉の印の幅も同じ */
 

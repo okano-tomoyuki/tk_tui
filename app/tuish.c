@@ -6,7 +6,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "tktui.h"
+#include "tuitk.h"
 
 int main(int argc, char **argv)
 {
@@ -36,7 +36,7 @@ int main(int argc, char **argv)
     Tcl_SetVar2Ex(interp, "argc", NULL, Tcl_NewIntObj(argc - 2), TCL_GLOBAL_ONLY);
     Tcl_SetVar(interp, "tcl_interactive", "0", TCL_GLOBAL_ONLY);
 
-    if (Tktui_Init(interp) != TCL_OK) {
+    if (Tuitk_Init(interp) != TCL_OK) {
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
@@ -51,15 +51,15 @@ int main(int argc, char **argv)
     Tcl_DecrRefCount(path);
     if (code != TCL_OK) {
         const char *info = Tcl_GetVar(interp, "errorInfo", TCL_GLOBAL_ONLY);
-        Tktui_Shutdown();   /* 画面を戻してからでないと、メッセージが消えてしまう */
+        Tuitk_Shutdown();   /* 画面を戻してからでないと、メッセージが消えてしまう */
         fprintf(stderr, "%s\n", info ? info : Tcl_GetStringResult(interp));
         Tcl_Exit(1);
     }
-    if (Tktui_GetNumMainWindows() > 0 && Tktui_OpenScreen(interp) != TCL_OK) {
+    if (Tuitk_GetNumMainWindows() > 0 && Tuitk_OpenScreen(interp) != TCL_OK) {
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         Tcl_Exit(1);
     }
-    Tktui_MainLoop();
+    Tuitk_MainLoop();
     Tcl_DeleteInterp(interp);
     Tcl_Exit(0);
     return 0;

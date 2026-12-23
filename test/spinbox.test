@@ -16,9 +16,9 @@ test spinbox-1.2 {ボタンのクリックで増減し、文字の選択は始�
     set r [.s get]
     click 7 0
     lappend r [.s get] [focus]
-    tktui::inject press 1 8 0
-    tktui::inject motion 2 0
-    tktui::inject release 1 2 0
+    tuitk::inject press 1 8 0
+    tuitk::inject motion 2 0
+    tuitk::inject release 1 2 0
     update
     lappend r [.s selection present]
 } -cleanup spCleanup -result {3 2 .s 0}
@@ -26,7 +26,7 @@ test spinbox-1.3 {上下キーとホイール} -setup {spSetup -from 1 -to 3 -wr
     focus .s
     set r {}
     foreach k {Up Up Up Down} {key $k; lappend r [.s get]}
-    tktui::inject wheel -120 1 0
+    tuitk::inject wheel -120 1 0
     update
     lappend r [.s get]
 } -cleanup spCleanup -result {2 3 1 3 2}

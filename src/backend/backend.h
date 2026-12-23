@@ -4,8 +4,8 @@
  * コアはこのインターフェースだけを通して端末に触れる。OSや端末に固有の型や定数を
  * ここより上へ漏らさないこと。
  */
-#ifndef TKTUI_BACKEND_H
-#define TKTUI_BACKEND_H
+#ifndef TUITK_BACKEND_H
+#define TUITK_BACKEND_H
 
 #include <stddef.h>
 

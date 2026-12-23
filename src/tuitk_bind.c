@@ -1,5 +1,5 @@
 /*
- * tktui_bind.c -- bind / bindtags / event
+ * tuitk_bind.c -- bind / bindtags / event
  *
  * Tkと同じく、1つのタグにつき最も限定的な束縛を1つ選び、bindtagsの順に実行する。
  */
@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 #define MAX_SEQ 8
 #define MOD_MASK (TUI_SHIFT | TUI_CONTROL | TUI_ALT | 0x1F00u)

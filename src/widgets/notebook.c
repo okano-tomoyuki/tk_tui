@@ -10,7 +10,7 @@
  */
 #include <stdio.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 typedef struct TabOpts {
     const char *padding, *sticky, *state, *text, *compound, *image;

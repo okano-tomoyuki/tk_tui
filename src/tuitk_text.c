@@ -1,6 +1,6 @@
-/* tktui_text.c -- UTF-8の走査、表示幅、行分割 */
+/* tuitk_text.c -- UTF-8の走査、表示幅、行分割 */
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 static int Decode3(const unsigned char *u, unsigned int *cp)
 {

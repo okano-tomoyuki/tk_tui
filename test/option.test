@@ -75,8 +75,8 @@ test option-3.2 {どのウィジェットも、使えない値で作りかけに
     winfo children .
 } -cleanup {done; unset c o} -result {}
 test option-3.3 {寸法は、直接指定したときと同じ換算をする} -body {
-    set old [tktui::pixelcell]; tktui::pixelcell 8 16; option add *Frame.width 80; frame .f; pack .f; update; list [.f cget -width] [winfo width .f]
-} -cleanup {done; tktui::pixelcell {*}$old; unset old} -result {80 80}
+    set old [tuitk::pixelcell]; tuitk::pixelcell 8 16; option add *Frame.width 80; frame .f; pack .f; update; list [.f cget -width] [winfo width .f]
+} -cleanup {done; tuitk::pixelcell {*}$old; unset old} -result {80 80}
 
 test option-4.1 {ファイル} -body {
     readopt "! c\n# c \\\n still\n*A.b : hello  \n*long: one \\\ntwo\n*nl: a\\nb\\\\c\\101\n\n  *sp:   \\ x y\n*u: あ\n"

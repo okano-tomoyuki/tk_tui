@@ -2,8 +2,8 @@
 # 使い方: tuish example/explorer.tcl ?フォルダ?     本物のTkでも動く(wish)
 package require Tk
 
-wm title . "tktui explorer"
-# 幅の単位は、tktuiでは文字、本物のTkではピクセル。
+wm title . "tuitk explorer"
+# 幅の単位は、tuitkでは文字、本物のTkではピクセル。
 set unit [expr {[tk windowingsystem] eq "tui" ? 1 : 8}]
 
 ttk::notebook .n

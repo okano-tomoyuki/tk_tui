@@ -1,6 +1,6 @@
-/* tktui_geom.c -- レイアウト全体の制御とpack / place */
+/* tuitk_geom.c -- レイアウト全体の制御とpack / place */
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 static const char *const sideNames[] = {"top", "bottom", "left", "right", NULL};
 enum { SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT };

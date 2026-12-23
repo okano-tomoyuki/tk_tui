@@ -1,7 +1,7 @@
 """普通のtkinterで書いた、ピクセルで大きさを決めている見本。このファイルは端末用に何も変えていない。
 
     python3 example/customers.py                                  ウィンドウで表示
-    python3 -m tktuiinter --pixels 8x16 example/customers.py      端末に表示
+    python3 -m tuitkinter --pixels 8x16 example/customers.py      端末に表示
 """
 import csv
 import tkinter as tk

@@ -13,7 +13,7 @@ endfunction
 " デザイナーを起動するコマンド
 function! tkdesign#command(file, jump) abort
   let python = get(g:, 'tkdesign_python', has('win32') ? 'python' : 'python3')
-  let command = [python, '-m', 'tktuiinter', '--pixels', '8x16', s:designer, '--jump', a:jump]
+  let command = [python, '-m', 'tuitkinter', '--pixels', '8x16', s:designer, '--jump', a:jump]
   if !empty(get(g:, 'tkdesign_language', ''))
     let command += ['--language', g:tkdesign_language]
   endif

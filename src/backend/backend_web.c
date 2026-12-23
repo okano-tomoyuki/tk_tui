@@ -4,7 +4,7 @@
  * HTTPとWebSocketを自分で話し、変化したセルをJSONでブラウザへ送る。ブラウザからは、キーや
  * マウスを1行の文字列で受け取る。ソケットはTclのチャネルで扱うので、OSごとの違いはTclに任せる。
  *
- *   TKTUI_WEB=host:port   待ち受ける場所。既定は127.0.0.1:8080。portが0なら空いている番号
+ *   TUITK_WEB=host:port   待ち受ける場所。既定は127.0.0.1:8080。portが0なら空いている番号
  *
  * 起動のたびに乱数の合言葉を作り、URLに付けて標準エラーに出す。合言葉の無い接続は断る。
  * 同時につなげるのは1つだけで、新しい接続が来たら古い方を切る。ブラウザがつながる前でも
@@ -389,7 +389,7 @@ static int Http(Conn *c)
     if (query) *query++ = 0;
 
     if (!TokenOk(query)) {
-        static const char msg[] = "tktui: the URL is missing the token printed at startup\n";
+        static const char msg[] = "tuitk: the URL is missing the token printed at startup\n";
         Reply(c, "403 Forbidden", "text/plain; charset=utf-8", msg, sizeof msg - 1);
         CloseConn(c);
         return 1;
@@ -560,14 +560,14 @@ static void OnTclExit(ClientData cd) { (void)cd; Stop(); }
 
 static int Start(char *err, size_t errlen)
 {
-    const char *env = getenv("TKTUI_WEB"), *size = getenv("TKTUI_SIZE");
+    const char *env = getenv("TUITK_WEB"), *size = getenv("TUITK_SIZE");
     char host[256] = "127.0.0.1", *colon;
     unsigned char rnd[16];
     int port = 8080, i, w, h;
     Tcl_DString ds;
 
     if (env && *env) {
-        if (strlen(env) >= sizeof host) { snprintf(err, errlen, "TKTUI_WEB is too long"); return 1; }
+        if (strlen(env) >= sizeof host) { snprintf(err, errlen, "TUITK_WEB is too long"); return 1; }
         strcpy(host, env);
         colon = strrchr(host, ':');
         if (colon) { port = atoi(colon + 1); *colon = 0; }
@@ -595,7 +595,7 @@ static int Start(char *err, size_t errlen)
     curX = curY = -1;
     qHead = qCount = 0;
     Tcl_CreateExitHandler(OnTclExit, NULL);
-    fprintf(stderr, "tktui: open http://%s:%d/?t=%s in a browser\n",
+    fprintf(stderr, "tuitk: open http://%s:%d/?t=%s in a browser\n",
             strcmp(host, "*") == 0 || strcmp(host, "0.0.0.0") == 0 ? "localhost" : host, port, token);
     fflush(stderr);
     return 0;

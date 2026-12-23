@@ -1,9 +1,9 @@
 # 保存した画面(test/snapshots)をHTMLにして、ブラウザで見られるようにする。
 # 今回の画面が保存したものと違ったもの(出力先にあるもの)は、左右に並べ、違う行に印を付ける。
 #
-# 使い方: TKTUI_BACKEND=headless tuish tools/snapshot_html.tcl 保存した場所 出力先
+# 使い方: TUITK_BACKEND=headless tuish tools/snapshot_html.tcl 保存した場所 出力先
 #         (make snapshot-html。出力先/index.htmlができる)
-# 文字の幅は、tktuiと同じ計算(font measure)で決める。
+# 文字の幅は、tuitkと同じ計算(font measure)で決める。
 
 lassign $argv saved out
 if {$saved eq "" || $out eq ""} {
@@ -135,7 +135,7 @@ file mkdir $out
 set f [open [file join $out index.html] w]
 fconfigure $f -encoding utf-8 -translation lf
 puts $f "<!DOCTYPE html>
-<html lang=\"ja\"><head><meta charset=\"utf-8\"><title>tktui snapshots</title>
+<html lang=\"ja\"><head><meta charset=\"utf-8\"><title>tuitk snapshots</title>
 <style>
 :root{--fg:#d0d0d0;--bg:#101010}
 body{font-family:sans-serif;margin:1em;background:#f4f4f4}
@@ -149,7 +149,7 @@ figure{margin:0}
 h2{font-size:1em;margin:1.5em 0 .3em}
 h2.bad{color:#b00000}
 </style></head><body>
-<h1>tktui snapshots</h1>
+<h1>tuitk snapshots</h1>
 <p>保存した画面: [llength [concat $failed $same]] 件。今回違ったもの: [llength $failed] 件。</p>
 $body
 </body></html>"

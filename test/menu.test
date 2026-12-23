@@ -115,9 +115,9 @@ test menu-3.1 {クリックで開き、項目のクリックで実行して閉�
     lappend r $log [posted] [grab current] [focus] [row 2]
 } -cleanup menuCleanup -result {{.#m .m.f} 1 open {} {} .e {}}
 test menu-3.2 {押したまま動かして離す} -setup menuSetup -body {
-    tktui::inject press 1 2 0
-    foreach {x y} {3 1 4 2 4 6} {tktui::inject motion $x $y; update}
-    tktui::inject release 1 4 6
+    tuitk::inject press 1 2 0
+    foreach {x y} {3 1 4 2 4 6} {tuitk::inject motion $x $y; update}
+    tuitk::inject release 1 4 6
     update
     list $log [posted]
 } -cleanup menuCleanup -result {quit {}}

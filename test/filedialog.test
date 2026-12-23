@@ -81,7 +81,7 @@ test filedialog-1.11 {パターンを入力すると絞り込む} -body {
     dialog {key * . p y Return; note [items] [$::D.ent get]; key Escape} tk_getOpenFile -initialdir $fd
 } -result {{} {../ docs/ {my dir/} c.py} {}}
 test filedialog-1.12 {閉じる、途中で消える} -body {
-    list [dialog {tktui::close $::D} tk_getOpenFile] [dialog {destroy $::D} tk_getOpenFile] [grab current] \
+    list [dialog {tuitk::close $::D} tk_getOpenFile] [dialog {destroy $::D} tk_getOpenFile] [grab current] \
         [info vars ::tk::dialog::file::State*]
 } -result {{{}} {{}} {} {}}
 
@@ -165,10 +165,10 @@ test filedialog-6.3 {フォーカスとgrabを戻す。中でcomboboxを開い�
     list $::g [focus] [grab current]
 } -cleanup cleanupWindows -result {.t.__tk_filedialog .t.e .t}
 test filedialog-6.4 {ピクセル換算をしても大きさは変わらない} -body {
-    proc shot {} {dialog {note [tktui::screen]; key Escape} tk_getOpenFile -initialdir $::fd}
-    set a [shot]; cleanupWindows; tktui::pixelcell 8 16
+    proc shot {} {dialog {note [tuitk::screen]; key Escape} tk_getOpenFile -initialdir $::fd}
+    set a [shot]; cleanupWindows; tuitk::pixelcell 8 16
     expr {[shot] eq $a}
-} -cleanup {cleanupWindows; tktui::pixelcell 1 1; rename shot {}} -result 1
+} -cleanup {cleanupWindows; tuitk::pixelcell 1 1; rename shot {}} -result 1
 
 rename dialog {}; rename note {}; rename items {}
 removeDirectory fd

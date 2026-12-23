@@ -30,17 +30,17 @@ proc listboxCase {} {
             {yview scroll [pick -1 1] pages} {yview moveto [expr {[rnd 11] / 10.0}]} {get $ix} {get $ix $iy} \
             {index $ix} {selection includes $ix}]
         set cmd [subst $op]
-        # 負の位置への挿入では、Tkは表示位置が範囲外までずれる。tktuiは0への挿入とみなす。
+        # 負の位置への挿入では、Tkは表示位置が範囲外までずれる。tuitkは0への挿入とみなす。
         if {[string match "insert -1 *" $cmd]} continue
         set r [run .l {*}$cmd]
-        # Tkは-listvariableがあると、削除のとき表示位置を二重に戻すことがある。tktuiは戻しすぎない。
+        # Tkは-listvariableがあると、削除のとき表示位置を二重に戻すことがある。tuitkは戻しすぎない。
         if {$linked && [lindex $cmd 0] eq "delete"} {.l yview 0}
         update
         puts "  $cmd -> $r | [.l size] a[.l index active] n[.l index anchor] s[.l curselection] y[frac [.l yview]] v[.l get 0 end]/$::lv"
     }
     if {$linked} {set ::lv [lrange $::lv 1 end-1]}
     update
-    # 変数の側から項目を減らすと、Tkはactiveが範囲外を指したまま残る。tktuiは末尾に丸めるため揃える。
+    # 変数の側から項目を減らすと、Tkはactiveが範囲外を指したまま残る。tuitkは末尾に丸めるため揃える。
     puts "  var [.l size] [expr {max(0, min([.l index active], [.l size] - 1))}] [.l curselection] [frac [.l yview]]"
     destroy .l
 }
@@ -58,7 +58,7 @@ proc entryCase {} {
             {selection clear} {index $ix}]
         set cmd [subst $op]
         set r [run .e {*}$cmd]
-        # 長さ0の選択をTkは「選択あり」とするが、tktuiでは意図的に「なし」とするため揃える。
+        # 長さ0の選択をTkは「選択あり」とするが、tuitkでは意図的に「なし」とするため揃える。
         if {[.e selection present] && [.e index sel.first] == [.e index sel.last]} {.e selection clear}
         set sel [expr {[.e selection present] ? "[.e index sel.first]-[.e index sel.last]" : "-"}]
         puts "  $cmd -> $r | $::ev i[.e index insert] n[.e index anchor] s$sel"
@@ -103,7 +103,7 @@ proc textCase {} {
         set r [run .t {*}$cmd]
         # 末尾を越えるdisplay linesの結果はTkでも場合により異なるため、「末尾」として揃える。
         if {[string match "index *display*" $cmd] && ![string match E:* $r] && [.t compare $r >= end-1c]} {set r END}
-        # 取り消しの直後の編集を、Tkは前の編集とまとめることがある。tktuiでは必ず分ける。
+        # 取り消しの直後の編集を、Tkは前の編集とまとめることがある。tuitkでは必ず分ける。
         if {[lindex $cmd 0] eq "edit" && [lindex $cmd 1] in {undo redo}} {.t edit separator}
         set marks {}
         foreach m {insert m1 m2} {lappend marks [run .t index $m]}
@@ -131,12 +131,12 @@ proc menuCase {} {
             {index $ix} {type $iy} {entrycget $iy -label} {entryconfigure $iy -label $l} {invoke $iy} {activate $ix} \
             {configure -tearoff [rnd 2]}]
         set cmd [eval list $op]
-        # 切り離し用の項目を実行すると、Tkは窓を作る。tktuiでは何もしない。
+        # 切り離し用の項目を実行すると、Tkは窓を作る。tuitkでは何もしない。
         if {[lindex $cmd 0] eq "invoke" && ![catch {.m type [lindex $cmd 1]} t] && $t eq "tearoff"} continue
         # 選択中に-tearoffを変えると、Tk 8.6.14は異常終了することがある。
         if {[lindex $cmd 0] eq "configure"} {.m activate none}
         set r [run .m {*}$cmd]
-        # 項目を挿入すると、Tkではactiveが別の項目を指すことがある。tktuiでは同じ項目を指し続ける。
+        # 項目を挿入すると、Tkではactiveが別の項目を指すことがある。tuitkでは同じ項目を指し続ける。
         if {[lindex $cmd 0] in {insert configure entryconfigure}} {.m activate none}
         set desc {}
         set n [.m index end]
@@ -424,7 +424,7 @@ proc canvasCase {} {
     # 実際のポインタが重ならない所に置く。
     if {![info exists ::canvasPlaced]} {wm geometry . +[expr {[winfo pointerx .] < 600 ? 800 : 0}]+0; set ::canvasPlaced 1}
     image create photo cp -width 30 -height 20
-    if {[llength [info commands ::tktui::canvascell]]} {::tktui::canvascell 1 1}
+    if {[llength [info commands ::tuitk::canvascell]]} {::tuitk::canvascell 1 1}
     canvas .c -width 200 -height 150 -bd 0 -highlightthickness 0 -closeenough [pick 0 1 5.5] -confine [rnd 2] \
         -scrollregion [pick {} {0 0 400 300} {-50 -50 250 190} {20 10 120 90}] \
         -xscrollincrement [pick 0 0 7 20] -yscrollincrement [pick 0 0 10]

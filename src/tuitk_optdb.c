@@ -1,5 +1,5 @@
 /*
- * tktui_optdb.c -- オプションデータベース(optionコマンド)
+ * tuitk_optdb.c -- オプションデータベース(optionコマンド)
  *
  * 項目は追加した順に並べる。照合は優先度の高いもの、同じなら後から追加したものを選ぶ。
  * Tkと同じく、指定の細かさ(名前かクラスか、*の有無)は選び方に関係しない。
@@ -7,7 +7,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 /* パターンの1区切り。wildは、前に*が付いている(間に何階層あってもよい)ことを表す。 */
 typedef struct Part { const char *name; int wild; } Part;

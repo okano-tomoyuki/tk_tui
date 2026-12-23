@@ -1,5 +1,5 @@
 /*
- * tktui_font.c -- fontコマンドと、-fontの解釈
+ * tuitk_font.c -- fontコマンドと、-fontの解釈
  *
  * 端末の文字は1種類で、大きさも変えられない。書体と大きさは値として覚えるだけにし、
  * 太字・斜体・下線・取り消し線だけを表示に使う。書体の名前は常に"terminal"と答える。
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 typedef struct Font { char *family; int size, bold, italic, underline, overstrike; } Font;
 

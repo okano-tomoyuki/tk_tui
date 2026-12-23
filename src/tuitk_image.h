@@ -1,8 +1,8 @@
-/* tktui_image.h -- 画像の内部表現と、ファイル形式の読み書き(tktui_image.cとtktui_imgfile.cだけで使う) */
-#ifndef TKTUI_IMAGE_H
-#define TKTUI_IMAGE_H
+/* tuitk_image.h -- 画像の内部表現と、ファイル形式の読み書き(tuitk_image.cとtuitk_imgfile.cだけで使う) */
+#ifndef TUITK_IMAGE_H
+#define TUITK_IMAGE_H
 
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 /* 1画素4バイト(R, G, B, 不透明度)。 */
 typedef struct Pixels { unsigned char *p; int w, h; } Pixels;

@@ -1,6 +1,6 @@
 """*.tkui.jsonの画面を編集するデザイナー。
 
-    python3 -m tktuiinter --pixels 8x16 designer [オプション] 画面.tkui.json    端末で使う
+    python3 -m tuitkinter --pixels 8x16 designer [オプション] 画面.tkui.json    端末で使う
     python3 designer [オプション] 画面.tkui.json                                ウィンドウで使う
 
 オプション(エディタから開くときに使う):

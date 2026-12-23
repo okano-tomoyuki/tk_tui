@@ -145,7 +145,7 @@ static int holdFd = -1, savedErr = -1;
 /* 端末につながっている標準出力と標準エラー出力を、一時ファイルへ向ける。 */
 static void Hold(void)
 {
-    const char *mode = getenv("TKTUI_OUTPUT");
+    const char *mode = getenv("TUITK_OUTPUT");
     int out;
     if (mode && strcmp(mode, "pass") == 0) return;
     fflush(stdout);

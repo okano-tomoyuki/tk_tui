@@ -1,6 +1,6 @@
 /* progressbar.c -- ttk::progressbar。半セル単位で塗る。 */
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 typedef struct Progress {
     const char *orient, *mode, *variable;

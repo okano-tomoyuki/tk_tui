@@ -1,7 +1,7 @@
-/* tktui_grid.c -- gridジオメトリマネージャ */
+/* tuitk_grid.c -- gridジオメトリマネージャ */
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 #define MAX_TRACK 10000
 

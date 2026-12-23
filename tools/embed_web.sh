@@ -1,5 +1,5 @@
 #!/bin/sh
-# library/web.html を src/tktui_web_page.c に変換する(ブラウザ用のバックエンドが返すページ)。
+# library/web.html を src/tuitk_web_page.c に変換する(ブラウザ用のバックエンドが返すページ)。
 # 生成物をリポジトリに含めているので、通常のビルドではこのスクリプトは不要。
 cd "$(dirname "$0")/.." || exit 1
 {
@@ -10,4 +10,4 @@ cd "$(dirname "$0")/.." || exit 1
     sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/^/    "/' -e 's/$/",/' library/web.html
     echo '    NULL'
     echo '};'
-} > "${1:-src/tktui_web_page.c}"
+} > "${1:-src/tuitk_web_page.c}"

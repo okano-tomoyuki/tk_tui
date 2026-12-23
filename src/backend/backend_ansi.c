@@ -25,7 +25,7 @@ static int StartsWith(const char *s, const char *prefix) { return strncmp(s, pre
 /* 端末の色数。分からなければ16。 */
 static int Colors(const char *term)
 {
-    const char *s = getenv("TKTUI_COLORS"), *ct = getenv("COLORTERM");
+    const char *s = getenv("TUITK_COLORS"), *ct = getenv("COLORTERM");
     if (s && *s) {
         if (strcmp(s, "truecolor") == 0) return VT_TRUECOLOR;
         if (strcmp(s, "256") == 0) return 256;

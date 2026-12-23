@@ -10,7 +10,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DESIGNER = os.path.join(os.path.dirname(HERE), "designer")
-PACKAGE = os.environ.get("TKTUI_PACKAGE", os.path.join(os.path.dirname(HERE), "build", "python"))
+PACKAGE = os.environ.get("TUITK_PACKAGE", os.path.join(os.path.dirname(HERE), "build", "python"))
 sys.path.insert(0, DESIGNER)
 
 import tkui  # noqa: E402
@@ -48,10 +48,10 @@ from app import App
 path = {path!r}
 app = App(path); app.update()
 S = app.surface
-def lines(): return app.tk.splitlist(app.tk.call("tktui::screen"))
+def lines(): return app.tk.splitlist(app.tk.call("tuitk::screen"))
 def click(w, dx=0, dy=0):
     x, y = (w.winfo_rootx() + dx) // 8, (w.winfo_rooty() + dy) // 16
-    app.tk.eval(f"tktui::inject press 1 {{x}} {{y}}; tktui::inject release 1 {{x}} {{y}}"); app.update()
+    app.tk.eval(f"tuitk::inject press 1 {{x}} {{y}}; tuitk::inject release 1 {{x}} {{y}}"); app.update()
 def pick(name): app.properties.selection_set(name); app.update()
 def put(name, text): pick(name); app.value.set(text); ok = app.commit(); app.update(); return ok
 def node(): return app.document.node(app.where)
@@ -73,9 +73,9 @@ class DesignerTest(unittest.TestCase):
             script = os.path.join(d, "run.py")
             with open(script, "w", encoding="utf-8") as f:
                 f.write(HELPERS.format(designer=DESIGNER, path=path) + textwrap.dedent(code))
-            env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="110x36",
+            env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", TUITK_SIZE="110x36",
                        PYTHONIOENCODING="utf-8")
-            p = subprocess.run([sys.executable, "-m", "tktuiinter", "--pixels", "8x16", script], env=env,
+            p = subprocess.run([sys.executable, "-m", "tuitkinter", "--pixels", "8x16", script], env=env,
                                capture_output=True, encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
             self.assertEqual((p.returncode, p.stderr), (0, ""))
             return p.stdout.replace("\r\n", "\n")
@@ -381,8 +381,8 @@ class DesignerTest(unittest.TestCase):
             def drag(start, x, y):
                 app.update(); sx, sy = start; x, y = x // 8, y // 16
                 drag.count += 1; sx += drag.count % 2 * 8       # ダブルクリックにならないよう、押す位置をずらす
-                app.tk.eval(f"tktui::inject press 1 {sx // 8} {sy // 16}; tktui::inject motion {x} {y}"); app.update()
-                print(app.status.cget("text")); app.tk.eval(f"tktui::inject release 1 {x} {y}"); app.update()
+                app.tk.eval(f"tuitk::inject press 1 {sx // 8} {sy // 16}; tuitk::inject motion {x} {y}"); app.update()
+                print(app.status.cget("text")); app.tk.eval(f"tuitk::inject release 1 {x} {y}"); app.update()
             drag.count = 0
             def pos(*where, dx=0, dy=0): w = S.widgets[where]; return w.winfo_rootx() + dx, w.winfo_rooty() + dy
             def cells(): return {c["id"]: cell[:2] for c, cell in zip(app.document.root["children"], tkui.grid_cells(app.document.root["children"]))}
@@ -626,11 +626,11 @@ class DesignerTest(unittest.TestCase):
             self.assertEqual(generate.find_project(screen), os.path.join(d, "this.tkproj.json"))
 
     def test_command_line(self):
-        env = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", PYTHONIOENCODING="utf-8")
+        env = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", PYTHONIOENCODING="utf-8")
         for args, code, word in ((["none.json"], 1, "none.json"), (["-h"], 0, "--jump"), (["a", "b"], 2, "tkui.json"),
                                  (["--jump"], 2, "tkui.json"), (["--language", "c", "a"], 2, "tkui.json"),
                                  (["--jump", "j", "--language", "zig", "none.json"], 1, "none.json")):
-            p = subprocess.run([sys.executable, "-m", "tktuiinter", DESIGNER, *args], env=env, capture_output=True,
+            p = subprocess.run([sys.executable, "-m", "tuitkinter", DESIGNER, *args], env=env, capture_output=True,
                                encoding="utf-8", timeout=20, stdin=subprocess.DEVNULL)
             self.assertEqual(p.returncode, code)
             self.assertIn(word, p.stdout + p.stderr)

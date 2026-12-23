@@ -1,6 +1,6 @@
 /* frame.c -- frame / labelframe / toplevel / ttk::frame / ttk::labelframe / ttk::separator / ttk::sizegrip */
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 enum { KIND_FRAME, KIND_LABELFRAME, KIND_SEPARATOR, KIND_SIZEGRIP };
 

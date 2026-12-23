@@ -1,9 +1,9 @@
-/* tktui_option.c -- ウィジェットオプションの解析(cget / configure / state) */
+/* tuitk_option.c -- ウィジェットオプションの解析(cget / configure / state) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 const char *const tuiAnchorNames[] = {"n", "ne", "e", "se", "s", "sw", "w", "nw", "center", NULL};
 static const char *const justifyNames[] = {"left", "right", "center", NULL};

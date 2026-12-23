@@ -1,4 +1,4 @@
-"""Pythonのtkinterを端末に表示するパッケージ(tktuiinter)のテスト。
+"""Pythonのtkinterを端末に表示するパッケージ(tuitkinter)のテスト。
 
 実行: make python-test
 """
@@ -10,7 +10,7 @@ import textwrap
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PACKAGE = os.environ.get("TKTUIINTER_PATH", os.path.join(os.path.dirname(HERE), "build", "python"))
+PACKAGE = os.environ.get("TUITKINTER_PATH", os.path.join(os.path.dirname(HERE), "build", "python"))
 
 
 def run(code, *args, module=False, **env):
@@ -19,8 +19,8 @@ def run(code, *args, module=False, **env):
         path = os.path.join(d, "app.py")
         with open(path, "w", encoding="utf-8") as f:
             f.write(textwrap.dedent(code))
-        cmd = [sys.executable] + (["-m", "tktuiinter", *(module if isinstance(module, list) else [])] if module else []) + [path, *args]
-        e = dict(os.environ, PYTHONPATH=PACKAGE, TKTUI_BACKEND="headless", TKTUI_SIZE="80x24", TKTUI_ROOT="fullscreen", TKTUI_TASKBAR="off", PYTHONIOENCODING="utf-8")
+        cmd = [sys.executable] + (["-m", "tuitkinter", *(module if isinstance(module, list) else [])] if module else []) + [path, *args]
+        e = dict(os.environ, PYTHONPATH=PACKAGE, TUITK_BACKEND="headless", TUITK_SIZE="80x24", TUITK_ROOT="fullscreen", TUITK_TASKBAR="off", PYTHONIOENCODING="utf-8")
         e.update(env)
         p = subprocess.run(cmd, env=e, capture_output=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
         return p.returncode, p.stdout.replace("\r\n", "\n"), p.stderr.replace("\r\n", "\n")
@@ -29,21 +29,21 @@ def run(code, *args, module=False, **env):
 class Loading(unittest.TestCase):
     def test_import(self):
         rc, out, err = run("""
-            import tktuiinter as tk
-            from tktuiinter import ttk, messagebox, filedialog, colorchooser, dnd
-            import tktuiinter.font as font
+            import tuitkinter as tk
+            from tuitkinter import ttk, messagebox, filedialog, colorchooser, dnd
+            import tuitkinter.font as font
             print(tk.ttk is ttk, ttk.Button.__mro__[1].__module__, issubclass(font.Font, object))
             r = tk.Tk()
             print(r.tk.call("tk", "windowingsystem"), tk.Label().master is r)
             """)
-        self.assertEqual((rc, out), (0, "True tktuiinter.ttk True\ntui True\n"), err)
+        self.assertEqual((rc, out), (0, "True tuitkinter.ttk True\ntui True\n"), err)
 
     def test_tkinter_is_untouched(self):
         rc, out, err = run("""
             import tkinter, tkinter.ttk
             before = dict(vars(tkinter))
-            import tktuiinter as tk
-            from tktuiinter import ttk
+            import tuitkinter as tk
+            from tuitkinter import ttk
             import tkinter.font
             print(tk.Tk is not tkinter.Tk, ttk.Button is not tkinter.ttk.Button, tk.TclError is tkinter.TclError)
             print(all(getattr(tkinter, k) is v for k, v in before.items() if k != "__builtins__"))
@@ -54,7 +54,7 @@ class Loading(unittest.TestCase):
 
     def test_mainloop(self):
         rc, out, err = run("""
-            import tktuiinter as tk
+            import tuitkinter as tk
             r = tk.Tk()
             r.after(1, r.quit)
             r.mainloop()
@@ -77,7 +77,7 @@ class Loading(unittest.TestCase):
         self.assertEqual((rc, out), (0, "quit 1\ninner\nouter\nend\n"), err)
 
     def test_star_import(self):
-        rc, out, err = run("from tktuiinter import *\nprint(Tk().winfo_class(), END)")
+        rc, out, err = run("from tuitkinter import *\nprint(Tk().winfo_class(), END)")
         self.assertEqual((rc, out), (0, "Tk end\n"), err)
 
     def test_run_unchanged_script(self):
@@ -106,9 +106,9 @@ class Loading(unittest.TestCase):
 
     def test_unchanged_library(self):
         rc, out, err = run("""
-            import turtle, tkinter.ttk, tktuiinter
+            import turtle, tkinter.ttk, tuitkinter
             turtle.forward(50)
-            print(turtle.pos(), turtle.getcanvas().tk.call("tk", "windowingsystem"), tkinter is tktuiinter)
+            print(turtle.pos(), turtle.getcanvas().tk.call("tk", "windowingsystem"), tkinter is tuitkinter)
             """, module=True)
         self.assertEqual((rc, out), (0, "(50.00,0.00) tui True\n"), err)
 
@@ -121,15 +121,15 @@ class Loading(unittest.TestCase):
             """
 
     def test_root(self):
-        """--rootで最初の窓の状態を選ぶ。指定が無ければTKTUI_ROOTに従う"""
+        """--rootで最初の窓の状態を選ぶ。指定が無ければTUITK_ROOTに従う"""
         app = """
             import tkinter as tk
             r = tk.Tk(); tk.Label(r, text="x").pack(); r.update()
             print(r.state(), r.attributes("-fullscreen"), r.winfo_width())
             """
         self.assertEqual(run(app, module=["--root", "zoomed"])[:2], (0, "zoomed 0 78\n"))
-        self.assertEqual(run(app, module=["--root=normal"], TKTUI_ROOT="zoomed")[:2], (0, "normal 0 1\n"))
-        self.assertEqual(run(app, module=True, TKTUI_ROOT="zoomed")[:2], (0, "zoomed 0 78\n"))
+        self.assertEqual(run(app, module=["--root=normal"], TUITK_ROOT="zoomed")[:2], (0, "normal 0 1\n"))
+        self.assertEqual(run(app, module=True, TUITK_ROOT="zoomed")[:2], (0, "zoomed 0 78\n"))
         self.assertEqual(run(app, module=True)[:2], (0, "normal 1 80\n"))
         self.assertEqual(run("", module=["--root", "big"])[0], 2)
 
@@ -137,12 +137,12 @@ class Loading(unittest.TestCase):
         out = "200 8 640\n"
         self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=["--pixels", "8x16"])[:2], (0, out))
         self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=["--pixels=8x16"])[:2], (0, out))
-        self.assertEqual(run("            import tktuiinter as tk; tk.pixelcell(8, 16); tk.Tk().destroy()" + self.PIXELS)[:2],
+        self.assertEqual(run("            import tuitkinter as tk; tk.pixelcell(8, 16); tk.Tk().destroy()" + self.PIXELS)[:2],
                          (0, out))
         self.assertEqual(run("            import tkinter as tk" + self.PIXELS, module=True)[:2], (0, "60 10 80\n"))
         self.assertEqual(run("", module=["--pixels", "8"])[0], 2)
         rc, out, err = run("""
-            import tktuiinter as tk
+            import tuitkinter as tk
             print(tk.pixelcell())
             tk.Tk()
             tk.pixelcell(8, 16)
@@ -162,8 +162,8 @@ class Loading(unittest.TestCase):
 def gui(body):
     """rootを用意した中でbodyを実行し、標準出力を返す。"""
     code = ("import tkinter as tk\nfrom tkinter import ttk, messagebox, simpledialog, scrolledtext, font\n"
-            "root = tk.Tk()\nscreen = lambda: [s.rstrip() for s in root.tk.splitlist(root.tk.call('tktui::screen'))]\n"
-            "inject = lambda *a: (root.tk.call('tktui::inject', *a), root.update())\n") + textwrap.dedent(body)
+            "root = tk.Tk()\nscreen = lambda: [s.rstrip() for s in root.tk.splitlist(root.tk.call('tuitk::screen'))]\n"
+            "inject = lambda *a: (root.tk.call('tuitk::inject', *a), root.update())\n") + textwrap.dedent(body)
     rc, out, err = run(code, module=True)
     if rc or err:
         raise AssertionError("exit %d\n%s%s" % (rc, out, err))
@@ -202,8 +202,8 @@ class TerminalOutput(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(textwrap.dedent(app))
             e = dict(os.environ, PYTHONPATH=PACKAGE, TERM="xterm", PYTHONIOENCODING="utf-8", **env)
-            e.pop("TKTUI_BACKEND", None)
-            p = subprocess.Popen([sys.executable, "-m", "tktuiinter", path, *args], env=e, stdin=slave, stdout=slave,
+            e.pop("TUITK_BACKEND", None)
+            p = subprocess.Popen([sys.executable, "-m", "tuitkinter", path, *args], env=e, stdin=slave, stdout=slave,
                                  stderr=slave, close_fds=True)
             os.close(slave)
             data = b""
@@ -251,7 +251,7 @@ class TerminalOutput(unittest.TestCase):
         app = """
             import tkinter as tk
             r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
-            r.after(500, lambda: (print("width", r.tk.call("tktui::ambiguous"), repr(e.get())), r.destroy()))
+            r.after(500, lambda: (print("width", r.tk.call("tuitk::ambiguous"), repr(e.get())), r.destroy()))
             r.mainloop()
             """
         for reply, width in ((b"\033[1;3R", 2), (b"\033[1;2R", 1), (b"", 1)):
@@ -259,7 +259,7 @@ class TerminalOutput(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("\033[H\u2500\033[6n", text)
             self.assertIn(f"width {width} 'abc'", text)
-        code, text = self.pty(app, env={"TKTUI_AMBIGUOUS": "2"})          # 指定があれば問い合わせない
+        code, text = self.pty(app, env={"TUITK_AMBIGUOUS": "2"})          # 指定があれば問い合わせない
         self.assertNotIn("\033[6n", text)
         self.assertIn("width 2 ''", text)
 
@@ -275,7 +275,7 @@ class TerminalOutput(unittest.TestCase):
             """
         frames = {}
         for fps in ("", "20", "0"):
-            code, text = self.pty(app, env={"TKTUI_MAX_FPS": fps} if fps else {})
+            code, text = self.pty(app, env={"TUITK_MAX_FPS": fps} if fps else {})
             self.assertEqual(code, 0)
             self.assertIn("ZZZZZZ", text)                        # 最後の内容は必ず送る
             frames[fps] = text.count("\033[?2026h")
@@ -285,7 +285,7 @@ class TerminalOutput(unittest.TestCase):
         self.assertGreater(frames["0"], 100)
 
     def test_pass(self):
-        code, during, after = self.run_in_pty(TKTUI_OUTPUT="pass")
+        code, during, after = self.run_in_pty(TUITK_OUTPUT="pass")
         self.assertEqual((code, during), (0, ["os-write", "child", "tcl", "os-error"]))
 
 
@@ -451,7 +451,7 @@ class Widgets(unittest.TestCase):
 
     def test_virtual_events(self):
         rc, out, err = run("""
-            import tktuiinter as tk
+            import tuitkinter as tk
             r = tk.Tk(); e = tk.Entry(r); e.pack(); t = tk.Text(r, undo=True); t.pack(); r.update()
             e.insert(0, "abc"); e.focus_force()
             e.event_generate("<<SelectAll>>"); e.event_generate("<<Cut>>")
@@ -467,7 +467,7 @@ class Widgets(unittest.TestCase):
 
     def test_text_window(self):
         rc, out, err = run("""
-            import tktuiinter as tk
+            import tuitkinter as tk
             r = tk.Tk(); t = tk.Text(r, width=30, height=4); t.pack(); t.insert("end", "a b")
             b = tk.Button(t, text="go", command=lambda: print("pressed")); t.window_create("1.2", window=b, padx=1)
             made = []
@@ -483,8 +483,8 @@ class Widgets(unittest.TestCase):
 
     def test_colorchooser(self):
         rc, out, err = run("""
-            import tktuiinter as tk
-            from tktuiinter import colorchooser
+            import tuitkinter as tk
+            from tuitkinter import colorchooser
             r = tk.Tk(); r.update()
             def keys(*names):
                 def send():
@@ -499,7 +499,7 @@ class Widgets(unittest.TestCase):
 
     def test_option_database(self):
         rc, out, err = run("""
-            import tktuiinter as tk
+            import tuitkinter as tk
             r = tk.Tk(); r.option_add("*Label.background", "#102030"); r.option_add("*Entry.width", 7)
             r.option_add("*Font", "TkFixedFont", "startupFile")
             l = tk.Label(r); e = tk.Entry(r); print(l["background"], e["width"], l["font"], r.option_get("nosuch", "NoSuch") == "")
@@ -512,13 +512,13 @@ class Widgets(unittest.TestCase):
 
     def test_message_and_sizegrip(self):
         rc, out, err = run("""
-            import tktuiinter as tk
-            from tktuiinter import ttk
+            import tuitkinter as tk
+            from tuitkinter import ttk
             r = tk.Tk(); m = tk.Message(r, text="aaa bbb ccc", width=7); m.pack(); r.update()
             print(m.winfo_reqwidth(), m.winfo_reqheight(), m["aspect"], m.winfo_class())
             t = tk.Toplevel(r); t.geometry("20x5+3+3"); t.maxsize(25, 9); g = ttk.Sizegrip(t); g.pack(side="right", anchor="se"); r.update()
             x, y = g.winfo_rootx(), g.winfo_rooty()
-            r.eval(f"tktui::inject press 1 {x} {y}; tktui::inject motion {x+3} {y+2}; tktui::inject release 1 {x+3} {y+2}")
+            r.eval(f"tuitk::inject press 1 {x} {y}; tuitk::inject motion {x+3} {y+2}; tuitk::inject release 1 {x+3} {y+2}")
             r.update(); print(t.geometry(), t.maxsize(), g.winfo_class())
             """)
         self.assertEqual((rc, out), (0, "7 2 150 Message\n23x7+3+3 (25, 9) TSizegrip\n"), err)
@@ -569,7 +569,7 @@ class Widgets(unittest.TestCase):
             r = tk.Tk()
             tk.Label(r, text="again").pack()
             r.update()
-            print([s for s in map(str.strip, r.tk.splitlist(r.tk.call("tktui::screen"))) if s])
+            print([s for s in map(str.strip, r.tk.splitlist(r.tk.call("tuitk::screen"))) if s])
             """)
         self.assertEqual(out, "['again']\n")
 

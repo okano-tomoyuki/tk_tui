@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "canvas.h"
-#include "../tktui_image.h"
+#include "../tuitk_image.h"
 
 #define OFF(f) ((int)offsetof(ItemOpts, f))
 #define STR(name, def, f) {name, "", "", def, OPT_STRING, OFF(f)}

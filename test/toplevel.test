@@ -4,9 +4,9 @@ set fox "The quick brown fox jumps over the lazy dog"
 proc req w {update idletasks; list [winfo reqwidth $w] [winfo reqheight $w]}
 proc drag {x y dx dy} {
     update
-    tktui::inject press 1 $x $y
-    tktui::inject motion [expr {$x + $dx}] [expr {$y + $dy}]
-    tktui::inject release 1 [expr {$x + $dx}] [expr {$y + $dy}]
+    tuitk::inject press 1 $x $y
+    tuitk::inject motion [expr {$x + $dx}] [expr {$y + $dy}]
+    tuitk::inject release 1 [expr {$x + $dx}] [expr {$y + $dy}]
     update
 }
 proc top {geo args} {

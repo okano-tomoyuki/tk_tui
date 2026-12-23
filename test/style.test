@@ -3,12 +3,12 @@
 # 位置(ウィンドウ内)のセルの {文字色 背景色 属性}
 proc look {w {x 0} {y 0}} {
     update
-    set c [tktui::cell [expr {[winfo rootx $w] + $x}] [expr {[winfo rooty $w] + $y}]]
+    set c [tuitk::cell [expr {[winfo rootx $w] + $x}] [expr {[winfo rooty $w] + $y}]]
     list [dict get $c fg] [dict get $c bg] [dict get $c attrs]
 }
 proc line {w {y 0}} {
     update
-    string range [lindex [tktui::screen] [expr {[winfo rooty $w] + $y}]] [winfo rootx $w] \
+    string range [lindex [tuitk::screen] [expr {[winfo rooty $w] + $y}]] [winfo rootx $w] \
         [expr {[winfo rootx $w] + [winfo width $w] - 1}]
 }
 # テストごとに新しいテーマを使い、設定を残さない。

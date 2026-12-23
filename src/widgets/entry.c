@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 enum { KIND_ENTRY, KIND_COMBOBOX, KIND_SPINBOX };
 

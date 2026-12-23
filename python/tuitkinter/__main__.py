@@ -1,4 +1,4 @@
-"""python -m tktuiinter ?--pixels 幅x高さ? ?--root 状態? app.py ?引数...? / python -m tktuiinter ... -m モジュール ?引数...?"""
+"""python -m tuitkinter ?--pixels 幅x高さ? ?--root 状態? app.py ?引数...? / python -m tuitkinter ... -m モジュール ?引数...?"""
 import os
 import re
 import runpy
@@ -8,7 +8,7 @@ import types
 from . import _loader
 
 USAGE = """\
-usage: python -m tktuiinter [--pixels WxH] [--root STATE] (-m module | file.py) [args ...]
+usage: python -m tuitkinter [--pixels WxH] [--root STATE] (-m module | file.py) [args ...]
 
 Run an unmodified tkinter program in the terminal.
 
@@ -19,7 +19,7 @@ Run an unmodified tkinter program in the terminal.
 
 
 def fail(message):
-    print("tktuiinter: " + message, file=sys.stderr)
+    print("tuitkinter: " + message, file=sys.stderr)
     return 2
 
 
@@ -30,7 +30,7 @@ def block_imagetk():
     """
     def tkinit(*args):
         raise NotImplementedError(
-            "tktuiinter does not support PIL.ImageTk. Convert the image to PNG and use the standard PhotoImage: "
+            "tuitkinter does not support PIL.ImageTk. Convert the image to PNG and use the standard PhotoImage: "
             'buf = io.BytesIO(); im.save(buf, "PNG"); photo = tkinter.PhotoImage(data=buf.getvalue())')
 
     stub = types.ModuleType("PIL._imagingtk")

@@ -4,8 +4,8 @@
  * platform_posix.c / platform_win32.c のどちらか一方だけをビルドする。
  * 他のソースに#ifdef _WIN32を書き足す前に、ここへ置けないか検討すること。
  */
-#ifndef TKTUI_PLATFORM_H
-#define TKTUI_PLATFORM_H
+#ifndef TUITK_PLATFORM_H
+#define TUITK_PLATFORM_H
 
 #include <stddef.h>
 

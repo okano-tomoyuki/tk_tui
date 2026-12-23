@@ -92,10 +92,10 @@ test textw-3.7 {タグの色と優先順位} -setup {textSetup abc} -body {
     .t tag add two 1.1 1.3
     update
     set r {}
-    foreach x {0 1 2} {lappend r [dict get [tktui::cell $x 0] bg]}
+    foreach x {0 1 2} {lappend r [dict get [tuitk::cell $x 0] bg]}
     .t tag raise one
     update
-    lappend r [dict get [tktui::cell 1 0] bg]
+    lappend r [dict get [tuitk::cell 1 0] bg]
     expr {[lindex $r 0] ne [lindex $r 1] && [lindex $r 1] eq [lindex $r 2] && [lindex $r 3] eq [lindex $r 0]}
 } -cleanup cleanupWindows -result 1
 test textw-3.8 {-elide} -setup {textSetup "abcdef\nx"} -body {
@@ -177,9 +177,9 @@ test textw-4.8 {カーソルに合わせてスクロールする} -setup {textSe
 test textw-5.1 {クリックとドラッグ} -setup {textSetup "abcdef\nghijkl"} -body {
     click 2 0
     set r [list [.t index insert]]
-    tktui::inject press 1 1 0
-    tktui::inject motion 3 1
-    tktui::inject release 1 3 1
+    tuitk::inject press 1 1 0
+    tuitk::inject motion 3 1
+    tuitk::inject release 1 3 1
     update
     lappend r [.t tag ranges sel]
 } -cleanup cleanupWindows -result {1.2 {1.1 2.3}}
@@ -188,7 +188,7 @@ test textw-5.2 {全角文字の右半分を押しても、その文字になる}
     .t index insert
 } -cleanup cleanupWindows -result 1.1
 test textw-5.3 {ホイール} -setup {textSetup [join {a b c d e f g h} \n]} -body {
-    tktui::inject wheel -120 1 1
+    tuitk::inject wheel -120 1 1
     update
     expr {[.t index @0,0] ne "1.0"}
 } -cleanup cleanupWindows -result 1
@@ -201,9 +201,9 @@ test textw-5.4 {タグのバインディング} -setup {
     .t tag bind link <Leave> {lappend ::log leave}
 } -body {
     click 1 0
-    tktui::inject motion 5 0
+    tuitk::inject motion 5 0
     click 5 0
-    tktui::inject motion 1 0
+    tuitk::inject motion 1 0
     update
     set ::log
 } -cleanup {cleanupWindows; unset ::log} -result {enter press leave}

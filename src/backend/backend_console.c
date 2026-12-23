@@ -27,7 +27,7 @@
 
 static HANDLE hIn, hOut, hMain;  /* hOutは描くバッファ、hMainは元の標準出力 */
 static int ownBuffer;            /* hOutを自分で作ったか。作れなければ、元のバッファの代替画面に描く */
-static int newConsole;           /* 標準入出力がコンソールでないので、別の窓を開いた(TKTUI_CONSOLE=new) */
+static int newConsole;           /* 標準入出力がコンソールでないので、別の窓を開いた(TUITK_CONSOLE=new) */
 static DWORD oldIn, oldOut;
 static int scrW, scrH;
 static DWORD buttons;            /* 直前のマウスボタンの状態 */
@@ -90,7 +90,7 @@ static void FitBuffer(int w, int h)
 
 static void OpenBuffer(void)
 {
-    const char *mode = getenv("TKTUI_OUTPUT");
+    const char *mode = getenv("TUITK_OUTPUT");
     HANDLE b;
     int w, h;
     ownBuffer = 0;
@@ -178,7 +178,7 @@ static int OpenNewConsole(void)
         FreeConsole();
         return 0;
     }
-    SetConsoleTitleW(L"tktui");
+    SetConsoleTitleW(L"tuitk");
     newConsole = 1;
     return 1;
 }
@@ -194,7 +194,7 @@ static void CloseNewConsole(void)
 
 static int Start(char *err, size_t errlen)
 {
-    const char *mode = getenv("TKTUI_CONSOLE");
+    const char *mode = getenv("TUITK_CONSOLE");
     hIn = GetStdHandle(STD_INPUT_HANDLE);
     hMain = GetStdHandle(STD_OUTPUT_HANDLE);
     if (!GetConsoleMode(hIn, &oldIn) || !GetConsoleMode(hMain, &oldOut)) {
@@ -208,11 +208,11 @@ static int Start(char *err, size_t errlen)
         } else if (MsysPty(hIn) || MsysPty(hMain)) {
             snprintf(err, errlen, "standard input/output is not a Windows console. This terminal (mintty of "
                      "Git Bash or MSYS2) runs programs without a pseudo console: start the program through "
-                     "winpty, set MSYS=enable_pcon, or set TKTUI_CONSOLE=new to open a separate console window");
+                     "winpty, set MSYS=enable_pcon, or set TUITK_CONSOLE=new to open a separate console window");
             return -1;
         } else {
             snprintf(err, errlen, "standard input/output is not a Windows console "
-                     "(set TKTUI_CONSOLE=new to open a separate console window)");
+                     "(set TUITK_CONSOLE=new to open a separate console window)");
             return -1;
         }
     }

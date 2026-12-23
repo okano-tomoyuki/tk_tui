@@ -1,4 +1,4 @@
-"""tktuiinterのwheelを作る。pipから呼ばれる(PEP 517)ほか、make wheelからも使う。
+"""tuitkinterのwheelを作る。pipから呼ばれる(PEP 517)ほか、make wheelからも使う。
 
 Pythonの拡張モジュールは無く、Tclの拡張だけなので、wheelはPythonの版によらず、環境ごとに1つで済む。
 """
@@ -13,7 +13,7 @@ import tempfile
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-PACKAGE = os.path.join(ROOT, "build", "python", "tktuiinter")
+PACKAGE = os.path.join(ROOT, "build", "python", "tuitkinter")
 LICENSES = ("LICENSE", "thirdparty/LICENSE-tk.txt")
 
 
@@ -23,12 +23,12 @@ def _read(path):
 
 
 def _version():
-    return re.search(r'TKTUI_VERSION "([^"]+)"', _read("include/tktui.h")).group(1)
+    return re.search(r'TUITK_VERSION "([^"]+)"', _read("include/tuitk.h")).group(1)
 
 
 def _metadata():
     return ("Metadata-Version: 2.1\n"
-            "Name: tktuiinter\n"
+            "Name: tuitkinter\n"
             "Version: %s\n"
             "Summary: Run Tkinter programs in the terminal\n"
             "License: MIT\n"
@@ -57,8 +57,8 @@ def _platforms():
     platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
     if os.name != "nt":
         if not platform.startswith("linux_"):
-            raise RuntimeError("tktuiinter does not support %s" % platform)
-        return [_linux_tag(os.path.join(PACKAGE, "libtktui.so"), platform)]
+            raise RuntimeError("tuitkinter does not support %s" % platform)
+        return [_linux_tag(os.path.join(PACKAGE, "libtuitk.so"), platform)]
     # DLLは同じで、pipが見る環境名だけが違う。
     tags = [platform, "win_amd64"]
     return tags[:1] if platform == "win_amd64" or not platform.startswith("mingw_x86_64") else tags
@@ -77,17 +77,17 @@ def _library(path):
 
 
 def _write(directory, platform):
-    info = "tktuiinter-%s.dist-info" % _version()
+    info = "tuitkinter-%s.dist-info" % _version()
     files = {}
     for name in sorted(os.listdir(PACKAGE)):
         path = os.path.join(PACKAGE, name)
         if name.endswith(".py"):
             with open(path, "rb") as f:
-                files["tktuiinter/" + name] = f.read()
-        elif name in ("libtktui.so", "tktui.dll"):
-            files["tktuiinter/" + name] = _library(path)
+                files["tuitkinter/" + name] = f.read()
+        elif name in ("libtuitk.so", "tuitk.dll"):
+            files["tuitkinter/" + name] = _library(path)
     files[info + "/METADATA"] = _metadata().encode()
-    files[info + "/WHEEL"] = ("Wheel-Version: 1.0\nGenerator: tktuiinter\nRoot-Is-Purelib: false\n"
+    files[info + "/WHEEL"] = ("Wheel-Version: 1.0\nGenerator: tuitkinter\nRoot-Is-Purelib: false\n"
                               "Tag: py3-none-%s\n" % platform).encode()
     for path in LICENSES:
         files[info + "/licenses/" + os.path.basename(path)] = _read(path).encode()
@@ -97,7 +97,7 @@ def _write(directory, platform):
     files[info + "/RECORD"] = (record + info + "/RECORD,,\n").encode()
 
     os.makedirs(directory, exist_ok=True)
-    name = "tktuiinter-%s-py3-none-%s.whl" % (_version(), platform)
+    name = "tuitkinter-%s-py3-none-%s.whl" % (_version(), platform)
     with zipfile.ZipFile(os.path.join(directory, name), "w", zipfile.ZIP_DEFLATED) as z:
         for path, data in files.items():
             entry = zipfile.ZipInfo(path, (2020, 1, 1, 0, 0, 0))

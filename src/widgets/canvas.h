@@ -9,10 +9,10 @@
  * 座標は全てcanvasの単位(既定では8x16で1セル)。セルに直すのは、描画と、ほかのウィンドウとの
  * 受け渡しのときだけである。
  */
-#ifndef TKTUI_CANVAS_H
-#define TKTUI_CANVAS_H
+#ifndef TUITK_CANVAS_H
+#define TUITK_CANVAS_H
 
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 #define PI 3.14159265358979323846
 

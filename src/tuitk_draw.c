@@ -1,11 +1,11 @@
 /*
- * tktui_draw.c -- セルバッファとバックエンドの仲介
+ * tuitk_draw.c -- セルバッファとバックエンドの仲介
  *
  * 毎フレーム全ウィンドウをbackへ描き、frontとの差分だけをバックエンドへ渡す。
  */
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 #include "platform/platform.h"
 
 static const TuiBackend *backend;
@@ -25,7 +25,7 @@ static const TuiBackend *FindBackend(const char *name)
     return NULL;
 }
 
-int Tktui_SetBackend(const char *name)
+int Tuitk_SetBackend(const char *name)
 {
     const TuiBackend *b = FindBackend(name);
     if (!b || started) return TCL_ERROR;
@@ -50,7 +50,7 @@ static void Allocate(void)
 
 /* 幅を問い合わせている間に届いた入力は、端末からは読み終えているので、自分で処理を促す。 */
 static void (*readyProc)(void);
-static int ambiguousChosen;          /* tktui::ambiguousで指定された */
+static int ambiguousChosen;          /* tuitk::ambiguousで指定された */
 
 void TuiScreen_ChooseAmbiguous(int width)
 {
@@ -70,11 +70,11 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
 
     if (started) return TCL_OK;
     if (!backend) {
-        const char *env = getenv("TKTUI_BACKEND");
+        const char *env = getenv("TUITK_BACKEND");
         backend = env && *env ? FindBackend(env) : tuiBackends[0];
         if (!backend) {
             if (interp)
-                Tcl_SetObjResult(interp, Tcl_ObjPrintf("unknown tktui backend \"%s\"", env));
+                Tcl_SetObjResult(interp, Tcl_ObjPrintf("unknown tuitk backend \"%s\"", env));
             return TCL_ERROR;
         }
     }
@@ -84,13 +84,13 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
         if (backend->watches_terminal) TuiPlatform_UnwatchInput();
         else if (backend->notify) backend->notify(NULL);
         if (interp)
-            Tcl_SetObjResult(interp, Tcl_ObjPrintf("couldn't start tktui display: %s", err));
+            Tcl_SetObjResult(interp, Tcl_ObjPrintf("couldn't start tuitk display: %s", err));
         return TCL_ERROR;
     }
     started = 1;
     {
-        /* 曖昧な幅は、指定(TKTUI_AMBIGUOUSかtktui::ambiguous)が無ければ端末に確かめる */
-        const char *a = getenv("TKTUI_AMBIGUOUS");
+        /* 曖昧な幅は、指定(TUITK_AMBIGUOUSかtuitk::ambiguous)が無ければ端末に確かめる */
+        const char *a = getenv("TUITK_AMBIGUOUS");
         if (a && (strcmp(a, "1") == 0 || strcmp(a, "2") == 0)) TuiUtf_SetAmbiguous(*a - '0');
         else if (backend->ambiguous && !ambiguousChosen) {
             TuiUtf_SetAmbiguous(backend->ambiguous());
@@ -100,13 +100,13 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
     }
     if (!atexitDone) {
         /* Tclを経由しないexit()でも端末を必ず復元する。 */
-        atexit(Tktui_Shutdown);
+        atexit(Tuitk_Shutdown);
         atexitDone = 1;
     }
     Allocate();
     interval = 0;
     if (backend->watches_terminal || backend->notify) {
-        const char *fps = getenv("TKTUI_MAX_FPS");
+        const char *fps = getenv("TUITK_MAX_FPS");
         int n = fps && *fps ? atoi(fps) : 60;
         interval = n > 0 ? (1000 + n - 1) / n : 0;
     }
@@ -150,8 +150,8 @@ void TuiScreen_Stop(void)
     if (backend->notify) backend->notify(NULL);
 }
 
-int  Tktui_ScreenIsOpen(void) { return started && backend->watches_terminal; }
-void Tktui_Shutdown(void) { TuiScreen_Stop(); }
+int  Tuitk_ScreenIsOpen(void) { return started && backend->watches_terminal; }
+void Tuitk_Shutdown(void) { TuiScreen_Stop(); }
 
 void TuiScreen_Size(int *w, int *h) { *w = scrW; *h = scrH; }
 void TuiScreen_Resized(void) { if (started) Allocate(); }

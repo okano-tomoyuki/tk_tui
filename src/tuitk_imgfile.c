@@ -1,5 +1,5 @@
 /*
- * tktui_imgfile.c -- 画像ファイルの読み書き(PNG、GIF、PPM/PGM、XBM)
+ * tuitk_imgfile.c -- 画像ファイルの読み書き(PNG、GIF、PPM/PGM、XBM)
  *
  * 入力は信用できない前提で、長さと大きさは必ず確かめてから使う。
  * 圧縮の展開には、Tclが公開しているzlibの関数を使う。
@@ -8,7 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_image.h"
+#include "tuitk_image.h"
 
 typedef unsigned char Byte;
 

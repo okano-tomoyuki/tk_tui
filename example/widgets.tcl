@@ -2,7 +2,7 @@
 # 本物のTkでも動く: wish example/widgets.tcl
 package require Tk
 
-wm title . "tktui widgets"
+wm title . "tuitk widgets"
 
 menu .menu
 menu .menu.file -tearoff 0
@@ -21,7 +21,7 @@ foreach {mode label} {char 文字で折り返す word 単語で折り返す none
 }
 . configure -menu .menu
 
-label .title -text "tktui ウィジェット一覧" -bg navy -fg white -font {Helvetica 12 bold}
+label .title -text "tuitk ウィジェット一覧" -bg navy -fg white -font {Helvetica 12 bold}
 pack .title -fill x
 
 frame .body

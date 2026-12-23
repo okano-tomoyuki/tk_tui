@@ -65,9 +65,9 @@ test entry-2.2 {コピーと貼り付け} -setup entrySetup -body {
 } -cleanup cleanupWindows -result {abcab ab 1}
 test entry-2.3 {ドラッグで選択} -setup entrySetup -body {
     .e insert 0 abcdef
-    tktui::inject press 1 1 0
-    tktui::inject motion 4 0
-    tktui::inject release 1 4 0
+    tuitk::inject press 1 1 0
+    tuitk::inject motion 4 0
+    tuitk::inject release 1 4 0
     list [.e index sel.first] [.e index sel.last]
 } -cleanup cleanupWindows -result {1 4}
 

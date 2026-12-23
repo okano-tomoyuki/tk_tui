@@ -1,12 +1,12 @@
 /*
- * tktui_style.c -- ttk::style
+ * tuitk_style.c -- ttk::style
  *
  * 設定の記憶と検索はTkと同じにする。表示に使うものは、各ウィジェットがここへ問い合わせる。
  * 組み込みのテーマは色を持たない。
  */
 #include <stdio.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 typedef struct Style {
     Tcl_Obj *conf, *map;      /* 設定名 -> 値の辞書。未設定ならNULL */

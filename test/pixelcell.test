@@ -1,19 +1,19 @@
-# tktui::pixelcell: 配置の寸法をピクセルとみなして、セルに換算する
+# tuitk::pixelcell: 配置の寸法をピクセルとみなして、セルに換算する
 
-proc pixels {} {cleanupWindows; tktui::pixelcell 8 16}
-proc cells {} {cleanupWindows; tktui::pixelcell 1 1}
+proc pixels {} {cleanupWindows; tuitk::pixelcell 8 16}
+proc cells {} {cleanupWindows; tuitk::pixelcell 1 1}
 
 test pixelcell-1.1 {既定は1x1。canvasと画像も一緒に変わり、戻せる} -body {
-    set r [list [tktui::pixelcell]]
+    set r [list [tuitk::pixelcell]]
     pixels
-    tktui::pixelcell 10 20
-    lappend r [tktui::pixelcell] [tktui::canvascell] [tktui::imagecell]
+    tuitk::pixelcell 10 20
+    lappend r [tuitk::pixelcell] [tuitk::canvascell] [tuitk::imagecell]
     cells
-    lappend r [tktui::pixelcell] [tktui::canvascell] [tktui::imagecell]
+    lappend r [tuitk::pixelcell] [tuitk::canvascell] [tuitk::imagecell]
 } -cleanup cells -result {{1 1} {10 20} {10 20} {10 20} {1 1} {8 16} {8 16}}
 test pixelcell-1.2 {ウィジェットを作った後は変えられない} -body {
     frame .f
-    list [catch {tktui::pixelcell 8 16} m] $m [catch {tktui::pixelcell 0 1} m] $m [tktui::pixelcell 1 1]
+    list [catch {tuitk::pixelcell 8 16} m] $m [catch {tuitk::pixelcell 0 1} m] $m [tuitk::pixelcell 1 1]
 } -cleanup cleanupWindows -result {1 {cell size must be set before creating widgets} 1 {cell size must be between 1 and 1000} {}}
 test pixelcell-1.3 {uはセル。1x1でも使える} -body {
     frame .f -width 3u -height 2u; pack .f; update
@@ -86,7 +86,7 @@ test pixelcell-3.3 {ドラッグで動かす計算} -setup pixels -body {
     bind .f <Button-1> {set ::sx %x; set ::sy %y}
     bind .f <B1-Motion> {place .f -x [expr {[winfo x .f] + %x - $::sx}] -y [expr {[winfo y .f] + %y - $::sy}]}
     update
-    tktui::inject press 1 11 3; tktui::inject motion 20 7; update; tktui::inject release 1 20 7
+    tuitk::inject press 1 11 3; tuitk::inject motion 20 7; update; tuitk::inject release 1 20 7
     winfo geometry .f
 } -cleanup cells -result 40x32+152+96
 test pixelcell-3.4 {font} -setup pixels -body {
@@ -116,14 +116,14 @@ test pixelcell-4.4 {panedwindowの境界をドラッグ} -setup pixels -body {
     frame .p.a; frame .p.b; .p add .p.a -width 80 -minsize 40; .p add .p.b
     place .p -x 0 -y 0; update
     set r [.p sash coord 0]
-    tktui::inject press 1 10 1; tktui::inject motion 15 1; update; tktui::inject release 1 15 1
+    tuitk::inject press 1 10 1; tuitk::inject motion 15 1; update; tuitk::inject release 1 15 1
     lappend r {*}[.p sash coord 0]
     .p sash place 0 8 0; update
     lappend r {*}[.p sash coord 0] [.p identify 44 8]
 } -cleanup cells -result {80 0 120 0 40 0 {0 sash}}
 test pixelcell-4.5 {scaleのつまみをドラッグ} -setup pixels -body {
     ttk::scale .s -from 0 -to 100 -length 160; place .s -x 0 -y 0; update
-    tktui::inject press 1 1 0; tktui::inject motion 30 0; tktui::inject release 1 30 0
+    tuitk::inject press 1 1 0; tuitk::inject motion 30 0; tuitk::inject release 1 30 0
     .s get
 } -cleanup cells -result 100.0
 test pixelcell-4.6 {scrollbarのつまみをドラッグ} -setup pixels -body {
@@ -131,7 +131,7 @@ test pixelcell-4.6 {scrollbarのつまみをドラッグ} -setup pixels -body {
     for {set i 0} {$i < 50} {incr i} {.l insert end $i}
     pack .l -side left; pack .s -side left -fill y; update
     set x [expr {[winfo rootx .s] / 8}]
-    tktui::inject press 1 $x 0; tktui::inject motion $x 6; update; tktui::inject release 1 $x 6
+    tuitk::inject press 1 $x 0; tuitk::inject motion $x 6; update; tuitk::inject release 1 $x 6
     .l nearest 0
 } -cleanup cells -result 13
 test pixelcell-4.7 {comboboxの一覧とメニュー} -setup pixels -body {
@@ -153,7 +153,7 @@ test pixelcell-4.8 {notebook} -setup pixels -body {
 } -cleanup cells -result {200 64 0 0}
 test pixelcell-4.9 {tk_messageBoxの大きさは変わらない} -body {
     proc box {} {
-        after 10 {update; set ::s [tktui::screen]; tktui::inject key Return}
+        after 10 {update; set ::s [tuitk::screen]; tuitk::inject key Return}
         tk_messageBox -message hello -detail more
         return $::s
     }

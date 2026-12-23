@@ -1,12 +1,12 @@
 /*
- * tktui_scroll.c -- スクロールできるウィジェットに共通の処理
+ * tuitk_scroll.c -- スクロールできるウィジェットに共通の処理
  *
  * 表示範囲の変化は、配置が確定した後・描画の前にまとめて-[xy]scrollcommandへ通知する。
  * こうすると、スクロールバーの表示も同じフレームで更新される。
  */
 #include <stdio.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 void TuiScroll_Changed(Win *w)
 {

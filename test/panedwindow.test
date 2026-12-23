@@ -13,12 +13,12 @@ test panedwindow-1.1 {境界は1セルの線で、残りは最後の区画に渡
 } -cleanup cleanupWindows -result {{5x11+0+0 15x11+6+0 -} {     │} {     │} 11 panedwindow}
 test panedwindow-1.2 {境界のドラッグ} -setup {pwSetup panedwindow} -body {
     update
-    tktui::inject press 1 5 4
-    tktui::inject motion 9 4
-    tktui::inject motion 12 4
-    tktui::inject release 1 12 4
+    tuitk::inject press 1 5 4
+    tuitk::inject motion 9 4
+    tuitk::inject motion 12 4
+    tuitk::inject release 1 12 4
     set r [geo]
-    tktui::inject motion 3 4
+    tuitk::inject motion 3 4
     lappend r [geo] [.p sash coord 0]
 } -cleanup cleanupWindows -result {12x11+0+0 8x11+13+0 - {12x11+0+0 8x11+13+0 -} {12 0}}
 test panedwindow-1.3 {-minsizeより小さくはならず、隣の区画も押していく} -setup {pwSetup panedwindow} -body {
@@ -62,11 +62,11 @@ test panedwindow-2.1 {区画の破棄とforget} -setup {pwSetup panedwindow} -bo
 } -cleanup cleanupWindows -result {{.p.c .p.a .p.b} {.p.c .p.b} .p.b {}}
 test panedwindow-2.2 {ドラッグ中に区画が無くなる} -setup {pwSetup panedwindow} -body {
     update
-    tktui::inject press 1 5 4
+    tuitk::inject press 1 5 4
     update
     destroy .p.a
-    tktui::inject motion 9 4
-    tktui::inject release 1 9 4
+    tuitk::inject motion 9 4
+    tuitk::inject release 1 9 4
     update
     .p panes
 } -cleanup cleanupWindows -result .p.b
@@ -102,9 +102,9 @@ test ttkpanedwindow-1.3 {sashposとドラッグ} -setup {pwSetup ttk::panedwindo
     update
     set r [list [.p sashpos 0] [.p sashpos 0 99] [.p sashpos 0 8]]
     update
-    tktui::inject press 1 8 4
-    tktui::inject motion 3 4
-    tktui::inject release 1 3 4
+    tuitk::inject press 1 8 4
+    tuitk::inject motion 3 4
+    tuitk::inject release 1 3 4
     lappend r [geo] [.p identify 3 0] [.p identify 4 0]
 } -cleanup cleanupWindows -result {5 20 8 {3x11+0+0 17x11+4+0 -} 0 {}}
 test ttkpanedwindow-1.4 {insertと誤り} -setup {pwSetup ttk::panedwindow} -body {

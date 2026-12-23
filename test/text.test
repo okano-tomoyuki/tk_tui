@@ -3,7 +3,7 @@
 test text-1.1 {全角文字は2桁を占める} -body {
     pack [label .l -text "日本語abc" -anchor w] -anchor w
     update
-    list [winfo width .l] [row 0] [dict get [tktui::cell 0 0] width] [dict get [tktui::cell 1 0] width]
+    list [winfo width .l] [row 0] [dict get [tuitk::cell 0 0] width] [dict get [tuitk::cell 1 0] width]
 } -cleanup cleanupWindows -result {9 日本語abc 2 0}
 
 test text-1.2 {端で切れる全角文字は空白になる} -body {
@@ -16,8 +16,8 @@ test text-1.3 {全角文字の片側に重ねると残り半分が消える} -bo
     place [label .l -text "日本語"] -x 0 -y 0
     place [label .m -text "X"] -x 1 -y 0
     update
-    lindex [tktui::screen] 0 end
-    string range [lindex [tktui::screen] 0] 0 3
+    lindex [tuitk::screen] 0 end
+    string range [lindex [tuitk::screen] 0] 0 3
 } -cleanup cleanupWindows -result " X本語"
 
 test text-1.4 {BMP外の文字} -body {
@@ -29,12 +29,12 @@ test text-1.4 {BMP外の文字} -body {
 test text-1.5 {結合文字は前の文字に重ね、分けて書いた濁点は1文字に合わせる} -body {
     pack [label .l -text "か\u3099ハ\u309Ae\u0301x" -anchor w] -anchor w
     update
-    list [winfo reqwidth .l] [row 0] [dict get [tktui::cell 4 0] char] [string length [dict get [tktui::cell 4 0] char]]
+    list [winfo reqwidth .l] [row 0] [dict get [tuitk::cell 4 0] char] [string length [dict get [tuitk::cell 4 0] char]]
 } -cleanup cleanupWindows -result [list 6 "がパe\u0301x" e\u0301 2]
 test text-1.6 {重ねる結合文字は2つまで} -body {
     pack [label .l -text "a\u0300\u0301\u0302b"] -anchor w
     update
-    list [winfo reqwidth .l] [dict get [tktui::cell 0 0] char]
+    list [winfo reqwidth .l] [dict get [tuitk::cell 0 0] char]
 } -cleanup cleanupWindows -result [list 2 a\u0300\u0301]
 test text-1.7 {絵文字をつなぐ文字と肌の色は捨てる} -body {
     set e [encoding convertfrom utf-8 \xF0\x9F\x91\x8D\xF0\x9F\x8F\xBD|\xF0\x9F\x91\xA8\xE2\x80\x8D\xF0\x9F\x91\xA9|\xE2\x9D\xA4\xEF\xB8\x8F]
@@ -46,19 +46,19 @@ test text-1.8 {左端の結合文字と、隠れた文字への結合文字は�
     place [label .l -text "\u0301ab" -bd 0 -padx 0] -x 0 -y 0
     place [label .m -text "x" -bd 0 -padx 0] -x 0 -y 1
     update
-    list [dict get [tktui::cell 0 0] char] [row 0]
+    list [dict get [tuitk::cell 0 0] char] [row 0]
 } -cleanup cleanupWindows -result {a ab}
 test text-1.9 {曖昧な幅を2桁にすると、配置をやり直す} -body {
     pack [label .l -text "○x" -anchor w] -anchor w
     update
     set r [list [winfo reqwidth .l]]
-    tktui::ambiguous 2
+    tuitk::ambiguous 2
     update
-    lappend r [winfo reqwidth .l] [dict get [tktui::cell 0 0] width] [tktui::ambiguous]
-} -cleanup {tktui::ambiguous 1; cleanupWindows} -result {2 3 2 2}
-test text-1.10 {tktui::ambiguousの誤り} -body {
-    list [catch {tktui::ambiguous 3} m] $m [catch {tktui::ambiguous 1 2} m] $m
-} -result {1 {width must be 1 or 2} 1 {wrong # args: should be "tktui::ambiguous ?1|2?"}}
+    lappend r [winfo reqwidth .l] [dict get [tuitk::cell 0 0] width] [tuitk::ambiguous]
+} -cleanup {tuitk::ambiguous 1; cleanupWindows} -result {2 3 2 2}
+test text-1.10 {tuitk::ambiguousの誤り} -body {
+    list [catch {tuitk::ambiguous 3} m] $m [catch {tuitk::ambiguous 1 2} m] $m
+} -result {1 {width must be 1 or 2} 1 {wrong # args: should be "tuitk::ambiguous ?1|2?"}}
 
 test text-2.1 {単語の境界で折り返す} -body {
     pack [label .l -text "the quick brown fox" -wraplength 10 -justify left] -anchor w
@@ -83,14 +83,14 @@ test color-1.1 {色の指定形式} -body {
     foreach c {red #f00 #ff0000 #ffff00000000 gray50 "light blue" LightBlue red3 default} {
         pack [label .l -text x -bg $c]
         update
-        lappend r [dict get [tktui::cell [winfo x .l] 0] bg]
+        lappend r [dict get [tuitk::cell [winfo x .l] 0] bg]
         destroy .l
     }
     join $r
 } -cleanup cleanupWindows -result {#ff0000 #ff0000 #ff0000 #ff0000 #808080 #add8e6 #add8e6 #cc0000 default}
 
 test color-1.2 {色名の表は二分探索できる順に並んでいる} -body {
-    set f [open [file join $testDir .. src tktui_option.c]]
+    set f [open [file join $testDir .. src tuitk_option.c]]
     set names [lmap {- n} [regexp -all -inline {\{"([a-z]+)", 0x[0-9A-F]{6}} [read $f]] {set n}]
     close $f
     list [expr {[llength $names] > 100}] [expr {$names eq [lsort -unique $names]}]
@@ -99,11 +99,11 @@ test color-1.2 {色名の表は二分探索できる順に並んでいる} -body
 test color-1.3 {不明な色} -body {label .l -bg nosuch} -returnCodes error \
     -result {unknown color name "nosuch"}
 
-test library-1.1 {src/tktui_library.cがlibrary/tktui.tclと一致している} -constraints unix -body {
+test library-1.1 {src/tuitk_library.cがlibrary/tuitk.tclと一致している} -constraints unix -body {
     set root [file join $testDir ..]
     set tmp [makeFile {} lib.c]
     exec sh [file join $root tools embed.sh] $tmp
-    set a [open $tmp]; set b [open [file join $root src tktui_library.c]]
+    set a [open $tmp]; set b [open [file join $root src tuitk_library.c]]
     set same [expr {[read $a] eq [read $b]}]
     close $a; close $b
     set same

@@ -1,12 +1,12 @@
 /*
- * tktui_image.c -- image(photoとbitmap)と、端末での見せ方
+ * tuitk_image.c -- image(photoとbitmap)と、端末での見せ方
  *
  * 画素はTkと同じくピクセル単位で持ち、表示するときだけセルの大きさに縮める。
- * 1セルは上下2つの色で表す。比率はtktui::imagecell、代わりの文字はtktui::imagetextで変えられる。
+ * 1セルは上下2つの色で表す。比率はtuitk::imagecell、代わりの文字はtuitk::imagetextで変えられる。
  */
 #include <stdio.h>
 #include <string.h>
-#include "tktui_image.h"
+#include "tuitk_image.h"
 
 #define CLEAR (-2)                     /* セルの半分が透明であることを示す色 */
 
@@ -1091,7 +1091,7 @@ int TuiImage_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     return TCL_OK;
 }
 
-/* tktui::imagecell ?幅 高さ? -- 1セルを何ピクセルとみなすか */
+/* tuitk::imagecell ?幅 高さ? -- 1セルを何ピクセルとみなすか */
 int TuiImageCell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     int w, h;
@@ -1118,7 +1118,7 @@ int TuiImageCell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
     return TCL_OK;
 }
 
-/* tktui::imagetext 画像 ?文字? -- 画像の代わりに表示する文字。空なら画像に戻す */
+/* tuitk::imagetext 画像 ?文字? -- 画像の代わりに表示する文字。空なら画像に戻す */
 int TuiImageText_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     TuiImage *m;

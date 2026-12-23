@@ -45,9 +45,9 @@ test wm-1.8 {閉じるボタンとプロトコル} -body {
 } -cleanup cleanupWindows -result {1 1 0}
 test wm-1.9 {題名部分のドラッグで移動} -body {
     toplevel .t; wm geometry .t 10x2+0+0; update
-    tktui::inject press 1 3 0
-    tktui::inject motion 13 5
-    tktui::inject release 1 13 5
+    tuitk::inject press 1 3 0
+    tuitk::inject motion 13 5
+    tuitk::inject release 1 13 5
     update
     wm geometry .t
 } -cleanup cleanupWindows -result 10x2+10+5
@@ -140,7 +140,7 @@ test winfo-1.2 {containing} -body {
 
 test msgbox-1.1 {キーボードで選ぶ} -body {
     pack [entry .e]; focus .e; update
-    after 10 {update; set ::shown [string trim [lindex [tktui::screen] 10]]; key Tab Return}
+    after 10 {update; set ::shown [string trim [lindex [tuitk::screen] 10]]; key Tab Return}
     list [tk_messageBox -message "Sure?" -type yesno] [focus] [grab current] \
         [string match *Sure?* $::shown]
 } -cleanup cleanupWindows -result {no .e {} 1}
@@ -184,7 +184,7 @@ test wm-iconname-1.1 {覚えるだけ} -body {
 
 proc rootWindow {} {
     wm attributes . -fullscreen 0
-    tktui::taskbar auto
+    tuitk::taskbar auto
     wm title . App
     wm geometry . 30x5
     update
@@ -195,11 +195,11 @@ proc restoreRoot {} {
     wm geometry . {}
     wm title . [tk appname]
     wm attributes . -fullscreen 1
-    tktui::taskbar off
+    tuitk::taskbar off
     update
 }
 proc dblclick {x y} {
-    foreach _ {1 2} {tktui::inject press 1 $x $y; tktui::inject release 1 $x $y}
+    foreach _ {1 2} {tuitk::inject press 1 $x $y; tuitk::inject release 1 $x $y}
     update
 }
 
@@ -220,7 +220,7 @@ test wm-root-1.3 {全画面は枠も無い} -body {
 test wm-root-1.4 {最小化した窓はタスクバーに残る} -body {
     rootWindow
     wm iconify .; update
-    list [wm state .] [winfo ismapped .] [row 23] [tktui::taskbar items]
+    list [wm state .] [winfo ismapped .] [row 23] [tuitk::taskbar items]
 } -cleanup restoreRoot -result {iconic 0 { App} {{. iconic}}}
 test wm-root-1.5 {deiconifyで元に戻る} -body {
     rootWindow
@@ -236,7 +236,7 @@ test wm-root-1.6 {ダイアログは最小化できない} -body {
 test wm-root-1.7 {タスクバーを出している間、maxsizeはその行を除く} -body {
     rootWindow
     set r [wm maxsize .]
-    tktui::taskbar on
+    tuitk::taskbar on
     lappend r {*}[wm maxsize .]
 } -cleanup restoreRoot -result {80 24 80 23}
 
@@ -245,7 +245,7 @@ test taskbar-1.1 {窓が2つになると出す。ダイアログは並べない}
     set r [list [row 23]]
     toplevel .t; wm title .t Second; wm geometry .t 24x3+2+2
     toplevel .d; wm transient .d .; update
-    lappend r [row 23] [tktui::taskbar items] [attrs 1 23]
+    lappend r [row 23] [tuitk::taskbar items] [attrs 1 23]
     focus .t; update
     lappend r [attrs 7 23]
 } -cleanup restoreRoot -result {{} { App   Second} {{. normal} {.t normal}} reverse bold}
@@ -253,33 +253,33 @@ test taskbar-1.2 {クリックで、後ろの窓は手前へ、手前の窓は�
     rootWindow
     toplevel .t; wm title .t Second; wm geometry .t 24x3+2+2; update
     click 1 23
-    set r [list [tktui::taskbar items]]
+    set r [list [tuitk::taskbar items]]
     click 1 23
-    lappend r [tktui::taskbar items]
+    lappend r [tuitk::taskbar items]
     click 1 23
-    lappend r [tktui::taskbar items] [focus]
+    lappend r [tuitk::taskbar items] [focus]
 } -cleanup restoreRoot -result {{{. active} {.t normal}} {{. iconic} {.t active}} {{. active} {.t normal}} .}
 test taskbar-1.3 {F6とShift+F6で窓を移る} -body {
     rootWindow
     toplevel .t; toplevel .u; update
     key F6
-    set r [list [tktui::taskbar items]]
+    set r [list [tuitk::taskbar items]]
     key {F6 Shift} {F6 Shift}
-    lappend r [tktui::taskbar items]
+    lappend r [tuitk::taskbar items]
 } -cleanup restoreRoot -result {{{. active} {.t normal} {.u normal}} {{. normal} {.t active} {.u normal}}}
 test taskbar-1.4 {アプリケーションがF6を使うときは移らない} -body {
     rootWindow
     toplevel .t; update
     bind .t <F6> {set ::f6 1}
     key F6
-    list $::f6 [tktui::taskbar items]
+    list $::f6 [tuitk::taskbar items]
 } -cleanup {restoreRoot; unset -nocomplain ::f6} -result {1 {{. normal} {.t active}}}
 test taskbar-1.5 {出し方の切り替え} -body {
     rootWindow
-    set r [list [tktui::taskbar]]
-    tktui::taskbar on; update
-    lappend r [tktui::taskbar] [row 23]
-    tktui::taskbar off; update
+    set r [list [tuitk::taskbar]]
+    tuitk::taskbar on; update
+    lappend r [tuitk::taskbar] [row 23]
+    tuitk::taskbar off; update
     lappend r [row 23]
 } -cleanup restoreRoot -result {auto on { App} {}}
 
@@ -301,7 +301,7 @@ test wm-title-1.2 {題名の行のダブルクリックで最大化。最大化�
     toplevel .t; wm geometry .t 24x3+2+2; update
     dblclick 5 2
     set r [list [wm state .t]]
-    tktui::inject press 1 5 0; tktui::inject motion 9 4; tktui::inject release 1 9 4; update
+    tuitk::inject press 1 5 0; tuitk::inject motion 9 4; tuitk::inject release 1 9 4; update
     lappend r [winfo geometry .t]
     dblclick 5 0
     lappend r [wm state .t] [winfo geometry .t]
@@ -317,11 +317,11 @@ test taskbar-1.6 {標準のダイアログはタスクバーに並べない} -bo
     rootWindow
     toplevel .t; update
     set ::r {}
-    after 10 {update; lappend ::r [tktui::taskbar items] [wm transient [winfo toplevel [focus]]]; key Return}
+    after 10 {update; lappend ::r [tuitk::taskbar items] [wm transient [winfo toplevel [focus]]]; key Return}
     tk_messageBox -message hi
-    after 10 {update; lappend ::r [tktui::taskbar items]; key Escape}
+    after 10 {update; lappend ::r [tuitk::taskbar items]; key Escape}
     tk_getOpenFile
-    after 10 {update; lappend ::r [tktui::taskbar items] [wm transient [winfo toplevel [focus]]]; key Return}
+    after 10 {update; lappend ::r [tuitk::taskbar items] [wm transient [winfo toplevel [focus]]]; key Return}
     tk_chooseColor -parent .t
     set ::r
 } -cleanup {restoreRoot; unset ::r} -result {{{. normal} {.t normal}} . {{. normal} {.t normal}} {{. normal} {.t normal}} .t}

@@ -2,7 +2,7 @@
 
 # 画面のセルを「文字 文字色 背景色」で返す。色は既定色なら-。
 proc px {x y} {
-    set c [tktui::cell $x $y]
+    set c [tuitk::cell $x $y]
     list [dict get $c char] {*}[lmap k {fg bg} {expr {[dict get $c $k] in {default -1 {}} ? "-" : [dict get $c $k]}}]
 }
 proc img {name w h args} {
@@ -13,7 +13,7 @@ proc img {name w h args} {
 proc imageCleanup {} {
     cleanupWindows
     image delete {*}[image names]
-    tktui::imagecell 8 16
+    tuitk::imagecell 8 16
 }
 proc err script {catch {uplevel 1 $script} r; return $r}
 set xbm "#define x_width 16\n#define x_height 16\nstatic unsigned char x_bits\[\] = {[string repeat {0xff, 0x00, } 16]};"
@@ -126,24 +126,24 @@ test image-4.2 {色は範囲の平均になる} -body {
     update
     px 0 0
 } -cleanup imageCleanup -result {█ #800080 -}
-test image-4.3 {tktui::imagecellで比率を変える} -body {
+test image-4.3 {tuitk::imagecellで比率を変える} -body {
     img p 2 4 red {0 0 2 4}
     pack [label .l -image p -bd 0]
     update
-    set r [list [tktui::imagecell] [winfo reqwidth .l] [winfo reqheight .l]]
-    tktui::imagecell 1 2
+    set r [list [tuitk::imagecell] [winfo reqwidth .l] [winfo reqheight .l]]
+    tuitk::imagecell 1 2
     update
-    lappend r [tktui::imagecell] [winfo reqwidth .l] [winfo reqheight .l] [image width p] [err {tktui::imagecell 0 1}]
+    lappend r [tuitk::imagecell] [winfo reqwidth .l] [winfo reqheight .l] [image width p] [err {tuitk::imagecell 0 1}]
 } -cleanup imageCleanup -result {{8 16} 1 1 {1 2} 2 2 2 {cell size must be between 1 and 10000}}
-test image-4.4 {tktui::imagetextで文字に置き換える} -body {
+test image-4.4 {tuitk::imagetextで文字に置き換える} -body {
     img p 64 64
     place [button .b -image p] -x 0 -y 0
-    tktui::imagetext p 保存
+    tuitk::imagetext p 保存
     update
-    set r [list [row 0] [tktui::imagetext p]]
-    tktui::imagetext p {}
+    set r [list [row 0] [tuitk::imagetext p]]
+    tuitk::imagetext p {}
     update
-    lappend r [winfo reqheight .b] [err {tktui::imagetext nope x}]
+    lappend r [winfo reqheight .b] [err {tuitk::imagetext nope x}]
 } -cleanup imageCleanup -result {{[ 保存 ]} 保存 4 {image "nope" doesn't exist}}
 test image-4.5 {bitmapは前景色と背景色で描く} -body {
     image create bitmap b -data $xbm
@@ -219,7 +219,7 @@ proc textSetup {} {
 test image-6.1 {textの画像は行を高くする。文字は中央に置く} -setup textSetup -body {
     .t image create 1.1 -image p
     update
-    set r [lrange [tktui::screen] 0 4]
+    set r [lrange [tuitk::screen] 0 4]
     list [lmap l $r {string trimright [string range $l 0 9]}] [.t get 1.0 1.end] [.t index 1.end] [.t bbox 1.1] [.t bbox 1.0] \
         [.t dlineinfo 1.0] [.t index @0,3] [.t index @1,2]
 } -cleanup imageCleanup -result {{{ ██} a██b { ██} c d} ab 1.3 {1 0 2 3} {0 1 1 1} {0 0 4 3 1} 2.0 1.1}
@@ -229,7 +229,7 @@ test image-6.2 {-alignと-padx} -setup textSetup -body {
     .t image create 1.1 -image s -align top -padx 1
     .t image create 1.2 -image s -align bottom
     update
-    lmap l [lrange [tktui::screen] 0 2] {string trimright [string range $l 0 9]}
+    lmap l [lrange [tuitk::screen] 0 2] {string trimright [string range $l 0 9]}
 } -cleanup imageCleanup -result {{██ █} ██ {██   █ab}}
 test image-6.3 {画面より高い画像も、セル単位でスクロールできる} -setup textSetup -body {
     img q 8 160 red {0 0 8 80} blue {0 80 8 160}

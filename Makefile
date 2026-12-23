@@ -1,4 +1,4 @@
-# tktui -- 使い方は README.md を参照
+# tuitk -- 使い方は README.md を参照
 #
 #   make            ライブラリとtuishをビルドする
 #   make test       自動テストを実行する
@@ -41,7 +41,7 @@ SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
       src/backend/vtin.c src/backend/vtout.c \
       src/platform/platform_$(PLATFORM).c
 OBJ = $(SRC:%.c=$(BUILD)/%.o)
-LIB = $(BUILD)/libtktui.a
+LIB = $(BUILD)/libtuitk.a
 TUISH = $(BUILD)/tuish$(EXE)
 
 all: $(LIB) $(TUISH) $(BUILD)/hello$(EXE)
@@ -61,31 +61,31 @@ $(BUILD)/%.o: %.c
 	$(CC) $(WARN) $(CFLAGS) -Iinclude $(TCL_CFLAGS) -MMD -MP -c -o $@ $<
 
 test: $(TUISH)
-	TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl
+	TUITK_BACKEND=headless TUITK_SIZE=80x24 $(TUISH) test/all.tcl
 
 # 保存した画面(test/snapshots)を、今の画面で書き直す。意図した見た目の変更のあとで使い、git diffで確かめる
 snapshot-update: $(TUISH)
-	TKTUI_SNAPSHOT_UPDATE=1 TKTUI_BACKEND=headless TKTUI_SIZE=80x24 $(TUISH) test/all.tcl snapshot.test
+	TUITK_SNAPSHOT_UPDATE=1 TUITK_BACKEND=headless TUITK_SIZE=80x24 $(TUISH) test/all.tcl snapshot.test
 
 # 保存した画面と、違った画面(build/snapshots)をHTMLで見る: build/snapshots/index.html
 snapshot-html: $(TUISH)
-	TKTUI_BACKEND=headless $(TUISH) tools/snapshot_html.tcl test/snapshots build/snapshots
+	TUITK_BACKEND=headless $(TUISH) tools/snapshot_html.tcl test/snapshots build/snapshots
 
 # Tclのloadで読み込める拡張(stubを使い、読み込んだ側のTclで動く)と、それを使うPythonのパッケージ。
 # stubを使うとTclのヘッダが-pedanticの警告を出すので、ここでは付けない。
 PYTHON ?= python3
-PY_OUT = build/python/tktuiinter
-EXT_CFLAGS = -std=c99 -Wall -Wextra -fPIC -fvisibility=hidden -DTKTUI_BUILD_SHARED -DUSE_TCL_STUBS
+PY_OUT = build/python/tuitkinter
+EXT_CFLAGS = -std=c99 -Wall -Wextra -fPIC -fvisibility=hidden -DTUITK_BUILD_SHARED -DUSE_TCL_STUBS
 ifeq ($(OS),Windows_NT)
-  EXT = $(PY_OUT)/tktui.dll
+  EXT = $(PY_OUT)/tuitk.dll
   EXT_LIBS ?= -ltclstub86 -static-libgcc
 else
-  EXT = $(PY_OUT)/libtktui.so
+  EXT = $(PY_OUT)/libtuitk.so
   EXT_LIBS ?= -ltclstub8.6 -lm
 endif
 
 python: $(EXT)
-	cp python/tktuiinter/*.py $(PY_OUT)/
+	cp python/tuitkinter/*.py $(PY_OUT)/
 
 python-test: python
 	$(PYTHON) test/test_python.py

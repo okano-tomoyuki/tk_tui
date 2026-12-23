@@ -1,6 +1,6 @@
-# tktui.tcl -- クラスバインディングなど、Tkでもスクリプトで実装されている部分
+# tuitk.tcl -- クラスバインディングなど、Tkでもスクリプトで実装されている部分
 #
-# このファイルを編集したら tools/embed.sh を実行し、src/tktui_library.c を更新すること。
+# このファイルを編集したら tools/embed.sh を実行し、src/tuitk_library.c を更新すること。
 
 namespace eval ::tk {
     variable Priv
@@ -50,7 +50,7 @@ proc ::tk::TabToWindow w {
 
 # 端末には「閉じる」ボタンのある枠が無いため、どの画面からでも終了できるようにする。
 bind all <Control-c> {tk::Interrupt %W}
-bind all <Alt-F4> {tktui::close %W}
+bind all <Alt-F4> {tuitk::close %W}
 # F6とShift+F6で、タスクバーに並ぶ窓を順に移る。アプリケーションが自分で使っているときは除く。
 bind all <F6> {tk::CycleWindow %W next <Key-F6>}
 bind all <Shift-F6> {tk::CycleWindow %W prev <Shift-Key-F6>}
@@ -71,7 +71,7 @@ proc ::tk::Interrupt w {
         # <<Copy>>には、クラスの標準の割り当てがある。
         foreach e [concat <Control-c> [expr {$tag eq $class ? {} : $events}]] {if {[bind $tag $e] ne ""} return}
     }
-    tktui::close $w
+    tuitk::close $w
 }
 
 proc ::tk::CycleWindow {w step event} {
@@ -81,7 +81,7 @@ proc ::tk::CycleWindow {w step event} {
         }
     }
     if {[grab current] ne ""} return
-    tktui::taskbar $step
+    tuitk::taskbar $step
 }
 
 proc ::tk::FocusOK w {
@@ -439,7 +439,7 @@ proc ::ttk::combobox::Post cb {
     wm protocol $w WM_DELETE_WINDOW [list ttk::combobox::Unpost $cb]
     frame $w.f -relief solid -bd 1
     set rows [expr {max(1, min([llength $values], [$cb cget -height]))}]
-    lassign [tktui::pixelcell] uw uh
+    lassign [tuitk::pixelcell] uw uh
     listbox $w.f.l -bd 0 -height $rows -width [expr {max(1, [winfo width $cb] / $uw - 3)}] \
         -yscrollcommand [list $w.f.sb set]
     $w.f.l insert end {*}$values
@@ -1422,7 +1422,7 @@ proc ::tk::TextUpDownLine {w n} {
 }
 
 proc ::tk::TextPage {w n} {
-    set uh [lindex [tktui::pixelcell] 1]
+    set uh [lindex [tuitk::pixelcell] 1]
     set rows [expr {max(1, ([winfo height $w] - 2 * [$w cget -pady]) / $uh - 2 * ([$w cget -bd] > 0) - 1)}]
     TextUpDownLine $w [expr {$n * $rows}]
 }
@@ -1580,18 +1580,18 @@ proc clipboard {sub args} {
     variable ::tk::Priv
     if {[lindex $args 0] eq "-displayof"} {set args [lrange $args 2 end]}
     switch -- $sub {
-        clear {unset -nocomplain Priv(clipboard); tktui::clipboard set ""; return}
+        clear {unset -nocomplain Priv(clipboard); tuitk::clipboard set ""; return}
         append {
             while {[string match -* [lindex $args 0]] && [llength $args] > 1} {
                 set opt [lindex $args 0]
                 set args [lrange $args [expr {$opt eq "--" ? 1 : 2}] end]
             }
             append Priv(clipboard) [lindex $args 0]
-            tktui::clipboard set $Priv(clipboard)
+            tuitk::clipboard set $Priv(clipboard)
             return
         }
         get {
-            if {![catch {tktui::clipboard get} s]} {return $s}
+            if {![catch {tuitk::clipboard get} s]} {return $s}
             if {![info exists Priv(clipboard)]} {
                 return -code error "CLIPBOARD selection doesn't exist or form \"STRING\" not defined"
             }
@@ -1775,7 +1775,7 @@ proc tk_messageBox args {
     # 本文が画面に収まらなくてもボタンが隠れないよう、先に下端へ配置する。
     frame $w.b
     pack $w.b -side bottom -pady 1u
-    set wrap [expr {max(20, min(60, [winfo screenwidth .] / [lindex [tktui::pixelcell] 0] - 8))}]u
+    set wrap [expr {max(20, min(60, [winfo screenwidth .] / [lindex [tuitk::pixelcell] 0] - 8))}]u
     label $w.msg -text $o(-message) -wraplength $wrap -justify left -font TkCaptionFont
     pack $w.msg -side top -anchor w -padx 1u -pady {1u 0}
     if {$o(-detail) ne ""} {
@@ -1856,7 +1856,7 @@ proc ::tk::dialog::file::Run {type argList} {
     set d(type) $type
     if {$type ne "dir"} {set d(types) [Types $o(-filetypes)]}
 
-    lassign [tktui::pixelcell] uw uh
+    lassign [tuitk::pixelcell] uw uh
     set rows [expr {max(3, min(14, [winfo screenheight .] / $uh - 12))}]
     set cols [expr {max(20, min(52, [winfo screenwidth .] / $uw - 32))}]
     toplevel $w -class [expr {$type eq "dir" ? "TkChooseDir" : "TkFDialog"}] -padx 1u
@@ -2218,7 +2218,7 @@ proc bgerror msg {
     variable ::tk::Priv
     set info $::errorInfo
     if {[info exists Priv(inError)] || ![winfo exists .]
-            || [info exists ::env(TKTUI_BACKEND)] && $::env(TKTUI_BACKEND) eq "headless"} {
+            || [info exists ::env(TUITK_BACKEND)] && $::env(TUITK_BACKEND) eq "headless"} {
         puts stderr $info
         return
     }

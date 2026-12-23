@@ -89,7 +89,7 @@ test virtual-4.2 {Control-c: アプリケーションが使っていれば閉じ
 } -cleanup {unbind; unset r ::got} -result {0 1 0 1 1 0 0 my}
 test virtual-4.3 {Alt-F4で閉じる} -body {
     pack [entry .e]; focus .e; bind . <Control-c> {# x}
-    closing {tktui::inject raw "\033\[1;3S"; update}
+    closing {tuitk::inject raw "\033\[1;3S"; update}
 } -cleanup unbind -result 1
 test virtual-5.1 {Tabでの移動の通知} -body {
     pack [button .a] [button .b]; focus .a; set ::log {}

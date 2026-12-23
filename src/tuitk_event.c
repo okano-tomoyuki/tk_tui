@@ -1,7 +1,7 @@
-/* tktui_event.c -- 端末入力の配送、フォーカス、グラブ */
+/* tuitk_event.c -- 端末入力の配送、フォーカス、グラブ */
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 #define DOUBLE_CLICK_MS 500
 
@@ -347,7 +347,7 @@ static void Mouse(App *app, const TuiInput *in)
     }
 }
 
-/* 端末の貼り付け。中身をクリップボードに置き、手前の部品に<<Paste>>を送る(library/tktui.tcl)。 */
+/* 端末の貼り付け。中身をクリップボードに置き、手前の部品に<<Paste>>を送る(library/tuitk.tcl)。 */
 static void Paste(App *app, const char *text)
 {
     Tcl_Interp *interp = app->interp;

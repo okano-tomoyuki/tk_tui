@@ -1,14 +1,14 @@
 /*
- * tktui_int.h -- コア内部で共有する型と関数
+ * tuitk_int.h -- コア内部で共有する型と関数
  *
  * 座標の単位は全て文字セル。Tkで「ピクセル」だった値はそのままセル数と読む。
  */
-#ifndef TKTUI_INT_H
-#define TKTUI_INT_H
+#ifndef TUITK_INT_H
+#define TUITK_INT_H
 
 #include <stddef.h>
 #include <tcl.h>
-#include "../include/tktui.h"
+#include "../include/tuitk.h"
 #include "backend/backend.h"
 
 /* Tcl 9ではリスト長等がTcl_Size(ptrdiff_t)になった。8.6ではintのまま扱う。 */
@@ -143,7 +143,7 @@ int  TuiOption_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
 void TuiOpt_Free(Win *w);
 
 /*
- * 配置の単位。1セルを何ピクセルとみなすか(tktui::pixelcell)。既定は1x1で、ピクセルとセルを区別しない。
+ * 配置の単位。1セルを何ピクセルとみなすか(tuitk::pixelcell)。既定は1x1で、ピクセルとセルを区別しない。
  * 内部の寸法は常にセルで、スクリプトとの受け渡しのときだけ換算する。
  */
 extern int tuiUnitW, tuiUnitH;
@@ -183,7 +183,7 @@ typedef struct TuiImage TuiImage;
 /* canvasのための、画素単位の大きさと色。範囲が半分以上透明なら0を返す。 */
 int  TuiImage_Pixels(const char *name, int *w, int *h);
 int  TuiImage_Color(TuiImage *img, double x0, double y0, double x1, double y1, int *color);
-const char *TuiImage_Text(const TuiImage *img);                        /* tktui::imagetextの文字。無ければNULL */
+const char *TuiImage_Text(const TuiImage *img);                        /* tuitk::imagetextの文字。無ければNULL */
 int  TuiImage_Check(Tcl_Interp *interp, const char *spec, int list);   /* listはttkの形式 */
 void TuiImage_Use(const char *spec, int list, int delta);              /* 使用数の増減 */
 /* 描ける画像が無ければNULL。戻り値は、次にスクリプトが動くまで有効。 */
@@ -245,7 +245,7 @@ typedef struct WidgetClass {
     int  (*command)(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[]);
     void (*destroy)(Win *w);
     void (*focused)(Win *w, int in);
-    void (*scrolled)(Win *w);                         /* 表示範囲を通知する。tktui_scroll.c参照 */
+    void (*scrolled)(Win *w);                         /* 表示範囲を通知する。tuitk_scroll.c参照 */
     void (*release)(Win *w);                          /* recの解放直前。スクリプトは実行できない */
     void (*event)(Win *w, struct Ev *ev);             /* バインディングより先に呼ばれる */
 } WidgetClass;
@@ -493,7 +493,7 @@ void TuiWm_Show(Win *top);                           /* 元に戻して手前に
 void TuiWm_Iconify(Win *top);
 void TuiWm_ToggleZoom(Win *top);
 
-/* tktui_taskbar.c */
+/* tuitk_taskbar.c */
 enum { TASKBAR_AUTO, TASKBAR_ON, TASKBAR_OFF };
 int  TuiTaskbar_Listed(Win *top);                    /* タスクバーに並べる窓か */
 int  TuiTaskbar_Shown(App *app);

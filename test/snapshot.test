@@ -11,7 +11,7 @@ proc snapshotCleanup {} {
     wm geometry . {}
     wm title . [tk appname]
     wm attributes . -fullscreen 1
-    tktui::taskbar off
+    tuitk::taskbar off
     update
 }
 
@@ -192,7 +192,7 @@ test snapshot-2.2 {色の選択} -body {
 
 test snapshot-3.1 {普通の窓、ダイアログとタスクバー} -body {
     wm attributes . -fullscreen 0
-    tktui::taskbar auto
+    tuitk::taskbar auto
     wm title . 主な窓
     wm geometry . 36x8+2+1
     label .l -text 中身
@@ -206,7 +206,7 @@ test snapshot-3.1 {普通の窓、ダイアログとタスクバー} -body {
 
 test snapshot-3.2 {最大化した窓} -body {
     wm attributes . -fullscreen 0
-    tktui::taskbar on
+    tuitk::taskbar on
     wm title . 最大化
     wm state . zoomed
     label .l -text 中身
@@ -219,14 +219,14 @@ test snapshot-4.1 {example/widgets.tcl} -body {
     snapshot example-widgets
 } -cleanup snapshotCleanup -result {}
 
-# ---- 曖昧な幅を2桁で表示する端末(tktui::ambiguous 2)。ライブラリの記号はASCIIに替わり、文字列の曖昧な幅の文字は2桁になる
+# ---- 曖昧な幅を2桁で表示する端末(tuitk::ambiguous 2)。ライブラリの記号はASCIIに替わり、文字列の曖昧な幅の文字は2桁になる
 
 proc wide {body} {
-    tktui::ambiguous 2
+    tuitk::ambiguous 2
     uplevel 1 $body
 }
 proc wideCleanup {} {
-    tktui::ambiguous 1
+    tuitk::ambiguous 1
     snapshotCleanup
     image delete {*}[image names]
 }
@@ -234,7 +234,7 @@ proc wideCleanup {} {
 test snapshot-5.1 {2桁: 窓とタスクバー} -body {
     wide {
         wm attributes . -fullscreen 0
-        tktui::taskbar auto
+        tuitk::taskbar auto
         wm title . 主な窓
         wm geometry . 36x6+2+1
         label .l -text 中身

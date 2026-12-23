@@ -1,6 +1,6 @@
-/* Cから直接使う最小の例。 Tk_Init()の代わりにTktui_Init()を呼ぶだけでよい。 */
+/* Cから直接使う最小の例。 Tk_Init()の代わりにTuitk_Init()を呼ぶだけでよい。 */
 #include <stdio.h>
-#include "tktui.h"
+#include "tuitk.h"
 
 static int HelloCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
@@ -16,7 +16,7 @@ int main(int argc, char **argv)
     (void)argc;
     Tcl_FindExecutable(argv[0]);
     interp = Tcl_CreateInterp();
-    if (Tcl_Init(interp) != TCL_OK || Tktui_Init(interp) != TCL_OK) {
+    if (Tcl_Init(interp) != TCL_OK || Tuitk_Init(interp) != TCL_OK) {
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
@@ -26,11 +26,11 @@ int main(int argc, char **argv)
             "button .q -text Quit -command {destroy .}\n"
             "pack .b .q -pady 1\n"
             "focus .b") != TCL_OK) {
-        Tktui_Shutdown();
+        Tuitk_Shutdown();
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
-    Tktui_MainLoop();
+    Tuitk_MainLoop();
     Tcl_DeleteInterp(interp);
     return 0;
 }

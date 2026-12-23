@@ -7,7 +7,7 @@ proc keys {args} {
     focus -force .f
     bind .f <Key> {lappend ::r [string trim "[expr {%s & 1 ? "S-" : ""}][expr {%s & 4 ? "C-" : ""}][expr {%s & 8 ? "A-" : ""}]%K"]; break}
     update
-    tktui::inject raw {*}$args
+    tuitk::inject raw {*}$args
     update
     return $::r
 }
@@ -39,7 +39,7 @@ test vtin-1.9 {キーを区別できる形(Kittyの方式、modifyOtherKeys)。E
 test vtin-1.10 {Control-Shift-zでもやり直す} -body {
     pack [text .t -undo 1]; focus -force .t; update
     .t insert end a; .t edit separator; .t edit undo
-    tktui::inject raw "\x1b\[122;6u"
+    tuitk::inject raw "\x1b\[122;6u"
     .t get 1.0 end-1c
 } -cleanup cleanupWindows -result a
 test vtin-1.8 {知らない並びと壊れた並びは、後ろに影響しない} -body {
@@ -54,7 +54,7 @@ proc mouse {args} {
         bind .f $e "lappend ::r $n:%x,%y\[expr {%s & 1 ? {S} : {}}\]\[expr {%s & 4 ? {C} : {}}\]"
     }
     update
-    tktui::inject raw {*}$args
+    tuitk::inject raw {*}$args
     update
     return $::r
 }
@@ -79,7 +79,7 @@ proc pasted {class args} {
     pack .w
     focus -force .w
     update
-    tktui::inject raw {*}$args
+    tuitk::inject raw {*}$args
     update
     if {$class in {text}} {return [.w get 1.0 end-1c]}
     return [.w get]
@@ -96,14 +96,14 @@ test vtin-3.2 {途中で区切れても、終わりの並びまで続く。改�
 } -cleanup cleanupWindows -result "a\nb\ncd"
 test vtin-3.3 {手前に部品が無くても、クリップボードには入る} -body {
     focus .
-    tktui::inject raw "\x1b\[200~xyz\x1b\[201~"
+    tuitk::inject raw "\x1b\[200~xyz\x1b\[201~"
     clipboard get
 } -cleanup cleanupWindows -result xyz
 
 test vtin-4.1 {clipboardは、OSのクリップボードにも書く} -body {
     clipboard clear
-    set r [list [tktui::clipboard sent]]
+    set r [list [tuitk::clipboard sent]]
     clipboard append -- abc
     clipboard append def
-    lappend r [tktui::clipboard sent] [clipboard get] [catch {tktui::clipboard get}]
+    lappend r [tuitk::clipboard sent] [clipboard get] [catch {tuitk::clipboard get}]
 } -cleanup {clipboard clear} -result {{} abcdef abcdef 1}

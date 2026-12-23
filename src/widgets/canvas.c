@@ -182,7 +182,7 @@ static int Resized(Tcl_Interp *interp)
     return TCL_OK;
 }
 
-/* tktui::canvascell ?幅 高さ? -- 1セルに当たるcanvasの座標 */
+/* tuitk::canvascell ?幅 高さ? -- 1セルに当たるcanvasの座標 */
 int TuiCanvasCell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     int w, h;
@@ -1103,7 +1103,7 @@ static int Command(Tcl_Interp *interp, Win *w, int objc, Tcl_Obj *const objv[])
         Tcl_DecrRefCount(l);
         return code;
     }
-    case POSTSCRIPT: return Error(interp, Tcl_NewStringObj("canvas postscript is not supported by tktui", -1));
+    case POSTSCRIPT: return Error(interp, Tcl_NewStringObj("canvas postscript is not supported by tuitk", -1));
     case DELETE:
         for (i = 1; i < objc; i++) {
             int k;

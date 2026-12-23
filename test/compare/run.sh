@@ -10,7 +10,7 @@ trap 'rm -rf "$tmp"' EXIT
 status=0
 for script in layout model; do
     ${WISH:-wish} "$here/$script.tcl" "$@" > "$tmp/tk" || exit 1
-    TKTUI_BACKEND=headless TKTUI_SIZE=300x200 "$tuish" "$here/$script.tcl" "$@" > "$tmp/tui" || exit 1
+    TUITK_BACKEND=headless TUITK_SIZE=300x200 "$tuish" "$here/$script.tcl" "$@" > "$tmp/tui" || exit 1
     if diff "$tmp/tk" "$tmp/tui" > "$tmp/diff"; then
         echo "OK: $script: $(wc -l < "$tmp/tk") lines match"
     else

@@ -31,10 +31,10 @@ test scale-1.4 {向きの誤り} -body {scale .s -orient foo} -cleanup scCleanup
 test scale-2.1 {溝のクリックとドラッグ} -setup {scSetup -showvalue 0} -body {
     click 10 0
     set r [.s get]
-    tktui::inject press 1 10 0
-    tktui::inject motion 12 0
-    tktui::inject motion 40 5
-    tktui::inject release 1 40 5
+    tuitk::inject press 1 10 0
+    tuitk::inject motion 12 0
+    tuitk::inject motion 40 5
+    tuitk::inject release 1 40 5
     update
     lappend r [.s get] [focus]
 } -cleanup scCleanup -result {50 100 .s}

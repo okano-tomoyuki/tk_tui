@@ -1,8 +1,8 @@
-/* tktui_wm.c -- wm / winfo / tk / tkwait / raise / lower / bell */
+/* tuitk_wm.c -- wm / winfo / tk / tkwait / raise / lower / bell */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "tktui_int.h"
+#include "tuitk_int.h"
 
 static void SetInt(Tcl_Interp *interp, int v) { Tcl_SetObjResult(interp, Tcl_NewIntObj(v)); }
 static void SetStr(Tcl_Interp *interp, const char *s) { Tcl_SetObjResult(interp, Tcl_NewStringObj(s, -1)); }
@@ -507,7 +507,7 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     case INTERPS:      SetStr(interp, app->appName); break;
     case SCREENDEPTH:  SetInt(interp, 24); break;
     case SCREENVISUAL: SetStr(interp, "truecolor"); break;
-    case SERVER:       SetStr(interp, "tktui"); break;
+    case SERVER:       SetStr(interp, "tuitk"); break;
     case SCREENMMWIDTH:                    /* 1セルを、96dpiの8x16ピクセルとみなす */
     case SCREENMMHEIGHT:
         ScreenSize(app, &a, &b);
@@ -536,7 +536,7 @@ int TuiWinfo_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const obj
     return TCL_OK;
 }
 
-/* tktui::pixelcell ?幅 高さ? -- 配置の寸法もピクセルとみなし、セルに換算する。1 1で元に戻す */
+/* tuitk::pixelcell ?幅 高さ? -- 配置の寸法もピクセルとみなし、セルに換算する。1 1で元に戻す */
 int TuiPixelCell_Cmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
     App *app = (App *)cd;

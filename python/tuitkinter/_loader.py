@@ -1,6 +1,6 @@
 """標準のtkinterのソースから、端末版のモジュールを作る。
 
-標準の_tkinterは、Tkを初期化せず、Tclだけで起動できる。そこへTclのloadコマンドでtktuiを読み込む。
+標準の_tkinterは、Tkを初期化せず、Tclだけで起動できる。そこへTclのloadコマンドでtuitkを読み込む。
 """
 import atexit
 import builtins
@@ -18,18 +18,18 @@ from ._output import Held
 try:
     import _tkinter
 except ImportError as e:
-    raise ImportError("tktuiinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk): %s" % e,
+    raise ImportError("tuitkinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk): %s" % e,
                       name="_tkinter") from e
 
 PACKAGE = __name__.rpartition(".")[0]
-LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tktui.dll" if os.name == "nt" else "libtktui.so")
+LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tuitk.dll" if os.name == "nt" else "libtuitk.so")
 SUBMODULES = ("constants", "font", "ttk", "messagebox", "simpledialog", "filedialog", "colorchooser",
               "commondialog", "dialog", "scrolledtext", "dnd")
-_QUIT = "_tktuiinter_quit"
+_QUIT = "_tuitkinter_quit"
 
 _original = importlib.util.find_spec("tkinter")
 if _original is None:
-    raise ImportError("tktuiinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk)", name="tkinter")
+    raise ImportError("tuitkinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk)", name="tkinter")
 if not os.path.exists(LIBRARY):
     raise ImportError("%s is missing" % LIBRARY)
 _lib = ctypes.CDLL(LIBRARY)
@@ -60,24 +60,24 @@ def pixelcell(width=None, height=None):
     width, height = int(width), int(height)
     if not (1 <= width <= 1000 and 1 <= height <= 1000):
         raise ValueError("cell size must be between 1 and 1000")
-    if _lib.Tktui_GetNumMainWindows():
+    if _lib.Tuitk_GetNumMainWindows():
         raise RuntimeError("pixelcell() must be called before Tk()")
     _cell = (width, height)
 
 
-# python -m tktuiinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TKTUI_ROOTに従う
+# python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TUITK_ROOTに従う
 root_state = None
 
 
 def _load_tk(tk):
-    tk.call("load", LIBRARY, "Tktui")
-    tk.call("tktui::pixelcell", *_cell)
+    tk.call("load", LIBRARY, "Tuitk")
+    tk.call("tuitk::pixelcell", *_cell)
     if root_state == "fullscreen":
         tk.call("wm", "attributes", ".", "-fullscreen", 1)
     elif root_state:
         tk.call("wm", "attributes", ".", "-fullscreen", 0)
         tk.call("wm", "state", ".", root_state)
-    # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tktuiの窓は数えないので、自分で終わらせる。
+    # _tkinterのmainloopは、本物のTkの窓が無くなると終わる。tuitkの窓は数えないので、自分で終わらせる。
     tk.createcommand(_QUIT, lambda *args: _loops and tk.quit())
     tk.call("trace", "add", "command", ".", "delete", _QUIT)
 
@@ -138,7 +138,7 @@ class _Loader(importlib.abc.Loader):
 
 
 class _Finder(importlib.abc.MetaPathFinder):
-    """tktuiinter.ttk などを、tkinterのttk.pyなどから作る。"""
+    """tuitkinter.ttk などを、tkinterのttk.pyなどから作る。"""
 
     def find_spec(self, fullname, path=None, target=None):
         parent, _, name = fullname.rpartition(".")
@@ -151,7 +151,7 @@ class _Finder(importlib.abc.MetaPathFinder):
 
 
 def fill(namespace):
-    """tktuiinterの中身を作る。"""
+    """tuitkinterの中身を作る。"""
     sys.meta_path.append(_Finder())
     namespace["__builtins__"] = _builtins
     exec(_original.loader.get_code("tkinter"), namespace)
@@ -177,7 +177,7 @@ def fill(namespace):
     def report_callback_exception(self, exc, val, tb):
         """標準エラー出力に書くだけでは気づけないので、画面でも知らせる。"""
         original_report(self, exc, val, tb)
-        if _lib.Tktui_ScreenIsOpen():
+        if _lib.Tuitk_ScreenIsOpen():
             import traceback
             try:
                 self.tk.call("set", "errorInfo", "".join(traceback.format_exception(exc, val, tb)))
@@ -194,7 +194,7 @@ def fill(namespace):
 
 
 def replace_tkinter():
-    """このプロセスのtkinterを、すべて端末版にする(python -m tktuiinter のとき)。"""
+    """このプロセスのtkinterを、すべて端末版にする(python -m tuitkinter のとき)。"""
     sys.modules["tkinter"] = sys.modules[PACKAGE]
     for name in SUBMODULES:
         try:
@@ -207,7 +207,7 @@ def replace_tkinter():
 
 def _shutdown():
     """端末を元に戻し、ためておいた出力を書く。"""
-    _lib.Tktui_Shutdown()
+    _lib.Tuitk_Shutdown()
     for s in (sys.stdout, sys.stderr):
         if isinstance(s, Held):
             s.flush()
@@ -217,7 +217,7 @@ def _install_output():
     for name in ("stdout", "stderr"):
         stream = getattr(sys, name)
         if stream is not None and stream.isatty():
-            setattr(sys, name, Held(stream, _lib.Tktui_ScreenIsOpen))
+            setattr(sys, name, Held(stream, _lib.Tuitk_ScreenIsOpen))
     atexit.register(_shutdown)
 
     # 捕まえられなかった例外は、端末を戻してから表示する。

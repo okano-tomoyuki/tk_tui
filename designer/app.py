@@ -13,7 +13,7 @@ from tkui import LAYOUT_CLASSES, Document, TkuiError, can_have_children, contain
 class App(tk.Tk):
     def __init__(self, path=None, jump=None, language=None):
         super().__init__()
-        # 端末いっぱいに開く(tktuiでも、Windowsのtkinterでも'zoomed'。X11のTkは属性で指定する)
+        # 端末いっぱいに開く(tuitkでも、Windowsのtkinterでも'zoomed'。X11のTkは属性で指定する)
         try:
             self.state("zoomed")
         except tk.TclError:

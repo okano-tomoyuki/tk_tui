@@ -1,7 +1,7 @@
 /* listbox.c -- listbox */
 #include <stdio.h>
 #include <string.h>
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 typedef struct Item { int selected, fg, bg, selFg, selBg; } Item;
 

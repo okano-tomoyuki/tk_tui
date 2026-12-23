@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "vtout.h"
-#include "../tktui_int.h"
+#include "../tuitk_int.h"
 
 static char *out;
 static size_t len, cap;
