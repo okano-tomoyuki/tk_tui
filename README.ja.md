@@ -8,7 +8,7 @@
 **そのTkアプリを、そのまま端末で。**
 
 tuitkは、端末で動くクロスプラットフォームのTkです。Tcl/Tkのスクリプトもtkinterのプログラムも、コードを変えずに
-LinuxとWindowsの端末で動きます。SSHの先でも、コンテナの中でも、組み込みのボードでも。窓はドラッグで動かせ、
+Linux、Windows、macOSの端末で動きます。SSHの先でも、コンテナの中でも、組み込みのボードでも。窓はドラッグで動かせ、
 最大化も最小化もできます。
 
 ![端末で動くウィジェットの一覧](docs/images/widgets.gif)
@@ -18,7 +18,7 @@ LinuxとWindowsの端末で動きます。SSHの先でも、コンテナの中�
 - **中身は本物のTcl。** 作り直したのはTkだけで、C99で書いています。Tclのインタプリタは、今お使いのものです。
 - **見慣れたウィジェット。** Tkとttkのウィジェット、`ttk::style`、メニュー、標準のダイアログ、画像、点字で描く`canvas`。
 - **端末の中のデスクトップ。** 重なる窓、タスクバー、マウス、クリップボード、日本語などの幅の広い文字。
-- **LinuxとWindows。** xterm互換の端末、コマンドプロンプト、Windows Terminalで動きます。ブラウザに表示することもできます(試作)。
+- **Linux、Windows、macOS。** xterm互換の端末、コマンドプロンプト、Windows Terminal、ターミナル.appで動きます。ブラウザに表示することもできます(試作)。
 
 ## 導入
 
@@ -33,7 +33,7 @@ python3 -m tuitkinter --pixels 8x16 app.py    # 大きさをピクセルで指�
 ![変更していないtkinterのプログラムを端末で動かす](docs/images/python.gif)
 
 Python 3.8以降と、標準の`tkinter`が必要です(Debian/Ubuntuでは`sudo apt install python3-tk`)。
-Linux(x86_64、ARM64)とWindows(x64)にはwheelがあり、それ以外の環境では、pipがソースからビルドします。
+Linux(x86_64、ARM64)、Windows(x64)、macOS(Apple Silicon)にはwheelがあり、それ以外の環境では、pipがソースからビルドします。
 詳しくは[Pythonからの利用](docs/ja/python.md)を見てください。
 
 ### Tcl/Tk(tuish)

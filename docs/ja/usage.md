@@ -43,6 +43,10 @@ build/make/tuish example/style.tcl       # ttk::styleで暗い配色にした例
 指定してください。`TUITK_CONSOLE=new`を指定すると、コンソールでない端末から起動したときに、別のコンソールの窓を開いて
 そこに表示します。`tcl86.dll`が見つからないと言われたら、MSYS2の`mingw64/bin`をPATHに加えてください。
 
+**macOS。** ターミナル.appやiTerm2などのxterm互換の端末で、Linuxと同じように動きます。Altを使うショートカット
+(メニューバーを開くAlt+Fなど)には、OptionキーをMetaとして働かせてください。ターミナル.appでは「Optionをメタキーとして
+使用」、iTerm2ではOptionキーを「Esc+」にします。
+
 **クリップボード。** コピーしたもの(`clipboard`)は、OSのクリップボードにも入ります。Linuxなどでは端末を通して書くので
 (OSC 52)、対応する端末でだけ有効です。tmuxの中では`set -g set-clipboard on`が要ります。端末の貼り付け操作
 (Ctrl+Shift+Vなど)は、改行を含めて1回の貼り付けとして入ります。

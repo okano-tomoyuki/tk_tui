@@ -7,6 +7,10 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+### Added
+
+- macOS (Apple Silicon) support, and a `macosx_11_0_arm64` wheel
+
 ## [0.1.0] - 2026-12-24
 
 First release.
