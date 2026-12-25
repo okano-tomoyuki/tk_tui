@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
-project(tuitk VERSION 0.1.0 LANGUAGES C)
+project(tuitk VERSION 0.2.0 LANGUAGES C)
 
 # 使い方は README.md を参照。
 

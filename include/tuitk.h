@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define TUITK_VERSION "0.1.0"
+#define TUITK_VERSION "0.2.0"
 
 /* 互換対象とするTkのバージョン。package provide Tk と tk_version に使う。 */
 #define TUITK_TK_VERSION "8.6"
