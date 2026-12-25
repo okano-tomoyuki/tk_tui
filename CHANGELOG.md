@@ -7,6 +7,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
 - Wheels for musl-based Linux (Alpine Linux and others) on x86_64, ARM64 and armv7l, and for 32-bit ARM (armv7l)
@@ -14,6 +16,10 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 - Tcl 9 as well as Tcl 8.6. tuitkinter works with Pythons whose `tkinter` uses Tcl/Tk 9 (Homebrew, Fedora): each
   wheel holds an extension for Tcl 8.6 and one for Tcl 9, and loads the one that matches. On Tcl 9, tuitk reports
   the same Tk version as the Tcl it runs in. Building from source works with either (`make TCL_PC=tcl9.0` on Debian)
+
+### Fixed
+
+- Building with CMake no longer needs the Tk headers (`tk.h`), which tuitk does not use
 
 ## [0.2.0] - 2026-12-26
 
@@ -56,6 +62,7 @@ First release.
   Distributed on PyPI as wheels for Linux (x86_64, ARM64) and Windows (x64), and as an sdist for other environments
 - A backend that shows the screen in a browser (`TUITK_BACKEND=web`, prototype)
 
-[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/okano-tomoyuki/tuitk/releases/tag/v0.1.0
