@@ -29,6 +29,7 @@ endif()
 add_library(tuitk
     src/tuitk_app.c
     src/tuitk_attach.c
+    src/tuitk_graphics.c
     src/tuitk_bind.c
     src/tuitk_draw.c
     src/tuitk_event.c

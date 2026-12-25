@@ -54,6 +54,17 @@ int TuiPlatform_TermSize(int *w, int *h)
     return 1;
 }
 
+int TuiPlatform_TermPixels(int *w, int *h)
+{
+    struct winsize ws;
+    if (ioctl(Out(), TIOCGWINSZ, &ws) != 0 || ws.ws_xpixel == 0 || ws.ws_ypixel == 0) {
+        return 0;
+    }
+    *w = ws.ws_xpixel;
+    *h = ws.ws_ypixel;
+    return 1;
+}
+
 /* シグナルだけではTclのnotifierが起きないことがあるため、パイプで通知する。 */
 static void OnWinch(int sig)
 {

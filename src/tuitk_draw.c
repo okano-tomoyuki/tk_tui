@@ -126,6 +126,14 @@ int TuiScreen_Ensure(Tcl_Interp *interp, void (*ready)(void))
             }
         }
     }
+    /* 画素で画像を描けるか(sixel)を端末に確かめる。問い合わせの間に届いた入力は、後で処理する */
+    TuiGraphics_Start(backend, backend == &tuiHeadlessBackend);
+    if (backend->graphics) {
+        readyProc = ready;
+        if (backend->watches_terminal) {
+            Tcl_DoWhenIdle(ReadyLater, NULL);
+        }
+    }
     if (!atexitDone) {
         /* Tclを経由しないexit()でも端末を必ず復元する。 */
         atexit(Tuitk_Shutdown);
@@ -306,6 +314,7 @@ void TuiScreen_Begin(void)
         Blank(&back[i], TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, 0);
     }
     curX = curY = -1;
+    TuiGraphics_Begin(scrW, scrH);
 }
 
 void TuiScreen_SetCursor(int x, int y)
@@ -363,6 +372,7 @@ static void Send(void)
     if (interval > 0) {
         Tcl_GetTime(&lastSent);
     }
+    TuiGraphics_Prepare(back, front, scrW, scrH, forceAll);
     for (y = 0; y < scrH; y++) {
         TuiCell *b = back + y * scrW, *f = front + y * scrW;
         for (x = 0; x < scrW;) {
@@ -381,10 +391,12 @@ static void Send(void)
                 e++;
             }
             backend->put(s, y, b + s, e - s);
+            TuiGraphics_Sent(s, y, e - s);
             x = e;
         }
         memcpy(f, b, sizeof(TuiCell) * (size_t)scrW);
     }
+    TuiGraphics_Emit(backend);
     forceAll = 0;
     if (curX >= scrW || curY < 0 || curY >= scrH) {
         curX = -1;
@@ -396,6 +408,12 @@ static void Send(void)
 static void Store(int x, int y, unsigned int ch, int cw, int fg, int bg, int attr)
 {
     TuiCell *row = back + y * scrW;
+    if (tuiGraphicsOn) {
+        TuiGraphics_Overwritten(x, y);
+        if (cw == 2) {
+            TuiGraphics_Overwritten(x + 1, y);
+        }
+    }
     /* 全角文字の片側を上書きするときは、残る側を空白にする */
     if (row[x].width == 0 && x > 0) {
         Blank(&row[x - 1], row[x - 1].fg, row[x - 1].bg, row[x - 1].attr);

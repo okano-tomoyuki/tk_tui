@@ -102,7 +102,8 @@ through `include/tuitk_compat`. See [Using tuitk from C](docs/usage.md#using-tui
 
 - Tk: `frame` `labelframe` `toplevel` `label` `message` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `canvas` `menu` `menubutton`
 - ttk: `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `sizegrip` `treeview`
-- Images: `image create photo` (PNG, GIF, PPM/PGM) and `image create bitmap` (XBM)
+- Images: `image create photo` (PNG, GIF, PPM/PGM) and `image create bitmap` (XBM), drawn with their own pixels in
+  terminals that support sixel
 - Fonts: the `font` command. Bold, italic, underline and overstrike are shown; the typeface and size do not change
 - `ttk::style`: colors, text attributes and padding (image-based elements are not drawn)
 - Not supported: canvas `postscript` and `-stipple`, Pillow's `ImageTk` ([alternative](docs/python.md#pillow-images))

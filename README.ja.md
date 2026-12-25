@@ -102,7 +102,7 @@ pack .l .e .b
 
 - Tk: `frame` `labelframe` `toplevel` `label` `message` `button` `checkbutton` `radiobutton` `entry` `spinbox` `listbox` `scrollbar` `scale` `panedwindow` `text` `canvas` `menu` `menubutton`
 - ttk: `frame` `labelframe` `label` `button` `checkbutton` `radiobutton` `entry` `combobox` `spinbox` `menubutton` `notebook` `panedwindow` `progressbar` `scale` `scrollbar` `separator` `sizegrip` `treeview`
-- 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)
+- 画像: `image create photo`(PNG、GIF、PPM/PGM)と`image create bitmap`(XBM)。sixelに対応する端末では画素のまま描く
 - フォント: `font`コマンドに対応。表示に出るのは太字・斜体・下線・取り消し線で、書体と大きさは変わらない
 - `ttk::style`: 色・文字飾り・余白などを反映(画像で描く部品は描かない)
 - 対応しない: canvasの`postscript`と`-stipple`、Pillowの`ImageTk`([代わりの書き方](docs/ja/python.md#pillowの画像))

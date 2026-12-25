@@ -271,6 +271,59 @@ void TuiVtOut_Flush(int cx, int cy)
     Synchronize();
 }
 
+void TuiVtOut_Image(int x, int y, const char *data, size_t n)
+{
+    char buf[32];
+    if (!painting) {
+        painting = 1;
+        TuiVtOut_Add("\033[?25l");
+    }
+    sprintf(buf, "\033[%d;%dH", y + 1, x + 1);
+    TuiVtOut_Add(buf);
+    Append(data, n);
+    curX = curY = -2;                /* 描いた後のカーソルの位置は、端末によって違う */
+}
+
+int TuiVtOut_GraphicsReply(const char *seq, int *sixel, int *cell_w, int *cell_h, int *win_w, int *win_h)
+{
+    size_t n = strlen(seq);
+    int a, b, c;
+    if (n < 3 || seq[0] != 0x1B || seq[1] != '[') {
+        return -1;
+    }
+    if (seq[n - 1] == 'c' && seq[2] == '?') {
+        /* DA1: ESC [ ? 62 ; 4 ; 22 c。4がsixel */
+        const char *p = seq + 3;
+        *sixel = 0;
+        while (*p >= '0' && *p <= '9') {
+            int v = 0;
+            while (*p >= '0' && *p <= '9') {
+                v = v * 10 + (*p++ - '0');
+            }
+            if (v == 4) {
+                *sixel = 1;
+            }
+            if (*p == ';') {
+                p++;
+            }
+        }
+        return 1;
+    }
+    if (seq[n - 1] == 't' && sscanf(seq + 2, "%d;%d;%dt", &a, &b, &c) == 3 && b > 0 && c > 0) {
+        if (a == 6) {
+            *cell_h = b;
+            *cell_w = c;
+            return 0;
+        }
+        if (a == 4) {
+            *win_h = b;
+            *win_w = c;
+            return 0;
+        }
+    }
+    return -1;
+}
+
 char *TuiVtOut_Clipboard(const char *s, size_t n, size_t *len)
 {
     static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

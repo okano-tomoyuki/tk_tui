@@ -216,6 +216,56 @@ static int Ambiguous(void)
     return width;
 }
 
+/*
+ * sixelが使えるか(DA1)と、1セルのピクセル数(16t、無ければ14tかTIOCGWINSZの窓のピクセル数から)を問い合わせる。
+ * DA1にはどの端末も答えるので、その返事までを待つ。返事でないものは入力の解析へ渡す。
+ */
+static int Graphics(int *cw, int *ch)
+{
+    char seq[64];
+    int n = 0, budget = 512, sixel = 0, ww = 0, wh = 0, done = 0;
+    unsigned char b;
+    TuiPlatform_WriteTerminal(TUI_VT_GRAPHICS_QUERY, sizeof TUI_VT_GRAPHICS_QUERY - 1);
+    while (!done && budget-- > 0 && TuiPlatform_ReadTerminal(&b, PROBE_WAIT) > 0) {
+        if (n == 0 && b != 0x1B) {
+            Pass((const char *)&b, 1);
+            continue;
+        }
+        seq[n++] = (char)b;
+        seq[n] = 0;
+        if (n == 2 && b != '[') {
+            Pass(seq, n);
+            n = 0;
+            continue;
+        }
+        if (n <= 2 || (b < 0x40 || b > 0x7E)) {
+            if (n >= (int)sizeof seq - 1) {
+                Pass(seq, n);
+                n = 0;
+            }
+            continue;
+        }
+        switch (TuiVtOut_GraphicsReply(seq, &sixel, cw, ch, &ww, &wh)) {
+        case 1:
+            done = 1;
+            break;
+        case -1:
+            Pass(seq, n);
+            break;
+        }
+        n = 0;
+    }
+    Pass(seq, n);
+    if (*cw <= 0 || *ch <= 0) {
+        *cw = *ch = 0;
+        if ((ww > 0 && wh > 0) || TuiPlatform_TermPixels(&ww, &wh)) {
+            *cw = ww / scrW;
+            *ch = wh / scrH;
+        }
+    }
+    return done && sixel;
+}
+
 /* OSC 52。読み取りは対応する端末が少なく、返事を待つ必要もあるので行わない。 */
 static void SetClipboard(const char *s, size_t n)
 {
@@ -249,5 +299,6 @@ static void SetTitle(const char *s)
     Send();
 }
 
-const TuiBackend tuiAnsiBackend = {"ansi", 1,    Start,        Stop, Size,      TuiVtOut_Put, Flush,
-                                   Poll,   Beep, SetClipboard, NULL, Ambiguous, NULL,         SetTitle};
+const TuiBackend tuiAnsiBackend = {"ansi", 1,        Start,    Stop,          Size, TuiVtOut_Put,
+                                   Flush,  Poll,     Beep,     SetClipboard,  NULL, Ambiguous,
+                                   NULL,   SetTitle, Graphics, TuiVtOut_Image};

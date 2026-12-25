@@ -16,6 +16,9 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   `--allow-attach` in the program, `--attach` in the other terminal. Protected by the operating system's user
   accounts and a password (`TUITK_ATTACH_PASSWORD`), or a generated one shown on the screen. `exit`, `quit` and
   `detach` in the client detach and leave the program running
+- Photo images are drawn with their own pixels in terminals that support sixel (Windows Terminal, the VS Code
+  terminal and others), taking the same cells as before. `tuitk::graphics` tells whether pixels are used;
+  `TUITK_GRAPHICS=off` turns this off
 - The title of the front window (`wm title`) is shown as the title of the terminal, the console window or the browser
   tab (`TUITK_TITLE=off` to disable)
 - `<FocusIn>` and `<FocusOut>` when the terminal, the console window or the browser tab gains or loses focus

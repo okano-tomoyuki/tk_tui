@@ -14,6 +14,8 @@ int TuiPlatform_IsTerminal(void);
 
 /* 端末の桁数・行数。取得できなければ0を返す。 */
 int TuiPlatform_TermSize(int *w, int *h);
+/* POSIX: 端末の窓のピクセル数(TIOCGWINSZ)。端末が知らせていなければ0を返す。 */
+int TuiPlatform_TermPixels(int *w, int *h);
 
 /*
  * 端末から入力があるか画面サイズが変わったとき、Tclのイベントループからready()を呼ぶ。

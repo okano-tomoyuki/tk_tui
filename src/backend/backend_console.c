@@ -24,6 +24,9 @@
 #ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
 #  define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
 #endif
+#ifndef ENABLE_VIRTUAL_TERMINAL_INPUT
+#  define ENABLE_VIRTUAL_TERMINAL_INPUT 0x0200
+#endif
 
 static HANDLE hIn, hOut, hMain;  /* hOutは描くバッファ、hMainは元の標準出力 */
 static int ownBuffer;            /* hOutを自分で作ったか。作れなければ、元のバッファの代替画面に描く */
@@ -659,5 +662,66 @@ static int Ambiguous(void)
     return width;
 }
 
-const TuiBackend tuiConsoleBackend = {"console", 1,     Start,        Stop,         Size,      TuiVtOut_Put, Flush,
-                                      Poll,      Beep_, SetClipboard, GetClipboard, Ambiguous, NULL,         SetTitle};
+/*
+ * sixelが使えるか(DA1)と、1セルのピクセル数(16t、14t)を問い合わせる。返事は入力として届くので、その間だけ
+ * 入力をVTの並びで受け取る。DA1の返事か、待つ時間が過ぎるまで読む。その間に打ったキーは捨てる。
+ */
+static int Graphics(int *cw, int *ch)
+{
+    DWORD mode, start = GetTickCount();
+    char seq[64];
+    int n = 0, sixel = 0, ww = 0, wh = 0, done = 0;
+    if (!GetConsoleMode(hIn, &mode) || !SetConsoleMode(hIn, mode | ENABLE_VIRTUAL_TERMINAL_INPUT)) {
+        return 0;
+    }
+    TuiVtOut_Add(TUI_VT_GRAPHICS_QUERY);
+    Send();
+    while (!done && GetTickCount() - start < 500) {
+        INPUT_RECORD rec;
+        DWORD got;
+        char c;
+        if (WaitForSingleObject(hIn, 100) != WAIT_OBJECT_0) {
+            continue;
+        }
+        if (!ReadConsoleInputW(hIn, &rec, 1, &got) || got == 0) {
+            break;
+        }
+        if (rec.EventType != KEY_EVENT || !rec.Event.KeyEvent.bKeyDown || !rec.Event.KeyEvent.uChar.UnicodeChar ||
+            rec.Event.KeyEvent.uChar.UnicodeChar > 0x7E) {
+            continue;
+        }
+        c = (char)rec.Event.KeyEvent.uChar.UnicodeChar;
+        if (n == 0 && c != 0x1B) {
+            continue;
+        }
+        if (n >= (int)sizeof seq - 1) {
+            n = 0;
+            continue;
+        }
+        seq[n++] = c;
+        seq[n] = 0;
+        if (n == 2 && c != '[') {
+            n = 0;
+            continue;
+        }
+        if (n > 2 && c >= 0x40 && c <= 0x7E) {
+            done = TuiVtOut_GraphicsReply(seq, &sixel, cw, ch, &ww, &wh) == 1;
+            n = 0;
+        }
+    }
+    SetConsoleMode(hIn, mode);
+    if ((*cw <= 0 || *ch <= 0) && ww > 0 && wh > 0) {
+        *cw = ww / scrW;
+        *ch = wh / scrH;
+    }
+    return done && sixel;
+}
+
+static void Image(int x, int y, const char *data, size_t n)
+{
+    TuiVtOut_Image(x, y, data, n);
+}
+
+const TuiBackend tuiConsoleBackend = {"console", 1,        Start,    Stop,         Size,         TuiVtOut_Put,
+                                      Flush,     Poll,     Beep_,    SetClipboard, GetClipboard, Ambiguous,
+                                      NULL,      SetTitle, Graphics, Image};

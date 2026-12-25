@@ -938,5 +938,5 @@ static void Notify(void (*ready)(void))
     }
 }
 
-const TuiBackend tuiWebBackend = {"web", 0,    Start,        Stop, Size, Put,    Flush,
-                                  Poll,  Beep, SetClipboard, NULL, NULL, Notify, SetTitle};
+const TuiBackend tuiWebBackend = {"web",        0,    Start, Stop,   Size,     Put,  Flush, Poll, Beep,
+                                  SetClipboard, NULL, NULL,  Notify, SetTitle, NULL, NULL};

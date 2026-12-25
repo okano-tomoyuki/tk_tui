@@ -238,6 +238,25 @@ TuiImage *TuiImage_Pick(const char *spec, unsigned state);             /* ttkの
 /* rowが真なら、1行の場所(メニュー、タブ、ツリー)に合わせて縮める。 */
 void TuiImage_Cells(TuiImage *img, int row, int *w, int *h);
 void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg, int attr);
+/* photoの画素(1画素4バイト)。bitmapや代わりの文字を出すものはNULL。versionは中身が変わるたびに変わる */
+const unsigned char *TuiImage_Rgba(const TuiImage *img, int *w, int *h, unsigned *version);
+void TuiImage_CellSize(int *w, int *h);                                 /* tuitk::imagecell */
+
+/*
+ * 画像を画素のまま端末に描く(tuitk_graphics.c)。TuiImage_Drawが半分のブロックで描くときに、置いた場所を
+ * 知らせる。送るときに、上に何も重なっていない範囲を画素の画像(sixel)に差し替える。
+ */
+int TuiGraphics_Place(TuiImage *img, int row, Draw *d, int x, int y, int w, int h, int bg); /* 使わないなら0 */
+void TuiGraphics_Own(int place, Draw *d, int x, int y, int drawn);    /* 画像のセル。drawnは何か描いたか */
+void TuiGraphics_Forget(TuiImage *img);                              /* 画像を消す前に呼ぶ */
+extern int tuiGraphicsOn;                                            /* 画素で描いている */
+void TuiGraphics_Overwritten(int x, int y);                         /* セルに別のものを描いた(画面座標) */
+void TuiGraphics_Start(const TuiBackend *b, int headless);         /* 画面を開いた後、端末を調べる */
+void TuiGraphics_Begin(int w, int h);                               /* 1フレームの描画の始め */
+void TuiGraphics_Prepare(TuiCell *back, TuiCell *front, int w, int h, int all); /* 差分を送る前 */
+void TuiGraphics_Sent(int x, int y, int n);                         /* 差分としてセルを送った */
+void TuiGraphics_Emit(const TuiBackend *b);                         /* 差分を送った後、画像を送る */
+Tcl_ObjCmdProc TuiGraphics_Cmd;
 
 /* 画像と文字の並べ方(-compound)。x,yは全体の左上から。 */
 typedef struct Compound {
