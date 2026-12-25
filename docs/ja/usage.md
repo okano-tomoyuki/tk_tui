@@ -46,6 +46,8 @@ build/make/tuish --console app.tcl        # 動いているスクリプトで、
 `puts`はコンソールに出ます。端末は画面の操作に使っているので、標準入力を読む(`gets stdin`)とエラーになります。
 スクリプトからは、Tkの`console`コマンド(`console show`、`console hide`、`console title`、`console eval`)も使えます。
 
+![動いているスクリプトで、F12でコンソールを開く](../images/console.gif)
+
 ## 別の端末からつなぐ
 
 `--allow-attach`を付けて起動したスクリプトには、同じマシンの別の端末からつないで、コンソールと同じようにコマンドを
@@ -56,6 +58,8 @@ TUITK_ATTACH_PASSWORD=secret build/make/tuish --allow-attach=demo app.tcl   # �
 build/make/tuish --attach demo                                              # 別の端末で。パスワードを尋ねる
 echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 ```
+
+![動いているプログラムに、別の端末からつなぐ](../images/attach.gif)
 
 端末から`--attach`を使うと、コマンドをつないだ先で実行するコンソールが開きます。標準入力がパイプやファイルなら、
 1行ずつ(続きが要るコマンドはまとまるまで)順に実行して結果を書き、失敗したコマンドがあれば終了コード1で終わります。

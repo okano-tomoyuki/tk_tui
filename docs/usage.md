@@ -48,6 +48,8 @@ appears in the console. Reading standard input (`gets stdin`) is an error there,
 screen. Scripts can also use Tk's `console` command (`console show`, `console hide`, `console title`,
 `console eval`).
 
+![F12 opens a console in a running script](images/console.gif)
+
 ## Attaching from another terminal
 
 A script started with `--allow-attach` lets you attach to it from another terminal on the same machine and run
@@ -58,6 +60,8 @@ TUITK_ATTACH_PASSWORD=secret build/make/tuish --allow-attach=demo app.tcl   # in
 build/make/tuish --attach demo                                              # in another: asks for the password
 echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
 ```
+
+![Attaching to a running program from another terminal](images/attach.gif)
 
 In a terminal, `--attach` opens a console that runs each command in the attached program. With standard input from
 a pipe or a file, it runs each line (or each complete command) in order, writes the results, and exits with status 1

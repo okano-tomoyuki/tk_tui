@@ -20,6 +20,23 @@ Windows and macOS — over SSH, in containers, on embedded boards — with windo
 - **A desktop in the terminal.** Overlapping windows, a taskbar, the mouse, the clipboard and wide characters (CJK).
 - **Linux, Windows and macOS.** Any xterm-compatible terminal, Command Prompt, Windows Terminal and Terminal.app.
   It can also show the screen in a browser (prototype).
+- **Change it while it runs.** Attach to a running program from another terminal and run Python or Tcl in it:
+  change widgets, inspect variables and call functions without restarting.
+
+## Change it while it runs
+
+Tcl and Python are interpreters, so a running program can take new code. Start it with `--allow-attach`, attach from
+another terminal with `--attach`, and every line runs in the live program. `exit()` detaches and leaves it running.
+
+```sh
+python3 -m tuitkinter --allow-attach=demo app.py   # in one terminal (set TUITK_ATTACH_PASSWORD first)
+python3 -m tuitkinter --attach demo                # in another
+```
+
+![Attaching to a running tkinter program from another terminal](docs/images/attach.gif)
+
+Only the same user on the same machine can attach, with a password. `tuish` works the same way, and `--console`
+opens a console inside the program with F12. See [Attaching from another terminal](docs/usage.md#attaching-from-another-terminal).
 
 ## Install
 
