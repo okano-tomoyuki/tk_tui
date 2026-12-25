@@ -18,6 +18,17 @@ void TuiVtOut_Add(const char *s);
 void TuiVtOut_Put(int x, int y, const TuiCell *c, int n);
 void TuiVtOut_Flush(int cx, int cy);
 
+/* セル(x, y)の位置に、そのまま送る並び(sixel)を加える。 */
+void TuiVtOut_Image(int x, int y, const char *data, size_t n);
+
+/*
+ * 画像の問い合わせ(TUI_VT_GRAPHICS_QUERY)への返事を1つ読む。seqはESC [から終わりの文字までの並び。
+ * DA1の返事なら1を返し、sixelが使えるかを*sixelに入れる。セルのピクセル数(16t)や窓のピクセル数(14t)の
+ * 返事なら、cell_w、cell_h、win_w、win_hに入れて0を返す。どれでもなければ-1。
+ */
+int TuiVtOut_GraphicsReply(const char *seq, int *sixel, int *cell_w, int *cell_h, int *win_w, int *win_h);
+#define TUI_VT_GRAPHICS_QUERY "\033[16t\033[14t\033[c"
+
 /* 前回のTuiVtOut_Takeの後に組み立てた文字列。*nが0なら送るものは無い。 */
 const char *TuiVtOut_Take(size_t *n);
 

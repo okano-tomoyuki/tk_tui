@@ -77,6 +77,13 @@ typedef struct TuiBackend {
     void (*notify)(void (*ready)(void));
     /* 端末のタブや窓の題名を変える(UTF-8、制御文字は含まない)。できなければNULL。stopで元に戻す */
     void (*set_title)(const char *utf8);
+    /*
+     * 端末が画素で画像を描けるか(sixel)を調べ、描けるなら1を返す。1セルのピクセル数が分かれば*cell_w、
+     * *cell_hに入れる(分からなければ0のまま)。startとambiguousの後に1回だけ呼ぶ。NULLならできない
+     */
+    int (*graphics)(int *cell_w, int *cell_h);
+    /* セル(x, y)を左上として、sixelの並び(DCSからSTまで)を送る。flushの前に呼ぶ */
+    void (*image)(int x, int y, const char *data, size_t n);
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */

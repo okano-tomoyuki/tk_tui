@@ -1228,6 +1228,7 @@ int Tuitk_Init(Tcl_Interp *interp)
                 {"tuitk::attach", TuiAttach_Cmd},
                 {"tuitk::ambiguous", AmbiguousCmd},
                 {"tuitk::imagecell", TuiImageCell_Cmd},
+                {"tuitk::graphics", TuiGraphics_Cmd},
                 {"tuitk::imagetext", TuiImageText_Cmd},
                 {"tuitk::canvascell", TuiCanvasCell_Cmd},
                 {"tuitk::pixelcell", TuiPixelCell_Cmd},

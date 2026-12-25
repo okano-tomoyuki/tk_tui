@@ -1,0 +1,214 @@
+# 画像を画素のまま端末に描く(sixel)。headlessでtuitk::graphics headlessを使い、送ったsixelを読み解いて確かめる
+
+# sixelを読み解いて、{幅 高さ 画素}を返す。画素は"x,y"から"#rrggbb"への辞書(塗らなかった画素は無い)
+proc sixelDecode {data} {
+    if {![regexp {^\033P0;1;0q"1;1;(\d+);(\d+)(.*)\033\\$} $data -> w h body]} {
+        return -code error "not a sixel: [string range $data 0 30]"
+    }
+    set palette {}
+    set pixels {}
+    set x 0
+    set band 0
+    set color 0
+    set i 0
+    set n [string length $body]
+    while {$i < $n} {
+        set c [string index $body $i]
+        if {$c eq "#"} {
+            regexp {^#(\d+)(;2;(\d+);(\d+);(\d+))?} [string range $body $i end] all idx - r g b
+            if {$r ne ""} {
+                dict set palette $idx [format #%02x%02x%02x {*}[lmap v [list $r $g $b] {expr {($v * 255 + 50) / 100}}]]
+            }
+            set color $idx
+            incr i [string length $all]
+            continue
+        }
+        if {$c eq "\$"} {set x 0; incr i; continue}
+        if {$c eq "-"} {set x 0; incr band; incr i; continue}
+        set run 1
+        if {$c eq "!"} {
+            regexp {^!(\d+)} [string range $body $i end] all run
+            incr i [string length $all]
+            set c [string index $body $i]
+        }
+        scan $c %c v
+        set bits [expr {$v - 63}]
+        for {set k 0} {$k < $run} {incr k} {
+            for {set b 0} {$b < 6} {incr b} {
+                if {$bits & (1 << $b)} {dict set pixels $x,[expr {$band * 6 + $b}] [dict get $palette $color]}
+            }
+            incr x
+        }
+        incr i
+    }
+    list $w $h $pixels
+}
+
+proc graphicsSetup {{cw 8} {ch 16}} {
+    tuitk::graphics headless $cw $ch
+    tuitk::graphics sent
+}
+proc graphicsCleanup {} {
+    tuitk::graphics headless
+    tuitk::graphics sent
+    tuitk::imagecell 8 16
+    foreach i [image names] {image delete $i}
+    cleanupWindows
+}
+
+# 上半分が赤、下半分が青の16x32の画像
+proc twoColors {} {
+    image create photo gp -width 16 -height 32
+    gp put red -to 0 0 16 16
+    gp put blue -to 0 16 16 32
+}
+
+test graphics-1.1 {既定では使わない。headlessでは画素で描かない} -body {
+    update
+    tuitk::graphics
+} -result {protocol none cell {0 0} reason {the terminal does not report sixel support}}
+
+test graphics-1.2 {sixelを、画像を置いたセルの位置に送り、そのセルは背景の空白にする} -setup {
+    graphicsSetup
+    twoColors
+} -body {
+    label .l -image gp -bd 0 -bg #102030
+    place .l -x 3 -y 2
+    update
+    set sent [tuitk::graphics sent]
+    lassign [lindex $sent 0] x y w h data
+    lassign [sixelDecode $data] pw ph pixels
+    list [llength $sent] [tuitk::graphics] [expr {$w * 8}] [expr {$h * 16}] $pw $ph [dict get $pixels 0,0] [dict get $pixels 15,15] \
+        [dict get $pixels 0,16] [dict get $pixels 15,31] [dict size $pixels] [string trim [string range [lindex [tuitk::screen] $y] $x [expr {$x + 1}]]]
+} -cleanup {graphicsCleanup} -result {1 {protocol sixel cell {8 16} reason {}} 16 32 16 32 #ff0000 #ff0000 #0000ff #0000ff 512 {}}
+
+test graphics-1.3 {変わらなければ送り直さない。画像が変わったら、動いたら送り直す} -setup {
+    graphicsSetup
+    twoColors
+} -body {
+    label .l -image gp -bd 0
+    place .l -x 3 -y 2
+    update
+    set r [llength [tuitk::graphics sent]]
+    update idletasks
+    .l configure -text ""
+    update
+    lappend r [llength [tuitk::graphics sent]]
+    gp put green -to 0 0 4 4
+    update
+    set s [tuitk::graphics sent]
+    lappend r [llength $s] [dict get [lindex [sixelDecode [lindex $s 0 4]] 2] 0,0]
+    place .l -x 5 -y 2
+    update
+    lappend r [lrange [lindex [tuitk::graphics sent] 0] 0 3]
+} -cleanup {graphicsCleanup} -result {1 0 1 #008000 {5 2 2 2}}
+
+test graphics-1.4 {1セルのピクセル数に合わせて広げる} -setup {
+    graphicsSetup 16 32
+    twoColors
+} -body {
+    label .l -image gp -bd 0
+    place .l -x 0 -y 0
+    update
+    lassign [lindex [tuitk::graphics sent] 0] x y w h data
+    lassign [sixelDecode $data] pw ph pixels
+    list $w $h $pw $ph [dict get $pixels 31,31] [dict get $pixels 0,32]
+} -cleanup {graphicsCleanup} -result {2 2 32 64 #ff0000 #0000ff}
+
+test graphics-2.1 {窓が一部を隠すと、見えている長方形だけを送る。長方形にならなければ半分のブロックで描く} -setup {
+    graphicsSetup
+    image create photo gp -width 64 -height 64
+    gp put red -to 0 0 64 64
+} -body {
+    wm geometry . 40x12+0+0
+    label .l -image gp -bd 0
+    place .l -x 0 -y 0
+    update
+    tuitk::graphics sent
+    # 右の2列を隠す
+    toplevel .t -bd 0
+    wm overrideredirect .t 1
+    frame .t.f -width 4 -height 10 -bg white
+    pack .t.f
+    set left [lindex [tuitk::graphics] 0]
+    set ox [winfo rootx .l]
+    set oy [winfo rooty .l]
+    wm geometry .t +[expr {$ox + 6}]+$oy
+    update
+    set a [lrange [lindex [tuitk::graphics sent] 0] 0 3]
+    # 真ん中だけを隠す(長方形にならない)
+    destroy .t.f
+    frame .t.f -width 2 -height 1 -bg white
+    pack .t.f
+    wm geometry .t +[expr {$ox + 3}]+[expr {$oy + 1}]
+    update
+    list [expr {[lindex $a 0] - $ox}] [expr {[lindex $a 1] - $oy}] [lindex $a 2] [lindex $a 3] \
+        [llength [tuitk::graphics sent]] [string match *▀* [lindex [tuitk::screen] $oy]][string match *█* [lindex [tuitk::screen] $oy]]
+} -cleanup {graphicsCleanup; wm geometry . {}} -result {0 0 6 4 0 01}
+
+test graphics-2.2 {画面の最後の行には描かない(描くと画面が送られる端末がある)} -setup {
+    graphicsSetup
+    twoColors
+} -body {
+    toplevel .t -bd 0
+    wm overrideredirect .t 1
+    label .t.l -image gp -bd 0
+    pack .t.l
+    set sh [llength [tuitk::screen]]
+    wm geometry .t +0+[expr {$sh - 2}]
+    update
+    lassign [lindex [tuitk::graphics sent] 0] x y w h
+    list [expr {$y == $sh - 2}] $h [string match *█* [lindex [tuitk::screen] end]]
+} -cleanup {graphicsCleanup} -result {1 1 1}
+
+test graphics-2.3 {bitmapや代わりの文字の画像は、今までどおりセルで描く} -setup {
+    graphicsSetup
+    twoColors
+} -body {
+    tuitk::imagetext gp {[pic]}
+    image create bitmap gb -data "#define b_width 8\n#define b_height 8\nstatic char b_bits[] = {255,255,255,255,255,255,255,255};"
+    label .l -image gp
+    label .b -image gb
+    pack .l .b
+    update
+    llength [tuitk::graphics sent]
+} -cleanup {graphicsCleanup} -result 0
+
+test graphics-3.1 {sixelの値と、TUITK_GRAPHICSの指定} -body {
+    list [catch {tuitk::graphics headless 0 1} m] $m [catch {tuitk::graphics bogus} m2] $m2
+} -cleanup {graphicsCleanup} -result {1 {cell size must be between 1 and 1000} 1 {wrong # args: should be "tuitk::graphics ?sent|headless ?width height??"}}
+
+test graphics-3.2 {256色より多い画像は減らして送る。色は元に近い} -setup {
+    graphicsSetup
+} -body {
+    image create photo gp -width 64 -height 64
+    for {set y 0} {$y < 64} {incr y} {
+        for {set x 0} {$x < 64} {incr x} {
+            gp put [format #%02x%02x%02x [expr {$x * 4}] [expr {$y * 4}] [expr {255 - $x * 2}]] -to $x $y
+        }
+    }
+    label .l -image gp -bd 0
+    place .l -x 0 -y 0
+    update
+    set data [lindex [tuitk::graphics sent] 0 4]
+    lassign [sixelDecode $data] pw ph pixels
+    set worst 0
+    dict for {xy c} $pixels {
+        lassign [split $xy ,] x y
+        scan $c #%2x%2x%2x r g b
+        set worst [expr {max($worst, abs($r - $x * 4), abs($g - $y * 4), abs($b - (255 - $x * 2)))}]
+    }
+    list $pw $ph [dict size $pixels] [expr {[regexp -all {#\d+;2;} $data] <= 256}] [expr {$worst <= 24}]
+} -cleanup {graphicsCleanup} -result {64 64 4096 1 1}
+
+test graphics-3.3 {透明な画素は塗らない} -setup {
+    graphicsSetup
+} -body {
+    image create photo gp -width 16 -height 16
+    gp put red -to 0 0 8 16
+    label .l -image gp -bd 0
+    place .l -x 0 -y 0
+    update
+    lassign [sixelDecode [lindex [tuitk::graphics sent] 0 4]] pw ph pixels
+    list [dict exists $pixels 7,0] [dict exists $pixels 8,0] [dict size $pixels]
+} -cleanup {graphicsCleanup} -result {1 0 128}

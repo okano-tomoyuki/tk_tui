@@ -37,14 +37,16 @@ struct TuiImage {
     PhotoOpts p;
     BitmapOpts b;
     Tcl_Obj *loaded[4];                /* 読み込み済みの-dataや-file。変わったときだけ読み直す */
+    unsigned version; /* 中身が変わるたびに変わる。全部の画像で重ならない(端末に送ったものと比べる) */
 };
 
-static Tcl_HashTable images;           /* 名前 -> TuiImage*。画像の表はプロセスに1つ */
+static Tcl_HashTable images; /* 名前 -> TuiImage*。画像の表はプロセスに1つ */
 static int ready, serial, cellW = 8, cellH = 16;
+static unsigned versions; /* versionの元 */
 
 #define END {NULL, NULL, NULL, NULL, OPT_STRING, -1}
 
-enum { P_DATA, P_FORMAT, P_FILE };     /* photoSpecsの並び */
+enum { P_DATA, P_FORMAT, P_FILE }; /* photoSpecsの並び */
 
 /* clang-format off */
 static const OptSpec photoSpecs[] = {
@@ -120,6 +122,7 @@ static void Reap(TuiImage *m)
     if (m->cmd || m->uses > 0) {
         return;
     }
+    TuiGraphics_Forget(m);   /* 描いた後、送る前に消えることがある */
     Tcl_DeleteHashEntry(m->entry);
     ckfree((char *)m);
 }
@@ -265,6 +268,9 @@ static void Changed(TuiImage *m, int resized)
             m->grid[i].c = NULL;
         }
     }
+    if (m) {
+        m->version = ++versions;
+    }
     if (!app || !app->root || (m && !m->uses)) {
         return;
     }
@@ -288,7 +294,7 @@ static int Resize(Tcl_Interp *interp, TuiImage *m, double w, double h)
     unsigned char *p = NULL;
     int y, cw, ch;
     if (w <= 0 || h <= 0) {
-        w = h = 0;   /* 片方だけ決まっている間は、Tkと同じく0x0 */
+        w = h = 0; /* 片方だけ決まっている間は、Tkと同じく0x0 */
     }
     if (w == m->px.w && h == m->px.h) {
         return TCL_OK;
@@ -417,7 +423,7 @@ static int PutPixels(Tcl_Interp *interp, TuiImage *m, const Pixels *src, const R
     if (w <= 0 || h <= 0 || ex <= tx || ey <= ty) {
         return TCL_OK;
     }
-    if (src->p == m->px.p) {   /* 自分自身からの複写 */
+    if (src->p == m->px.p) { /* 自分自身からの複写 */
         size_t n = (size_t)src->w * (size_t)src->h * 4;
         copy = (unsigned char *)ckalloc((unsigned)n);
         memcpy(copy, src->p, n);
@@ -511,7 +517,7 @@ static int DecodeData(Tcl_Interp *interp, Tcl_Obj *data, const char *format, Pix
     Tcl_Size n, bn;
     unsigned char *bytes, *buf;
     const char *s;
-    Tcl_Obj *dup = Tcl_DuplicateObj(data);   /* 元の値の内部表現を変えない */
+    Tcl_Obj *dup = Tcl_DuplicateObj(data); /* 元の値の内部表現を変えない */
     int code;
     Tcl_IncrRefCount(dup);
     bytes = Tcl_GetByteArrayFromObj(dup, &n);
@@ -732,7 +738,7 @@ static int Average(const TuiImage *m, double x0, double y0, double x1, double y1
         }
     }
     n = (double)(ix1 - ix0) * (iy1 - iy0);
-    if (m->bitmap) {   /* 1ピクセルの線が消えないよう、前景が1/8あれば前景とみなす */
+    if (m->bitmap) { /* 1ピクセルの線が消えないよう、前景が1/8あれば前景とみなす */
         if (sum[0] * 8 >= n) {
             return m->b.fg;
         }
@@ -772,6 +778,23 @@ const char *TuiImage_Text(const TuiImage *img)
     return img->text;
 }
 
+const unsigned char *TuiImage_Rgba(const TuiImage *img, int *w, int *h, unsigned *version)
+{
+    if (img->text || img->bitmap || !img->px.p || img->px.w < 1 || img->px.h < 1) {
+        return NULL;
+    }
+    *w = img->px.w;
+    *h = img->px.h;
+    *version = img->version;
+    return img->px.p;
+}
+
+void TuiImage_CellSize(int *w, int *h)
+{
+    *w = cellW;
+    *h = cellH;
+}
+
 static const Grid *GetGrid(TuiImage *m, int row)
 {
     Grid *g = &m->grid[row];
@@ -808,7 +831,7 @@ static void Put(Draw *d, int x, int y, unsigned ch, int color, int back, int rev
 void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg, int attr)
 {
     const Grid *g;
-    int i, j, rev = attr & TUI_REVERSE;
+    int i, j, rev = attr & TUI_REVERSE, place;
     if (img->text) {
         TextLayout tl;
         TuiText_Layout(&tl, img->text, 0);
@@ -819,6 +842,8 @@ void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg
         return;
     }
     g = GetGrid(img, row);
+    /* 端末が画素で描けるなら、ここで描いた半分のブロックは、見えている範囲を画素の画像に差し替える */
+    place = TuiGraphics_Place(img, row, d, x, y, g->w, g->h, rev ? fg : bg);
     for (j = 0; j < g->h; j++) {
         if (d->oy + y + j < d->y0 || d->oy + y + j >= d->y1) {
             continue;
@@ -854,12 +879,19 @@ void TuiImage_Draw(TuiImage *img, int row, Draw *d, int x, int y, int fg, int bg
             }
         }
     }
+    /* 描き終えてから、画像のセルだと印を付ける(描くと印が消える) */
+    for (j = 0; place && j < g->h; j++) {
+        for (i = 0; i < g->w; i++) {
+            TuiGraphics_Own(place, d, x + i, y + j,
+                            g->c[2 * (j * g->w + i)] != CLEAR || g->c[2 * (j * g->w + i) + 1] != CLEAR);
+        }
+    }
 }
 
 Compound TuiImage_Compound(TuiImage *img, int row, const char *how, int tw, int th)
 {
     Compound c;
-    int gap = tw > 0;                  /* 画像と文字の間は1文字空ける */
+    int gap = tw > 0; /* 画像と文字の間は1文字空ける */
     memset(&c, 0, sizeof c);
     c.text = 1;
     c.w = tw;
@@ -1180,7 +1212,7 @@ static int PhotoData(Tcl_Interp *interp, TuiImage *m, int objc, Tcl_Obj *const o
     if (*a.format) {
         res = TuiImgFile_Encode(interp, &px, a.format);
     } else {
-        Tcl_DString all;   /* 文字列としてもTkと同じになるよう、直接組み立てる */
+        Tcl_DString all; /* 文字列としてもTkと同じになるよう、直接組み立てる */
         Tcl_DStringInit(&all);
         for (y = 0; y < px.h && px.w > 0; y++) {
             Tcl_DString row;
@@ -1196,7 +1228,7 @@ static int PhotoData(Tcl_Interp *interp, TuiImage *m, int objc, Tcl_Obj *const o
         }
         res = Tcl_NewStringObj(Tcl_DStringValue(&all), Tcl_DStringLength(&all));
         Tcl_DStringFree(&all);
-        Tcl_ListObjLength(NULL, res, &n);   /* リストとしても扱えるようにする */
+        Tcl_ListObjLength(NULL, res, &n); /* リストとしても扱えるようにする */
     }
     ckfree((char *)px.p);
     if (!res) {
@@ -1491,7 +1523,7 @@ static int Create(Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
         Error(interp, Tcl_ObjPrintf("value for \"%s\" missing", Tcl_GetString(objv[i])));
     } else if (objc == i || TuiSet_Configure(interp, &m->set, objc - i, objv + i, bitmap ? BitmapApplied : PhotoApplied,
                                              m, &changed) == TCL_OK) {
-        Changed(m, 1);   /* 同じ名前を待っていたウィジェットに知らせる */
+        Changed(m, 1); /* 同じ名前を待っていたウィジェットに知らせる */
         Tcl_SetObjResult(interp, Tcl_NewStringObj(name, -1));
         return TCL_OK;
     }

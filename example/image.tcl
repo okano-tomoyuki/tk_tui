@@ -36,7 +36,13 @@ proc zoom {step} {
 }
 
 proc showStatus {} {
-    .bar.size configure -text "[image width photo]x[image height photo] px  1 cell = ${::cell}x[expr {2 * $::cell}] px"
+    set text "[image width photo]x[image height photo] px  1 cell = ${::cell}x[expr {2 * $::cell}] px"
+    if {$::tui} {
+        # sixel: the terminal draws the pixels. Otherwise the image is drawn with half blocks
+        set g [tuitk::graphics]
+        append text "  [expr {[dict get $g protocol] eq "sixel" ? "sixel" : "blocks: [dict get $g reason]"}]"
+    }
+    .bar.size configure -text $text
 }
 
 if {[llength $argv]} {image create photo photo -file [lindex $argv 0]} else {image create photo photo; drawSample photo}
@@ -67,3 +73,5 @@ bind . <plus> {zoom -1}
 bind . <minus> {zoom 1}
 focus .bar.in
 showStatus
+update
+showStatus   ;# the terminal is checked when the screen opens

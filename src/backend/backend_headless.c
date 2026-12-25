@@ -68,5 +68,21 @@ static void Put(int x, int y, const TuiCell *cells, int n)
     (void)n;
 }
 
-const TuiBackend tuiHeadlessBackend = {"headless", 0,    Start, Stop, Size, Put,  Flush,
-                                       Poll,       Beep, NULL,  NULL, NULL, NULL, NULL};
+/* 画素の画像は、TUITK_GRAPHICS=sixelのときだけ描く(テスト用)。送ったものはtuitk::graphics sentで見る */
+static int Graphics(int *cw, int *ch)
+{
+    (void)cw;
+    (void)ch;
+    return 0;
+}
+
+static void Image(int x, int y, const char *data, size_t n)
+{
+    (void)x;
+    (void)y;
+    (void)data;
+    (void)n;
+}
+
+const TuiBackend tuiHeadlessBackend = {"headless", 0,    Start, Stop, Size, Put,  Flush,    Poll,
+                                       Beep,       NULL, NULL,  NULL, NULL, NULL, Graphics, Image};

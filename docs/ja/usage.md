@@ -181,6 +181,26 @@ button .b -image save
 
 形式は、`image create photo`がPNG、GIF、PPM/PGM、`image create bitmap`がXBMです。
 
+### sixelに対応する端末では細かく描く
+
+sixelで画素を描ける端末(Windows Terminal 1.22以降、`terminal.integrated.enableImages`を有効にしたVS Codeの端末、
+xterm、foot、WezTerm、mlterm、Konsoleなど)では、photoの画像を1文字2色ではなく、画像の画素のまま描きます。占める
+セルは今までと同じなので、配置は変わりません。画像は、画面を開くときに端末に尋ねた1セルのピクセル数に合わせて
+広げたり縮めたりします。
+
+窓やメニューが画像の一部を隠すときは、見えている長方形の範囲だけを画素で描きます。見えている部分が長方形に
+ならなければ、その画像はセルで描きます。bitmapの画像、`tuitk::imagetext`を指定した画像、画面の最後の行にかかる
+部分も、セルで描きます。
+
+画素で描いているかと、描いていないときの理由は`tuitk::graphics`で分かります。
+
+```tcl
+tuitk::graphics    ;# protocol sixel cell {10 20} reason {}
+```
+
+`TUITK_GRAPHICS=off`でいつもセルで描き、`TUITK_GRAPHICS=sixel`で、対応を知らせない端末でもsixelを使います。
+端末が1セルのピクセル数を知らせないときは、`TUITK_CELL_PIXELS`(例: `10x20`)で指定します。
+
 ## ピクセルで書かれたスクリプト
 
 大きさや位置の数値は、既定では文字数です(`-width 30`の`frame`は30桁)。ウィンドウ用にピクセルで書かれたスクリプトを
@@ -228,6 +248,8 @@ Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/hello.c](
 | `TUITK_TITLE` | `off` | 端末やコンソールの窓の題名を変えない |
 | `TUITK_MAX_FPS` | 数 | 画面を送る毎秒の回数の上限(既定は60、`0`で上限なし) |
 | `TUITK_OUTPUT` | `pass` | 画面を使っている間も、標準出力と標準エラー出力を直接書く |
+| `TUITK_GRAPHICS` | `auto` `sixel` `off` | sixelに対応する端末で、photoの画像を画素で描く(既定は`auto`) |
+| `TUITK_CELL_PIXELS` | `幅x高さ` | 端末が知らせないときの、1セルのピクセル数 |
 | `TUITK_ATTACH` | `on`、名前 | 別の端末からつなげるようにする(`--allow-attach`と同じ) |
 | `TUITK_ATTACH_AUTH` | `generate` `none` | つなぐときのパスワードの決め方([別の端末からつなぐ](#別の端末からつなぐ)) |
 | `TUITK_ATTACH_PASSWORD` | 文字列 | つなぐときのパスワード(プログラムとつなぐ側の両方で使う) |

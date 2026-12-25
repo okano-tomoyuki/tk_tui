@@ -191,6 +191,27 @@ button .b -image save
 
 Supported formats: PNG, GIF and PPM/PGM for `image create photo`, XBM for `image create bitmap`.
 
+### Sharper images in terminals with sixel
+
+In terminals that can draw pixels with sixel (Windows Terminal 1.22 or later, the VS Code terminal with
+`terminal.integrated.enableImages`, xterm, foot, WezTerm, mlterm, Konsole and others), photo images are drawn with
+their own pixels instead of two colors per cell. They take the same cells as before, so the layout does not change;
+the image is scaled to the size of a cell in pixels, which tuitk asks the terminal for when the screen opens.
+
+Where a window or a menu covers part of an image, only the rectangle left visible is drawn with pixels; if what is left
+is not a rectangle, that image is drawn with cells. Bitmap images, images with `tuitk::imagetext`, and images on the
+last line of the screen are drawn with cells too.
+
+`tuitk::graphics` tells whether pixels are used, and why not if they are not:
+
+```tcl
+tuitk::graphics    ;# protocol sixel cell {10 20} reason {}
+```
+
+Set `TUITK_GRAPHICS=off` to always draw with cells, or `TUITK_GRAPHICS=sixel` to use sixel in a terminal that
+does not report it. If the terminal does not tell the size of a cell in pixels, give it with
+`TUITK_CELL_PIXELS` (for example `10x20`).
+
 ## Scripts written in pixels
 
 Sizes and positions are in characters by default (a `frame` with `-width 30` is 30 columns wide). To run a script
@@ -239,6 +260,8 @@ tuitk (plus libm on Linux) instead of libtk.
 | `TUITK_TITLE` | `off` | Do not change the title of the terminal or the console window |
 | `TUITK_MAX_FPS` | number | Maximum screen updates per second (default 60, `0` for no limit) |
 | `TUITK_OUTPUT` | `pass` | Write standard output and standard error directly while the screen is in use |
+| `TUITK_GRAPHICS` | `auto` `sixel` `off` | Draw photo images with pixels in terminals that support sixel (default `auto`) |
+| `TUITK_CELL_PIXELS` | `WxH` | Size of a cell in pixels, when the terminal does not tell it |
 | `TUITK_ATTACH` | `on`, a name | Let you attach from another terminal, like `--allow-attach` |
 | `TUITK_ATTACH_AUTH` | `generate` `none` | How to choose the attach password (see [Attaching](#attaching-from-another-terminal)) |
 | `TUITK_ATTACH_PASSWORD` | text | The attach password, for the program and the client |
