@@ -22,6 +22,8 @@ If pkg-config knows Tcl under a different name, specify it, as in `make TCL_PC=t
 
 - `make test` runs the Tcl tests with the headless backend (`TUITK_BACKEND=headless`, `TUITK_SIZE=80x24`).
 - `make SAN=1 test` runs them with AddressSanitizer and UndefinedBehaviorSanitizer.
+- `make CC=clang BUILD=build/make-clang test` builds and runs them with clang. CI does this too, and builds with CMake,
+  both with `-Werror`.
 - `make python-test` tests the Python package and the designer.
 - `test/compare` compares layouts with real Tk.
 

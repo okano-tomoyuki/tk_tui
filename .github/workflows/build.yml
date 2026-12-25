@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Ubuntuで、Tclのテスト(サニタイザ付きも)、Pythonのテスト、書式の確認をし、sdistを作る。
+  # Ubuntuで、Tclのテスト(サニタイザ付き、clang、CMakeでのビルドも)、Pythonのテスト、書式の確認をし、sdistを作る。
   test:
     runs-on: ubuntu-24.04
     steps:
@@ -22,13 +22,23 @@ jobs:
       - name: 依存を入れる
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk
+          sudo apt-get install -y -q build-essential pkg-config tcl-dev python3-tk clang cmake
 
       - name: Tclのテスト
         run: .github/run-and-annotate.sh "Tclのテスト" make test
 
       - name: Tclのテスト(AddressSanitizer・UndefinedBehaviorSanitizer)
         run: .github/run-and-annotate.sh "Tclのテスト(サニタイザ)" make SAN=1 test
+
+      # gccと違う警告を拾うため、clangでも作る。警告はエラーにする
+      - name: Tclのテスト(clang)
+        run: .github/run-and-annotate.sh "Tclのテスト(clang)" make CC=clang BUILD=build/make-clang CFLAGS="-O2 -g -Werror" test
+
+      # docs/development.mdで案内しているCMakeでのビルドが壊れていないことを確かめる
+      - name: CMakeでのビルドとテスト
+        run: |
+          .github/run-and-annotate.sh "CMakeでのビルド" sh -c 'cmake -S . -B build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-Werror && cmake --build build/cmake -j4'
+          .github/run-and-annotate.sh "CMakeでのテスト" ctest --test-dir build/cmake -j4 --output-on-failure
 
       - name: Pythonのテスト
         run: .github/run-and-annotate.sh "Pythonのテスト" make python-test PYTHON=/usr/bin/python3

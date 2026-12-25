@@ -12,7 +12,8 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 
-find_package(TCL REQUIRED)
+# REQUIREDにすると、FindTCLはTkのヘッダ(tk.h)まで求める。tuitkはTkの代わりなので、Tclだけを確かめる。
+find_package(TCL)
 if(NOT TCL_LIBRARY OR NOT TCL_INCLUDE_PATH)
     message(FATAL_ERROR "The Tcl development files were not found (tcl-dev / mingw-w64-x86_64-tcl)")
 endif()

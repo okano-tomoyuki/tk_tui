@@ -22,6 +22,8 @@ pkg-configでのTclの名前が違う環境では、`make TCL_PC=tcl86`のよう
 
 - `make test`は、Tclのテストを画面を持たないバックエンドで実行します(`TUITK_BACKEND=headless`、`TUITK_SIZE=80x24`)。
 - `make SAN=1 test`は、AddressSanitizerとUndefinedBehaviorSanitizer付きで実行します。
+- `make CC=clang BUILD=build/make-clang test`は、clangでビルドして実行します。CIでは、これとCMakeでのビルドを、
+  どちらも`-Werror`付きで行います。
 - `make python-test`は、Pythonのパッケージとデザイナーをテストします。
 - `test/compare`で、本物のTkと配置を比べます。
 
