@@ -312,6 +312,62 @@ class Console(unittest.TestCase):
             RuntimeError: standard input is not available in the console (the terminal is used by the screen)
             """))
 
+    def test_attach(self):
+        # 待ち受けるプログラムが、別のスレッドからつなぐ側(python -m tuitkinter --attach)を動かす
+        name = "pyattach-%d" % os.getpid()
+        rc, out, err = run("""
+            import os, subprocess, sys, threading, tkinter as tk
+            r = tk.Tk()
+            value = 20
+            done = []
+            def client():
+                env = dict(os.environ, TUITK_ATTACH_PASSWORD="secret")
+                env.pop("TUITK_ATTACH", None)
+                p = subprocess.run([sys.executable, "-m", "tuitkinter", "--attach", sys.argv[1]],
+                                   input="value + 1\\nvalue = 2; print('printed')\\ndef f(x):\\n    return x * value\\n\\nf(5)\\n",
+                                   capture_output=True, encoding="utf-8", env=env, timeout=30)
+                done.append(p)
+            threading.Thread(target=client).start()
+            def check():
+                if not done:
+                    r.after(50, check)
+                    return
+                p = done[0]
+                print(p.returncode, repr(p.stdout.replace("\\r\\n", "\\n")), repr(p.stderr), value)
+                r.destroy()
+            check()
+            r.mainloop()
+            """, name, module=["--allow-attach=" + name], TUITK_ATTACH_PASSWORD="secret")
+        self.assertEqual((rc, out), (0, "0 '21\\nprinted\\n10\\n' '' 2\n"), err)
+
+    def test_detach(self):
+        # つないだ側のexit()、quit()、sys.exit()は切るだけで、つないだ先は動き続ける。数は終了コードになる
+        name = "pydetach-%d" % os.getpid()
+        rc, out, err = run("""
+            import builtins, os, subprocess, sys, threading, tkinter as tk
+            r = tk.Tk()
+            done = []
+            def client():
+                env = dict(os.environ, TUITK_ATTACH_PASSWORD="secret")
+                env.pop("TUITK_ATTACH", None)
+                for source in ("print('bye'); exit(3)\\n1\\n", "quit\\n", "import sys\\nsys.exit(4)\\n",
+                               "try:\\n    detach()\\nexcept SystemExit:\\n    pass\\n\\n"):
+                    p = subprocess.run([sys.executable, "-m", "tuitkinter", "--attach", sys.argv[1]], input=source,
+                                       capture_output=True, encoding="utf-8", env=env, timeout=30)
+                    done.append((p.returncode, p.stdout.replace("\\r\\n", "\\n")))
+                done.append(None)
+            threading.Thread(target=client).start()
+            def check():
+                if None not in done:
+                    r.after(50, check)
+                    return
+                print(done[:-1], type(builtins.exit).__name__, hasattr(builtins, "detach"))
+                r.destroy()
+            check()
+            r.mainloop()
+            """, name, module=["--allow-attach=" + name], TUITK_ATTACH_PASSWORD="secret")
+        self.assertEqual((rc, out), (0, "[(3, 'bye\\n'), (0, ''), (4, ''), (0, '')] Quitter False\n"), err)
+
     def test_help(self):
         rc, out, err = run("", module=["--help"])
         self.assertEqual((rc, out.splitlines()[0][:26]), (0, "usage: python -m tuitkinte"), err)

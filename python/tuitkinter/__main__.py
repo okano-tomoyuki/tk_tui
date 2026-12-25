@@ -11,7 +11,8 @@ import types
 from . import _console, _loader
 
 USAGE = """\
-usage: python -m tuitkinter [--pixels WxH] [--root STATE] [--console] [-m module | file.py] [args ...]
+usage: python -m tuitkinter [--pixels WxH] [--root STATE] [--console] [--allow-attach[=NAME]]
+                            [-m module | file.py] [args ...]
 
 Run an unmodified tkinter program in the terminal. Without a program, open an empty
 window and a Python console.
@@ -20,7 +21,15 @@ window and a Python console.
                  Use it for programs that specify sizes in pixels.
   --root STATE   how to show the main window: normal (default), zoomed
                  (fill the terminal) or fullscreen (no frame or title).
-  --console      F12 opens and closes a Python console in the running program."""
+  --console      F12 opens and closes a Python console in the running program.
+  --allow-attach[=NAME]
+                 let you attach to the running program from another terminal
+                 (also TUITK_ATTACH). Needs TUITK_ATTACH_PASSWORD or
+                 TUITK_ATTACH_PASSWORD_FILE, or TUITK_ATTACH_AUTH=generate|none.
+
+       python -m tuitkinter --attach [NAME]
+
+  Attach to a running program and run Python in it."""
 
 
 def fail(message):
@@ -51,6 +60,11 @@ def main():
         if option == "--console" and not equal:
             console = True
             continue
+        if option == "--allow-attach":
+            _loader.attach = value if equal else "on"
+            continue
+        if option == "--attach" and not equal:
+            return _console.attach_client(args[0] if args else "")
         if option not in ("--pixels", "--root"):
             return fail("unknown option " + option)
         if not equal:

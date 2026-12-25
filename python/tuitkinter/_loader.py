@@ -68,6 +68,8 @@ def pixelcell(width=None, height=None):
 # python -m tuitkinter --root で指定した、最初の窓の状態(normal、zoomed、fullscreen)。Noneなら環境変数TUITK_ROOTに従う
 root_state = None
 load_hooks = []     # Tkを読み込むたびに、Tclのインタプリタを渡して呼ぶ(testingが使う)
+# 別の端末からつなげるようにするか(--allow-attach、環境変数TUITK_ATTACH)。onか名前。Noneならしない
+attach = os.environ.get("TUITK_ATTACH") or None
 
 
 def _load_tk(tk):
@@ -83,6 +85,22 @@ def _load_tk(tk):
     tk.call("trace", "add", "command", ".", "delete", _QUIT)
     for hook in list(load_hooks):
         hook(tk)
+    if attach:
+        _start_attach(tk)
+
+
+def _start_attach(tk):
+    """最初のTkで、別の端末からつなげるようにする。評価はPythonで、__main__の名前空間で行う。"""
+    global attach
+    from . import _console
+    name, attach = attach, None   # 2つ目のTk()では待ち受けない
+    password = os.environ.get("TUITK_ATTACH_PASSWORD", "")
+    path = os.environ.get("TUITK_ATTACH_PASSWORD_FILE", "")
+    if not password and path:
+        with open(path, encoding="utf-8") as f:
+            password = f.readline().rstrip("\r\n")
+    _console.install(tk)
+    tk.call("::tuitk::attach::Start", name, os.environ.get("TUITK_ATTACH_AUTH", ""), password)
 
 
 _shim = types.ModuleType("_tkinter", _tkinter.__doc__)

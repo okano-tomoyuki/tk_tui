@@ -83,28 +83,39 @@ static void Layout(App *app, int sw, Win **items, int n, int *x0, int *x1)
     (void)app;
 }
 
+/* 右端に出す、tuitk::attachの知らせの幅(ASCIIだけ) */
+static int NoteWidth(App *app, int sw)
+{
+    int w = (int)strlen(app->attachNote);
+    return w < sw ? w : sw;
+}
+
 void TuiTaskbar_Draw(App *app, int sw, int sh)
 {
     Win *items[MAX_ITEMS];
-    int x0[MAX_ITEMS], x1[MAX_ITEMS], n, i;
+    int x0[MAX_ITEMS], x1[MAX_ITEMS], n, i, nw = NoteWidth(app, sw);
     Draw d;
-    if (sh < 2 || !TuiTaskbar_Shown(app)) {
-        return;
-    }
     d.ox = 0;
     d.oy = sh - 1;
     d.x0 = 0;
     d.y0 = sh - 1;
     d.x1 = sw;
     d.y1 = sh;
-    TuiDraw_Fill(&d, 0, 0, sw, 1, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, TUI_REVERSE);
+    if (nw > 0) {
+        /* つないでいることは、タスクバーを出していなくても、画面の右下に必ず出す */
+        TuiDraw_Text(&d, sw - nw, 0, app->attachNote, nw, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, TUI_REVERSE | TUI_BOLD);
+    }
+    if (sh < 2 || !TuiTaskbar_Shown(app)) {
+        return;
+    }
+    TuiDraw_Fill(&d, 0, 0, sw - nw, 1, TUI_DEFAULT_COLOR, TUI_DEFAULT_COLOR, TUI_REVERSE);
     n = Items(app, items);
-    Layout(app, sw, items, n, x0, x1);
+    Layout(app, sw - nw, items, n, x0, x1);
     for (i = 0; i < n; i++) {
         Draw c = d;
         const char *t = Title(items[i]);
         int attr = items[i] == app->activeTop ? TUI_BOLD : items[i]->top->iconic ? TUI_REVERSE | TUI_DIM : TUI_REVERSE;
-        if (x0[i] >= sw) {
+        if (x0[i] >= sw - nw) {
             break;
         }
         c.x1 = x1[i] - 1 > x0[i] + 1 ? x1[i] - 1 : x0[i] + 1;
@@ -119,6 +130,7 @@ void TuiTaskbar_Click(App *app, int x)
     Win *items[MAX_ITEMS];
     int x0[MAX_ITEMS], x1[MAX_ITEMS], n, i, sw, sh;
     TuiScreen_Size(&sw, &sh);
+    sw -= NoteWidth(app, sw);
     n = Items(app, items);
     Layout(app, sw, items, n, x0, x1);
     for (i = 0; i < n; i++) {

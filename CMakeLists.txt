@@ -28,6 +28,7 @@ endif()
 
 add_library(tuitk
     src/tuitk_app.c
+    src/tuitk_attach.c
     src/tuitk_bind.c
     src/tuitk_draw.c
     src/tuitk_event.c
@@ -67,6 +68,7 @@ add_library(tuitk
     src/backend/vtin.c
     src/backend/vtout.c
     src/platform/platform_${TUITK_PLATFORM}.c
+    src/platform/ipc_${TUITK_PLATFORM}.c
 )
 target_include_directories(tuitk
     PUBLIC
@@ -74,7 +76,9 @@ target_include_directories(tuitk
         ${TCL_INCLUDE_PATH}
 )
 target_link_libraries(tuitk PUBLIC ${TCL_LIBRARY})
-if(NOT WIN32)
+if(WIN32)
+    target_link_libraries(tuitk PRIVATE advapi32)
+else()
     target_link_libraries(tuitk PRIVATE m)
 endif()
 if(BUILD_SHARED_LIBS)
