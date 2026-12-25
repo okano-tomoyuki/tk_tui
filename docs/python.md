@@ -71,6 +71,8 @@ TUITK_ATTACH_PASSWORD=secret python3 -m tuitkinter --allow-attach=demo app.py  #
 python3 -m tuitkinter --attach demo                                            # in another
 ```
 
+![Attaching to a running tkinter program from another terminal](images/attach.gif)
+
 ## Replacing the import
 
 To switch in the program itself, replace the import:

@@ -84,4 +84,5 @@ class App(tk.Tk):
         self.detail.set(" / ".join(", ".join(map(str, self.list.item(i, "values"))) for i in self.list.selection()))
 
 
-App().mainloop()
+app = App()
+app.mainloop()

@@ -43,7 +43,7 @@ After editing `library/tuitk.tcl` (standard bindings and dialogs), run `tools/em
 ## Animated images in the documentation
 
 The GIFs in `docs/images` are recorded from the scripts in `docs/tapes` with [vhs](https://github.com/charmbracelet/vhs),
-which also needs ttyd and ffmpeg. After changing an example, record them again from the repository root:
+which also needs ttyd and ffmpeg (and tmux for `attach.tape`). After changing an example, record them again from the repository root:
 
 ```sh
 make demo-gifs

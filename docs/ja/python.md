@@ -71,6 +71,8 @@ TUITK_ATTACH_PASSWORD=secret python3 -m tuitkinter --allow-attach=demo app.py  #
 python3 -m tuitkinter --attach demo                                            # 別の端末で
 ```
 
+![動いているtkinterのプログラムに、別の端末からつなぐ](../images/attach.gif)
+
 ## importの置き換え
 
 プログラムの側で切り替えるときは、`import`を置き換えます。

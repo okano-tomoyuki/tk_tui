@@ -43,7 +43,7 @@ Cのソースの書式は`.clang-format`で決めています。clang-formatの�
 ## 文書のGIF
 
 `docs/images`のGIFは、`docs/tapes`の台本から[vhs](https://github.com/charmbracelet/vhs)で撮っています
-(ttydとffmpegも要ります)。exampleを変えたら、リポジトリの最上位で撮り直します。
+(ttydとffmpeg、`attach.tape`にはtmuxも要ります)。exampleを変えたら、リポジトリの最上位で撮り直します。
 
 ```sh
 make demo-gifs

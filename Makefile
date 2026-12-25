@@ -100,7 +100,7 @@ python-test: python
 wheel: python
 	$(PYTHON) python/build_backend.py dist
 
-# 文書のGIF(docs/images)を、docs/tapesの台本からvhsで撮り直す。vhs、ttyd、ffmpegが要る
+# 文書のGIF(docs/images)を、docs/tapesの台本からvhsで撮り直す。vhs、ttyd、ffmpeg(attach.tapeにはtmuxも)が要る
 demo-gifs: all python
 	for t in docs/tapes/*.tape; do vhs $$t || exit 1; done
 
