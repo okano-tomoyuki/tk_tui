@@ -212,6 +212,9 @@ Set `TUITK_GRAPHICS=off` to always draw with cells, or `TUITK_GRAPHICS=sixel` to
 does not report it. If the terminal does not tell the size of a cell in pixels, give it with
 `TUITK_CELL_PIXELS` (for example `10x20`).
 
+On Windows, a program in mintty (the MSYS2 and Git Bash terminals) reaches it through ConPTY or winpty, which do not
+pass sixel on, so images are drawn with cells there. Windows Terminal and the Command Prompt show the pixels.
+
 ## Scripts written in pixels
 
 Sizes and positions are in characters by default (a `frame` with `-width 30` is 30 columns wide). To run a script

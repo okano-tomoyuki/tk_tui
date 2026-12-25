@@ -201,6 +201,9 @@ tuitk::graphics    ;# protocol sixel cell {10 20} reason {}
 `TUITK_GRAPHICS=off`でいつもセルで描き、`TUITK_GRAPHICS=sixel`で、対応を知らせない端末でもsixelを使います。
 端末が1セルのピクセル数を知らせないときは、`TUITK_CELL_PIXELS`(例: `10x20`)で指定します。
 
+Windowsのmintty(MSYS2やGit Bashの端末)では、プログラムの出力はConPTYかwinptyを通って届き、sixelは途中で
+落とされるので、画像はセルで描きます。Windows Terminalやコマンドプロンプトでは画素で描きます。
+
 ## ピクセルで書かれたスクリプト
 
 大きさや位置の数値は、既定では文字数です(`-width 30`の`frame`は30桁)。ウィンドウ用にピクセルで書かれたスクリプトを
