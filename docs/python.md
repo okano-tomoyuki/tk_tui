@@ -23,9 +23,11 @@ There is one wheel per platform, regardless of the Python version:
 | Platform | Package |
 |---|---|
 | Linux x86_64, ARM64 (glibc 2.17 or later: almost every distribution in use today) | wheel |
+| Linux 32-bit ARM, armv7l (glibc 2.28 or later: Raspberry Pi OS, Debian 10 and later, and so on) | wheel |
+| Linux x86_64, ARM64, armv7l with musl 1.2 or later (Alpine Linux 3.13 and later, and so on) | wheel |
 | Windows x64 (the python.org Python) | wheel |
 | macOS 11 or later, Apple Silicon | wheel |
-| Others (MSYS2's Python, musl-based Linux and so on) | built from the sdist by pip |
+| Others (MSYS2's Python and so on) | built from the sdist by pip |
 
 Building from the sdist needs a C compiler, make, pkg-config and the Tcl development files
 (Debian/Ubuntu: `sudo apt install build-essential pkg-config tcl-dev`;

@@ -55,8 +55,19 @@ def _linux_tag(library, platform):
         return platform
     versions = [(int(a), int(b)) for a, b in re.findall(r"\(?GLIBC_(\d+)\.(\d+)", out)]
     if not versions:         # muslなど
-        return platform
+        musl = _musl_version()
+        return "musllinux_%d_%d_%s" % (*musl, platform.partition("_")[2]) if musl else platform
     return "manylinux_%d_%d_%s" % (*max(max(versions), (2, 17)), platform.partition("_")[2])
+
+
+def _musl_version():
+    """muslの版(1, 2のような組)。muslでなければNone。muslのlddは、引数なしで動かすと版を出す。"""
+    try:
+        p = subprocess.run(["ldd"], capture_output=True, text=True)
+    except OSError:
+        return None
+    found = re.search(r"^musl libc.*\n\s*Version (\d+)\.(\d+)", p.stdout + p.stderr, re.M)
+    return (int(found.group(1)), int(found.group(2))) if found else None
 
 
 def _mac_tag(library):

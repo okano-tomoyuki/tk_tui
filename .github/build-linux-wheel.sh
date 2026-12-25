@@ -1,10 +1,18 @@
 #!/bin/bash
-# manylinuxのコンテナの中で、Linuxのwheelをdist/に作る。build.ymlから、リポジトリを/ioに置いて呼ぶ。
+# manylinuxかmusllinuxのコンテナの中で、Linuxのwheelをdist/に作る。build.ymlから、リポジトリを/ioに置いて呼ぶ。
 #   docker run --rm -v "$PWD:/io" -w /io quay.io/pypa/manylinux_2_28_x86_64 .github/build-linux-wheel.sh
-# AlmaLinux 8のtcl-develはTcl 8.6(manylinux2014のCentOS 7は8.5なので使えない)。
+# コンテナによってパッケージの道具が違う。manylinux_2_28(AlmaLinux 8)はdnf、manylinux_2_31(Ubuntu 20.04、armv7l)は
+# apt、musllinux(Alpine)はapk。どれもTcl 8.6が入る(manylinux2014のCentOS 7は8.5なので使えない)。
 set -euo pipefail
 
-dnf install -y -q tcl-devel
+if command -v dnf >/dev/null; then
+    dnf install -y -q tcl-devel
+elif command -v apk >/dev/null; then
+    apk add -q tcl-dev
+else
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tcl-dev >/dev/null
+fi
 PYTHON=/opt/python/cp312-cp312/bin/python
 make wheel PYTHON="$PYTHON"
 

@@ -75,8 +75,8 @@ jobs:
       - name: 配布物を確かめる
         run: |
           ls -l dist
-          # wheel 4つ(Linux x86_64・aarch64、win_amd64、macOS arm64)とsdist 1つ
-          [ "$(ls dist/*.whl | wc -l)" -eq 4 ] && [ "$(ls dist/*.tar.gz | wc -l)" -eq 1 ]
+          # wheel 8つ(Linuxのglibcとmuslのx86_64・aarch64・armv7l、win_amd64、macOS arm64)とsdist 1つ
+          [ "$(ls dist/*.whl | wc -l)" -eq 8 ] && [ "$(ls dist/*.tar.gz | wc -l)" -eq 1 ]
 
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:

@@ -7,6 +7,11 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+### Added
+
+- Wheels for musl-based Linux (Alpine Linux and others) on x86_64, ARM64 and armv7l, and for 32-bit ARM (armv7l)
+  with glibc (Raspberry Pi OS and others). These no longer need a C compiler to install
+
 ## [0.2.0] - 2026-12-26
 
 ### Added
