@@ -847,7 +847,7 @@ static char *VarTrace(ClientData cd, Tcl_Interp *interp, const char *n1, const c
     const char *val;
     TUI_UNUSED(n1);
     TUI_UNUSED(n2);
-    if (flags & TCL_INTERP_DESTROYED) {
+    if (Tcl_InterpDeleted(interp)) { /* TCL_INTERP_DESTROYEDはTcl 9で無くなった */
         return NULL;
     }
     if (flags & TCL_TRACE_UNSETS) {
@@ -1240,8 +1240,9 @@ int Tuitk_Init(Tcl_Interp *interp)
     int i, code;
 
 #ifdef USE_TCL_STUBS
-    /* Tclのloadコマンドで読み込まれたとき。呼び出し側のTclを使う。 */
-    if (!Tcl_InitStubs(interp, "8.6", 0)) {
+    /* Tclのloadコマンドで読み込まれたとき。呼び出し側のTclを使う。"8.6-"は8.6以降(9も)の意味。
+     * ただし、8.6のヘッダで作ったものは9で、9のヘッダで作ったものは8.6で読み込めない(スタブの形が違う)。 */
+    if (!Tcl_InitStubs(interp, "8.6-", 0)) {
         return TCL_ERROR;
     }
 #endif
