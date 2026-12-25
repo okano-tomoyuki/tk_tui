@@ -7,6 +7,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
 ### Added
 
 - A console in the screen, like `wish`: `tuish` and `python3 -m tuitkinter` without a script open an empty window and a
@@ -46,5 +48,6 @@ First release.
   Distributed on PyPI as wheels for Linux (x86_64, ARM64) and Windows (x64), and as an sdist for other environments
 - A backend that shows the screen in a browser (`TUITK_BACKEND=web`, prototype)
 
-[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/okano-tomoyuki/tuitk/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/okano-tomoyuki/tuitk/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/okano-tomoyuki/tuitk/releases/tag/v0.1.0
