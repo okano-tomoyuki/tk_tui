@@ -55,6 +55,15 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  # Tcl 9(Debian trixieのコンテナ)でビルドし、Tclのテストを動かす。UbuntuにはまだTcl 9のパッケージが無い。
+  tcl9:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tclのテスト(Tcl 9)
+        run: .github/run-and-annotate.sh "Tclのテスト(Tcl 9)" docker run --rm -e LANG=C.UTF-8 -v "$PWD:/io" -w /io debian:trixie .github/test-tcl9.sh
+
   # manylinuxのコンテナでwheelを作り(auditwheel showで確かめる)、ランナーのPythonに入れてテストする。
   linux:
     strategy:

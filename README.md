@@ -56,7 +56,7 @@ See [Using tuitk from Python](docs/python.md) for details.
 
 ### Tcl/Tk (tuish)
 
-Build from source. You need a C compiler, make, pkg-config and the Tcl 8.6 development files.
+Build from source. You need a C compiler, make, pkg-config and the Tcl development files (Tcl 8.6, or Tcl 9).
 
 ```sh
 sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu

@@ -11,6 +11,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 - Wheels for musl-based Linux (Alpine Linux and others) on x86_64, ARM64 and armv7l, and for 32-bit ARM (armv7l)
   with glibc (Raspberry Pi OS and others). These no longer need a C compiler to install
+- Builds with Tcl 9 as well as Tcl 8.6 (`make TCL_PC=tcl9.0` on Debian). The Python package still needs a Tcl 8.6
+  tkinter for now
 
 ## [0.2.0] - 2026-12-26
 

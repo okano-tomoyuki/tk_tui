@@ -56,7 +56,7 @@ Linux(x86_64、ARM64)、Windows(x64)、macOS(Apple Silicon)にはwheelがあり�
 
 ### Tcl/Tk(tuish)
 
-ソースからビルドします。Cコンパイラ、make、pkg-config、Tcl 8.6の開発用ファイルが必要です。
+ソースからビルドします。Cコンパイラ、make、pkg-config、Tclの開発用ファイル(Tcl 8.6か、Tcl 9)が必要です。
 
 ```sh
 sudo apt install build-essential pkg-config tcl-dev    # Debian/Ubuntu
