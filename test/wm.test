@@ -160,9 +160,11 @@ test tkwait-1.1 {ウィンドウの破棄を待つ} -body {
     winfo exists .t
 } -result 0
 
-test package-1.1 {Tkとして要求できる} -body {
-    list [package require Tk] [expr {$tk_version eq "8.6"}] [tk windowingsystem]
-} -result {8.6.0 1 tui}
+test package-1.1 {Tkとして要求できる。Tcl 8.6では8.6、Tcl 9以降では動いているTclと同じ版を名乗る} -body {
+    set v [expr {[package vsatisfies [info tclversion] 9-] ? [info tclversion] : "8.6"}]
+    list [expr {[package require Tk] eq "$v.0"}] [expr {$tk_version eq $v}] [expr {$tk_patchLevel eq "$v.0"}] \
+        [tk windowingsystem]
+} -cleanup {unset v} -result {1 1 1 tui}
 
 test winfo-2.1 {winfo idとpathnameは対になる} -body {
     frame .f
