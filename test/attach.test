@@ -1,0 +1,110 @@
+# 別の端末から、動いているプログラムにつなぐ(tuitk::attach、tuish --attach)
+
+set attachName tuitktest-[pid]
+
+# tuish --attach を子のプロセスで動かし、inputを標準入力に流す。このプロセスはイベントループを回して
+# 待ち受け側を務める。{終了コード 標準出力と標準エラー}を返す
+proc attachRun {input {password ""} {name ""}} {
+    global attachName
+    if {$name eq ""} {set name $attachName}
+    set saved [array get ::env TUITK_ATTACH_PASSWORD*]
+    array unset ::env TUITK_ATTACH_PASSWORD*
+    if {$password ne ""} {set ::env(TUITK_ATTACH_PASSWORD) $password}
+    set f [open |[list [info nameofexecutable] --attach $name 2>@1] r+]
+    array unset ::env TUITK_ATTACH_PASSWORD*
+    array set ::env $saved
+    fconfigure $f -encoding utf-8 -translation {auto lf} -blocking 0
+    puts -nonewline $f $input
+    flush $f
+    chan close $f write
+    set ::attachOut ""
+    set ::attachDone 0
+    fileevent $f readable [list apply {{f} {
+        append ::attachOut [read $f]
+        if {[eof $f]} {set ::attachDone 1}
+    }} $f]
+    set timer [after 20000 {set ::attachDone timeout}]
+    vwait ::attachDone
+    after cancel $timer
+    fconfigure $f -blocking 1
+    set code 0
+    if {[catch {close $f} msg opts]} {
+        set code [lindex [dict get $opts -errorcode] 2]
+        if {$code eq ""} {set code 1}
+    }
+    # エラーの前に付くプログラムの名前(tuish、tuish.exe、フルパス)は省く
+    list $code [regsub -all -line {^\S*tuish(\.exe)?: } [string trimright $::attachOut \n] ""]
+}
+
+proc attachCleanup {} {
+    tuitk::attach stop
+    foreach v {attachR attachT attachPw attachI attachCode attachLast attachWait} {unset -nocomplain ::$v}
+    cleanupWindows
+}
+
+test attach-1.1 {名前を確かめ、パスワードの決め方が無ければ断る} -body {
+    list [catch {tuitk::attach listen "a b" -password x} m1] $m1 \
+        [catch {tuitk::attach listen .hidden -password x} m2] \
+        [catch {tuitk::attach listen [string repeat a 41] -password x} m3] \
+        [catch {tuitk::attach listen $attachName} m4] [string match "attach needs a password*" $m4] \
+        [tuitk::attach status]
+} -cleanup {attachCleanup} -result {1 {bad name "a b": use 1 to 40 letters, digits, '.', '_' or '-'} 1 1 1 1 {listening 0 name {} attached 0 auth {}}}
+
+test attach-1.2 {待ち受けを始めると一覧に出て、止めると消える。二重には始められない} -body {
+    tuitk::attach listen $attachName -password secret
+    set attachR [list [tuitk::attach status] [expr {$attachName in [tuitk::attach list]}] \
+               [catch {tuitk::attach listen other -password x} m] $m]
+    tuitk::attach stop
+    lappend attachR [tuitk::attach status] [expr {$attachName in [tuitk::attach list]}]
+} -cleanup {attachCleanup} -result [list [list listening 1 name $attachName attached 0 auth password] 1 1 {already accepting attach} {listening 0 name {} attached 0 auth {}} 0]
+
+test attach-1.3 {名前を省くと「アプリの名前-pid」で待ち受ける} -body {
+    set attachStarted [::tuitk::attach::Start on "" secret]
+    list [string match *-[pid] $attachStarted] [dict get [tuitk::attach status] name]
+} -cleanup {attachCleanup; unset -nocomplain attachStarted} -result [list 1 [regsub -all {[^A-Za-z0-9._-]} [string trimleft [tk appname] .] _]-[pid]]
+
+test attach-2.1 {つないだ側の標準入力を順に評価し、結果を返す。エラーがあれば終了コードは1} -body {
+    tuitk::attach listen $attachName -password secret
+    set ::attachValue 1
+    set attachR [attachRun "set ::attachValue 42\nproc twice v \{\nexpr \{\$v * 2\}\n\}\ntwice 4\nputs printed\n" secret]
+    lappend attachR $::attachValue [attachRun "nosuch\nexpr 1+1\n" secret]
+} -cleanup {attachCleanup; unset -nocomplain ::attachValue; rename twice {}} -result {0 {42
+8
+printed} 42 {1 {invalid command name "nosuch"
+2}}}
+
+test attach-2.2 {つないでいる間は画面の右下に出す} -body {
+    tuitk::attach listen $attachName -password secret
+    lassign [attachRun "lindex \[tuitk::screen\] end\n" secret] attachCode attachLast
+    # 切れたことに待ち受け側が気づくまで(Windowsでは一定の間隔で確かめる)
+    after 200 {set ::attachWait 1}
+    vwait ::attachWait
+    list $attachCode [string trim $attachLast] [dict get [tuitk::attach status] attached]
+} -cleanup {attachCleanup} -result {0 attached 0}
+
+test attach-2.3 {パスワードが違えば1秒待たせて断る。待ち受けていない名前には、つなげない} -body {
+    tuitk::attach listen $attachName -password secret
+    set attachT [clock milliseconds]
+    set attachR [attachRun "expr 1\n" wrong]
+    lappend attachR [expr {[clock milliseconds] - $attachT >= 900}] [tuitk::attach status]
+    tuitk::attach stop
+    lappend attachR [attachRun "expr 1\n" secret]
+} -cleanup {attachCleanup} -result [list 1 {wrong password} 1 [list listening 1 name $attachName attached 0 auth password] [list 1 "no program is accepting attach as \"$attachName\""]]
+
+test attach-2.4 {パスワードなし、自動生成。自動生成したものは画面に出し、つなぐと消す} -body {
+    tuitk::attach listen $attachName -auth none
+    set attachR [attachRun "expr 6*7\n"]
+    tuitk::attach stop
+    tuitk::attach listen $attachName -auth generate
+    update
+    regexp {attach password: ([a-z0-9]+)} [tuitk::screen] -> attachPw
+    lappend attachR [string length $attachPw] [attachRun "expr 1\n" $attachPw]
+    update
+    lappend attachR [string match "*attach password*" [tuitk::screen]]
+} -cleanup {attachCleanup} -result {0 42 12 {0 1} 0}
+
+test attach-2.5 {5回続けて間違えると、正しいパスワードでもしばらく断る} -body {
+    tuitk::attach listen $attachName -password secret
+    for {set attachI 0} {$attachI < 5} {incr attachI} {attachRun "expr 1\n" wrong}
+    attachRun "expr 1\n" secret
+} -cleanup {attachCleanup} -result {1 {too many wrong passwords: try again later}}

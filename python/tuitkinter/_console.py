@@ -70,8 +70,8 @@ def install(tk, namespace=None):
         return ("error" if interp.failed else "ok", out.getvalue(), 0)
 
     tk.createcommand(_COMMAND, evaluate)
-    tk.eval("set ::tuitk::console::evaluator %s; set ::tuitk::console::prompt {>>> }; "
-            "set ::tuitk::console::prompt2 {... }" % _COMMAND)
+    tk.eval("set ::tuitk::console::evaluator %s; set ::tuitk::console::language python; "
+            "set ::tuitk::console::prompt {>>> }; set ::tuitk::console::prompt2 {... }" % _COMMAND)
 
 
 def bind_key():
@@ -80,6 +80,24 @@ def bind_key():
         install(tk)
         tk.call("::tuitk::console::BindKey")
     _loader.load_hooks.append(hook)
+
+
+def attach_client(name):
+    """別の端末で動いているプログラムにつなぐ(python -m tuitkinter --attach)。終了コードを返す。"""
+    _loader.attach = None    # つなぐ側の画面はtuitkで出すが、自分は待ち受けない
+    from . import Tk, TclError
+    root = Tk()
+    try:
+        code = int(root.tk.call("::tuitk::attach::Client", name or ""))
+    except TclError as e:
+        root.destroy()
+        print("tuitkinter: %s" % e, file=sys.stderr)
+        return 1
+    if code >= 0:
+        root.destroy()
+        return code
+    root.mainloop()
+    return 0
 
 
 def interactive():

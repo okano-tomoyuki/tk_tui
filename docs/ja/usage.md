@@ -46,6 +46,41 @@ build/make/tuish --console app.tcl        # 動いているスクリプトで、
 `puts`はコンソールに出ます。端末は画面の操作に使っているので、標準入力を読む(`gets stdin`)とエラーになります。
 スクリプトからは、Tkの`console`コマンド(`console show`、`console hide`、`console title`、`console eval`)も使えます。
 
+## 別の端末からつなぐ
+
+`--allow-attach`を付けて起動したスクリプトには、同じマシンの別の端末からつないで、コンソールと同じようにコマンドを
+実行できます。有効にしない限り、つなげません。
+
+```sh
+TUITK_ATTACH_PASSWORD=secret build/make/tuish --allow-attach=demo app.tcl   # 一方の端末で
+build/make/tuish --attach demo                                              # 別の端末で。パスワードを尋ねる
+echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
+```
+
+端末から`--attach`を使うと、コマンドをつないだ先で実行するコンソールが開きます。標準入力がパイプやファイルなら、
+1行ずつ(続きが要るコマンドはまとまるまで)順に実行して結果を書き、失敗したコマンドがあれば終了コード1で終わります。
+`--attach`で名前を省くと、つなげるプログラムが1つならそれにつなぎ、いくつもあれば一覧を出します。`--allow-attach`で
+名前を省くと、アプリの名前とプロセスID(`app.tcl-12345`)を使います。`TUITK_ATTACH=on`や`TUITK_ATTACH=名前`でも、
+`--allow-attach`と同じになります。
+
+つないでいる間は、画面の右下に`attached`と出ます。同時につなげるのは1つだけです。コマンドはコンソールと同じく
+プログラム自身のイベントの合間に実行するので、`exit`はつないだ先のプログラムを終わらせます。切るときはコンソールを
+閉じます。
+
+つなげるのは、同じマシンの同じユーザーだけです。Linuxでは、ファイルを作らない抽象名前空間のUnixドメインソケットで
+待ち受けます。macOSでは、本人だけが読めるディレクトリのUnixドメインソケットで待ち受けます。Windowsでは、本人だけが
+開けて、ほかのマシンからはつなげない名前付きパイプで待ち受けます。どちらの側も、相手が同じユーザーかを確かめます。
+そのうえでパスワードが要ります。パスワードはコマンドラインでは渡しません。決め方は`TUITK_ATTACH_AUTH`で選びます。
+
+| `TUITK_ATTACH_AUTH` | パスワード |
+|---|---|
+| (指定しない) | `TUITK_ATTACH_PASSWORD`、またはファイル`TUITK_ATTACH_PASSWORD_FILE`の1行目 |
+| `generate` | 新しく作ったもの。つながるまで(長くて2分)プログラムの画面の右下に出す |
+| `none` | パスワードなし。自分のプロセスなら、どれでもつなげる |
+
+つなぐ側は、パスワードを`TUITK_ATTACH_PASSWORD`か`TUITK_ATTACH_PASSWORD_FILE`から読むか、端末で尋ねます。
+パスワードが違うと、1秒待ってから答えます。5回続けて違うと、1分の間はどのクライアントも断ります。
+
 ## 端末
 
 **Linux。** xterm互換の端末(たいていの端末、tmux、Windows Terminalなど)で動きます。色数は自動で判別します。
@@ -188,6 +223,10 @@ Cからは`Tk_Init`の代わりに`Tuitk_Init`を呼びます([example/hello.c](
 | `TUITK_TITLE` | `off` | 端末やコンソールの窓の題名を変えない |
 | `TUITK_MAX_FPS` | 数 | 画面を送る毎秒の回数の上限(既定は60、`0`で上限なし) |
 | `TUITK_OUTPUT` | `pass` | 画面を使っている間も、標準出力と標準エラー出力を直接書く |
+| `TUITK_ATTACH` | `on`、名前 | 別の端末からつなげるようにする(`--allow-attach`と同じ) |
+| `TUITK_ATTACH_AUTH` | `generate` `none` | つなぐときのパスワードの決め方([別の端末からつなぐ](#別の端末からつなぐ)) |
+| `TUITK_ATTACH_PASSWORD` | 文字列 | つなぐときのパスワード(プログラムとつなぐ側の両方で使う) |
+| `TUITK_ATTACH_PASSWORD_FILE` | パス | 1行目がつなぐときのパスワードのファイル |
 | `TUITK_CONSOLE` | `new` | Windows: コンソールでない端末から起動したとき、別のコンソールの窓を開く |
 | `TUITK_BACKEND` | `web` | ブラウザに表示する(試作) |
 | `TUITK_WEB` | `host:port` | ブラウザ表示で待ち受ける場所(既定は`127.0.0.1:8080`) |

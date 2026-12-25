@@ -1225,6 +1225,7 @@ int Tuitk_Init(Tcl_Interp *interp)
                 {"tuitk::close", CloseCmd},
                 {"tuitk::clipboard", ClipboardCmd},
                 {"tuitk::taskbar", TuiTaskbar_Cmd},
+                {"tuitk::attach", TuiAttach_Cmd},
                 {"tuitk::ambiguous", AmbiguousCmd},
                 {"tuitk::imagecell", TuiImageCell_Cmd},
                 {"tuitk::imagetext", TuiImageText_Cmd},

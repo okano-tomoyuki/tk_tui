@@ -34,6 +34,7 @@ ifeq ($(OS),Windows_NT)
   PLATFORM = win32
   SCREEN   = console
   EXE      = .exe
+  SYS_LIBS = -ladvapi32
 else
   PLATFORM = posix
   SCREEN   = ansi
@@ -43,7 +44,7 @@ endif
 SRC = $(wildcard src/*.c) $(wildcard src/widgets/*.c) \
       src/backend/backend_$(SCREEN).c src/backend/backend_headless.c src/backend/backend_web.c \
       src/backend/vtin.c src/backend/vtout.c \
-      src/platform/platform_$(PLATFORM).c
+      src/platform/platform_$(PLATFORM).c src/platform/ipc_$(PLATFORM).c
 OBJ = $(SRC:%.c=$(BUILD)/%.o)
 LIB = $(BUILD)/libtuitk.a
 TUISH = $(BUILD)/tuish$(EXE)
@@ -55,10 +56,10 @@ $(LIB): $(OBJ)
 	$(AR) rcs $@ $^
 
 $(TUISH): $(BUILD)/app/tuish.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) -lm
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(SYS_LIBS) -lm
 
 $(BUILD)/hello$(EXE): $(BUILD)/example/hello.o $(LIB)
-	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) -lm
+	$(CC) $(LDFLAGS) -o $@ $^ $(TCL_LIBS) $(SYS_LIBS) -lm
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(@D)
@@ -109,7 +110,7 @@ sdist:
 
 $(EXT): $(SRC) $(wildcard src/*.h src/*/*.h include/*.h)
 	@mkdir -p $(PY_OUT)
-	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(TCL_LIBDIR) $(EXT_LIBS)
+	$(CC) -shared $(CFLAGS) $(EXT_CFLAGS) -Iinclude $(TCL_CFLAGS) -o $@ $(SRC) $(TCL_LIBDIR) $(EXT_LIBS) $(SYS_LIBS)
 
 # 整形の結果はclang-formatの版で変わるので、版を固定する。pip install clang-format==$(CLANG_FORMAT_VERSION)で入る。
 # 整形しないファイルは.clang-format-ignoreに書く。

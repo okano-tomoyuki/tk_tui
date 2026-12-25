@@ -48,6 +48,43 @@ appears in the console. Reading standard input (`gets stdin`) is an error there,
 screen. Scripts can also use Tk's `console` command (`console show`, `console hide`, `console title`,
 `console eval`).
 
+## Attaching from another terminal
+
+A script started with `--allow-attach` lets you attach to it from another terminal on the same machine and run
+commands in it, as in its console. This is off unless you turn it on.
+
+```sh
+TUITK_ATTACH_PASSWORD=secret build/make/tuish --allow-attach=demo app.tcl   # in one terminal
+build/make/tuish --attach demo                                              # in another: asks for the password
+echo 'set count' | TUITK_ATTACH_PASSWORD=secret build/make/tuish --attach demo
+```
+
+In a terminal, `--attach` opens a console that runs each command in the attached program. With standard input from
+a pipe or a file, it runs each line (or each complete command) in order, writes the results, and exits with status 1
+if any command failed. Without a name, `--attach` picks the only program you can attach to, or lists them. Without a
+name, `--allow-attach` uses the application name and the process id (`app.tcl-12345`). `TUITK_ATTACH=on` or
+`TUITK_ATTACH=name` does the same as `--allow-attach`.
+
+While a client is attached, `attached` is shown at the bottom right of the screen. One client can attach at a time.
+Commands run between the program's own events, like the console's, so `exit` ends the attached program. Close the
+console to detach.
+
+Only the same user on the same machine can connect. On Linux, the program listens on an abstract Unix socket, with
+no file. On macOS, it listens on a Unix socket in a directory only you can read. On Windows, it listens on a named
+pipe that only you can open and that refuses connections from other machines. Both sides check that the other
+belongs to the same user. The password is also needed, and is never given on the command line. Choose it with
+`TUITK_ATTACH_AUTH`:
+
+| `TUITK_ATTACH_AUTH` | Password |
+|---|---|
+| (not set) | `TUITK_ATTACH_PASSWORD`, or the first line of the file `TUITK_ATTACH_PASSWORD_FILE` |
+| `generate` | A new password, shown at the bottom right of the program's screen until a client attaches (at most 2 minutes) |
+| `none` | No password: any of your own processes can attach |
+
+The client reads the password from `TUITK_ATTACH_PASSWORD` or `TUITK_ATTACH_PASSWORD_FILE`, or asks for it in the
+terminal. After a wrong password the program waits a second before answering. After five wrong passwords in a row,
+it refuses every client for a minute.
+
 ## Terminals
 
 **Linux.** tuitk works in xterm-compatible terminals (most terminals, tmux, Windows Terminal and so on). The number of
@@ -197,6 +234,10 @@ tuitk (plus libm on Linux) instead of libtk.
 | `TUITK_TITLE` | `off` | Do not change the title of the terminal or the console window |
 | `TUITK_MAX_FPS` | number | Maximum screen updates per second (default 60, `0` for no limit) |
 | `TUITK_OUTPUT` | `pass` | Write standard output and standard error directly while the screen is in use |
+| `TUITK_ATTACH` | `on`, a name | Let you attach from another terminal, like `--allow-attach` |
+| `TUITK_ATTACH_AUTH` | `generate` `none` | How to choose the attach password (see [Attaching](#attaching-from-another-terminal)) |
+| `TUITK_ATTACH_PASSWORD` | text | The attach password, for the program and the client |
+| `TUITK_ATTACH_PASSWORD_FILE` | path | A file whose first line is the attach password |
 | `TUITK_CONSOLE` | `new` | Windows: open a separate console window when not started from a console |
 | `TUITK_BACKEND` | `web` | Show the screen in a browser (prototype) |
 | `TUITK_WEB` | `host:port` | Address the browser backend listens on (default `127.0.0.1:8080`) |

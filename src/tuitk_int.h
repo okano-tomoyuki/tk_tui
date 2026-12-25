@@ -280,6 +280,7 @@ int TuiStyle_Empty(const char *style); /* 配置が空(null)か */
 void TuiStyle_Init(void);
 void TuiStyle_FreeAll(App *app);
 Tcl_ObjCmdProc TuiStyle_Cmd;
+Tcl_ObjCmdProc TuiAttach_Cmd;
 
 /* ---------------------------------------------------------- ウィジェット */
 
@@ -415,6 +416,7 @@ struct App {
     Win *activeTop;
     Win *focus;
     int unfocused; /* 端末そのものがフォーカスを失っている。この間focusはNULL */
+    char attachNote[96]; /* tuitk::attachの知らせ(つないでいる、自動生成したパスワード)。空なら出さない */
     Win *grab;
     int grabGlobal;
     Win *pressWin; /* ボタンを押したウィンドウ(離すまで入力を独占) */
