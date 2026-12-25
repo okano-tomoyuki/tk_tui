@@ -22,7 +22,11 @@ except ImportError as e:
                       name="_tkinter") from e
 
 PACKAGE = __name__.rpartition(".")[0]
-LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tuitk.dll" if os.name == "nt" else "libtuitk.so")
+# Tclの拡張は、作ったときのTclの主版(8か9)でしか読み込めない(スタブの形が違う)。wheelには両方が入っているので、
+# _tkinterが使うTclに合う方を選ぶ。Tcl 9用は名前に9を付ける(tuitk9.dll、libtuitk9.so)。
+_SUFFIX = "9" if int(_tkinter.TCL_VERSION.split(".")[0]) >= 9 else ""
+LIBRARY = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       ("tuitk%s.dll" if os.name == "nt" else "libtuitk%s.so") % _SUFFIX)
 SUBMODULES = ("constants", "font", "ttk", "messagebox", "simpledialog", "filedialog", "colorchooser",
               "commondialog", "dialog", "scrolledtext", "dnd")
 _QUIT = "_tuitkinter_quit"
@@ -31,7 +35,8 @@ _original = importlib.util.find_spec("tkinter")
 if _original is None:
     raise ImportError("tuitkinter needs the standard tkinter (Debian/Ubuntu: apt install python3-tk)", name="tkinter")
 if not os.path.exists(LIBRARY):
-    raise ImportError("%s is missing" % LIBRARY)
+    raise ImportError("%s is missing (this tuitkinter was built without Tcl %s support)"
+                      % (LIBRARY, _tkinter.TCL_VERSION))
 _lib = ctypes.CDLL(LIBRARY)
 
 

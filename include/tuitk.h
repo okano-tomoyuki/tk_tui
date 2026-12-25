@@ -15,7 +15,8 @@ extern "C" {
 
 #define TUITK_VERSION "0.2.0"
 
-/* 互換対象とするTkのバージョン。package provide Tk と tk_version に使う。 */
+/* 互換対象とするTkのバージョン。Tcl 8.6で動くとき、package provide Tk と tk_version に使う。
+ * Tcl 9以降では、動いているTclと同じ版を名乗る(本物のTkと同じ)。 */
 #define TUITK_TK_VERSION "8.6"
 #define TUITK_TK_PATCH_LEVEL "8.6.0"
 

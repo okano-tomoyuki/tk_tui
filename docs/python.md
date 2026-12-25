@@ -14,7 +14,10 @@ pip install tuitkinter
 
 Requirements:
 
-- Python 3.8 or later with the standard `tkinter` and Tcl/Tk 8.6 (Debian/Ubuntu: `sudo apt install python3-tk`)
+- Python 3.8 or later with the standard `tkinter`, on Tcl/Tk 8.6 or 9 (Debian/Ubuntu: `sudo apt install python3-tk`).
+  Each wheel holds an extension for Tcl 8.6 and one for Tcl 9, and the one matching your `tkinter` is loaded, so
+  Homebrew's Python and Fedora's (Tcl/Tk 9) work as well as the python.org one (Tcl/Tk 8.6). On Tcl 9, tuitk reports the
+  same Tk version as the Tcl it runs in, as Tk itself does
 - Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal. macOS: Terminal.app, iTerm2 and
   so on (see [Terminals](usage.md#terminals))
 

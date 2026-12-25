@@ -14,7 +14,10 @@ pip install tuitkinter
 
 必要なもの:
 
-- Python 3.8以降と、標準の`tkinter`、Tcl/Tk 8.6(Debian/Ubuntuでは`sudo apt install python3-tk`)
+- Python 3.8以降と、標準の`tkinter`(Tcl/Tk 8.6か9。Debian/Ubuntuでは`sudo apt install python3-tk`)。
+  wheelにはTcl 8.6用とTcl 9用の拡張が入っていて、`tkinter`に合う方を読み込みます。python.org版のPython(Tcl/Tk 8.6)
+  のほか、HomebrewやFedoraのPython(Tcl/Tk 9)でも使えます。Tcl 9の上では、本物のTkと同じく、動いているTclと同じ
+  Tkの版を名乗ります
 - Linuxではxterm互換の端末。Windowsではコマンドプロンプトか Windows Terminal。macOSではターミナル.appやiTerm2など
   ([端末](usage.md#端末)を参照)
 

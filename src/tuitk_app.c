@@ -1237,6 +1237,7 @@ int Tuitk_Init(Tcl_Interp *interp)
     App *app;
     Tcl_DString ds;
     const char *argv0, *slash;
+    char tkVersion[16], tkPatchLevel[24];
     int i, code;
 
 #ifdef USE_TCL_STUBS
@@ -1288,8 +1289,21 @@ int Tuitk_Init(Tcl_Interp *interp)
     RegisterWidgets(app, tuiPanedClasses);
     RegisterWidgets(app, tuiCanvasClasses);
 
-    Tcl_SetVar(interp, "tk_version", TUITK_TK_VERSION, TCL_GLOBAL_ONLY);
-    Tcl_SetVar(interp, "tk_patchLevel", TUITK_TK_PATCH_LEVEL, TCL_GLOBAL_ONLY);
+    /* 名乗るTkの版。本物のTkは動いているTclと同じ版なので、Tcl 9以降ではTclの版に合わせる
+     * (tkinterは、作ったときのtk.hの版とtk_versionが違うと止まる)。8.6では8.6のまま。 */
+    {
+        int major, minor;
+        Tcl_GetVersion(&major, &minor, NULL, NULL);
+        if (major >= 9) {
+            snprintf(tkVersion, sizeof tkVersion, "%d.%d", major, minor);
+            snprintf(tkPatchLevel, sizeof tkPatchLevel, "%d.%d.0", major, minor);
+        } else {
+            strcpy(tkVersion, TUITK_TK_VERSION);
+            strcpy(tkPatchLevel, TUITK_TK_PATCH_LEVEL);
+        }
+    }
+    Tcl_SetVar(interp, "tk_version", tkVersion, TCL_GLOBAL_ONLY);
+    Tcl_SetVar(interp, "tk_patchLevel", tkPatchLevel, TCL_GLOBAL_ONLY);
 
     Tcl_DStringInit(&ds);
     for (i = 0; tuiLibraryScript[i]; i++) {
@@ -1322,7 +1336,7 @@ int Tuitk_Init(Tcl_Interp *interp)
     app->root->className[0] = (char)toupper((unsigned char)app->root->className[0]);
     TuiFocus_Activate(app, app->root);
     Tcl_ResetResult(interp);
-    if (Tcl_PkgProvide(interp, "Tk", TUITK_TK_PATCH_LEVEL) != TCL_OK) {
+    if (Tcl_PkgProvide(interp, "Tk", tkPatchLevel) != TCL_OK) {
         return TCL_ERROR;
     }
     return Tcl_PkgProvide(interp, "tuitk", TUITK_VERSION);

@@ -14,6 +14,8 @@ else
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq tcl-dev >/dev/null
 fi
 PYTHON=/opt/python/cp312-cp312/bin/python
+# Tcl 9用の拡張も入れる(Tcl 9の公式のソースから、要る部分だけを取ってきて作る)
+make python-tcl9 PYTHON="$PYTHON"
 make wheel PYTHON="$PYTHON"
 
 # 名前どおりのglibcしか要求していないことと、同梱の要る共有ライブラリが無いことを確かめる(repairはしない)。

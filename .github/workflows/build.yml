@@ -91,6 +91,10 @@ jobs:
           python3 -m pip install --target "$RUNNER_TEMP/site" dist/*.whl
           TUITKINTER_PATH="$RUNNER_TEMP/site" .github/run-and-annotate.sh "wheelのテスト(${{ matrix.arch }})" python3 test/test_python.py
 
+      # FedoraのPythonはtkinterがTcl/Tk 9なので、wheelの中のTcl 9用の拡張(libtuitk9.so)を試せる
+      - name: Tcl 9のPython(Fedora)にwheelを入れてテストする
+        run: .github/run-and-annotate.sh "wheelのテスト(Tcl 9、${{ matrix.arch }})" docker run --rm -e LANG=C.UTF-8 -v "$PWD:/io" -w /io fedora:latest .github/test-wheel.sh
+
       - uses: actions/upload-artifact@v7
         with:
           name: dist-linux-${{ matrix.arch }}
@@ -182,6 +186,7 @@ jobs:
 
       - name: wheelとsdistを作る
         run: |
+          make python-tcl9 PYTHON=/mingw64/bin/python3
           make wheel PYTHON=/mingw64/bin/python3
           make sdist PYTHON=/mingw64/bin/python3
 
@@ -205,7 +210,8 @@ jobs:
           path: dist/*-win_amd64.whl
           if-no-files-found: error
 
-  # macOS(Apple Silicon)。HomebrewのTcl 8.6(tcl-tk@8)でビルドしてテストし、python.org版のPythonにwheelを入れてテストする。
+  # macOS(Apple Silicon)。HomebrewのTcl 8.6(tcl-tk@8)でビルドしてテストし、python.org版のPython(Tcl 8.6)と、
+  # HomebrewのPython(Tcl 9)にwheelを入れてテストする。
   # 動く最も古いmacOSは11(MACOSX_DEPLOYMENT_TARGET)。Intelのmacはsdistから入れる。
   macos:
     runs-on: macos-latest
@@ -230,7 +236,9 @@ jobs:
         run: .github/run-and-annotate.sh "Tclのテスト(macOS)" make test
 
       - name: wheelを作る
-        run: .github/run-and-annotate.sh "wheelを作る(macOS)" make wheel PYTHON="${{ steps.python.outputs.python-path }}"
+        run: |
+          make python-tcl9 PYTHON="${{ steps.python.outputs.python-path }}"
+          .github/run-and-annotate.sh "wheelを作る(macOS)" make wheel PYTHON="${{ steps.python.outputs.python-path }}"
 
       - name: wheelを入れてテストする
         env:
@@ -238,6 +246,15 @@ jobs:
         run: |
           "$PY" -m pip install --target "$RUNNER_TEMP/site" dist/*.whl
           TUITKINTER_PATH="$RUNNER_TEMP/site" .github/run-and-annotate.sh "wheelのテスト(macOS)" "$PY" test/test_python.py
+
+      # HomebrewのPythonはtkinterがTcl/Tk 9(tcl-tk)なので、wheelの中のTcl 9用の拡張を試せる
+      - name: HomebrewのPython(Tcl 9)にwheelを入れてテストする
+        run: |
+          brew install python-tk@3.13
+          PY="$(brew --prefix python@3.13)/bin/python3.13"
+          "$PY" -c 'import _tkinter; print("Tcl", _tkinter.TCL_VERSION)'
+          "$PY" -m pip install --break-system-packages --target "$RUNNER_TEMP/site-brew" dist/*.whl
+          TUITKINTER_PATH="$RUNNER_TEMP/site-brew" .github/run-and-annotate.sh "wheelのテスト(macOS、Tcl 9)" "$PY" test/test_python.py
 
       - uses: actions/upload-artifact@v7
         with:
