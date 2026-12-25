@@ -108,3 +108,10 @@ test attach-2.5 {5回続けて間違えると、正しいパスワードでも�
     for {set attachI 0} {$attachI < 5} {incr attachI} {attachRun "expr 1\n" wrong}
     attachRun "expr 1\n" secret
 } -cleanup {attachCleanup} -result {1 {too many wrong passwords: try again later}}
+
+test attach-2.6 {つないだ側のexit、quit、detachは切るだけで、つないだ先は動き続ける。数は終了コードになる} -body {
+    tuitk::attach listen $attachName -password secret
+    set attachR [list [attachRun "puts bye; exit 3\nexpr 1\n" secret] [attachRun "if 1 {catch {quit}}\n" secret] \
+                     [attachRun "detach 2\n" secret] [attachRun "exit abc\n" secret]]
+    lappend attachR [info commands ::quit] [info commands ::detach] [llength [info commands ::exit]]
+} -cleanup {attachCleanup} -result {{3 bye} {0 {}} {2 {}} {1 {expected integer but got "abc"}} {} {} 1}

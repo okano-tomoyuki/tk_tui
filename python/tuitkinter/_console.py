@@ -2,6 +2,7 @@
 
 コンソールの画面はtuitkのTcl(console show)が持ち、ここは入力を評価する部分だけを渡す。
 """
+import builtins
 import code
 import contextlib
 import io
@@ -47,6 +48,34 @@ class _NoInput(io.TextIOBase):
     read = readline
 
 
+class _Detach:
+    """つないだ側から評価している間のexit、quit、detach。呼ぶと切る(つないだ先は動き続ける)。"""
+
+    def __init__(self, name, called):
+        self.name = name
+        self.called = called   # 呼ばれたらSystemExitを入れる。プログラムが捕まえても切る
+
+    def __repr__(self):
+        return "Use %s() to detach" % self.name
+
+    def __call__(self, code=None):
+        e = SystemExit(code)
+        self.called.append(e)
+        raise e
+
+
+_DETACH_NAMES = ("exit", "quit", "detach")
+
+
+def _exit_code(e, out):
+    if e.code is None:
+        return 0
+    if isinstance(e.code, int):
+        return e.code
+    print(e.code, file=out)
+    return 1
+
+
 def install(tk, namespace=None):
     """tkのコンソールで、Pythonを評価するようにする。
 
@@ -59,12 +88,35 @@ def install(tk, namespace=None):
         interp.locals = namespace if namespace is not None else sys.modules["__main__"].__dict__
         interp.failed = False
         out = io.StringIO()
+        remote = tk.getvar("::tuitk::console::remote") in (1, "1", True)
+        if remote and source.strip() in _DETACH_NAMES:
+            return ("detach", "", 0)
+        saved = {}
+        called = []
+        if remote:
+            for name in _DETACH_NAMES:
+                saved[name] = getattr(builtins, name, None)
+                setattr(builtins, name, _Detach(name, called))
         stdin, sys.stdin = sys.stdin, _NoInput()
         try:
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
-                more = interp.runsource(source, "<console>", "single")
+                try:
+                    more = interp.runsource(source, "<console>", "single")
+                except SystemExit as e:
+                    if not remote:
+                        raise
+                    status = _exit_code(e, out)
+                    return ("detach", out.getvalue(), status)
         finally:
             sys.stdin = stdin
+            for name, value in saved.items():
+                if value is None:
+                    delattr(builtins, name)
+                else:
+                    setattr(builtins, name, value)
+        if called:
+            status = _exit_code(called[0], out)
+            return ("detach", out.getvalue(), status)
         if more:
             return ("ok", "", 1)
         return ("error" if interp.failed else "ok", out.getvalue(), 0)

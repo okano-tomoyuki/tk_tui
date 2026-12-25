@@ -66,8 +66,9 @@ name, `--allow-attach` uses the application name and the process id (`app.tcl-12
 `TUITK_ATTACH=name` does the same as `--allow-attach`.
 
 While a client is attached, `attached` is shown at the bottom right of the screen. One client can attach at a time.
-Commands run between the program's own events, like the console's, so `exit` ends the attached program. Close the
-console to detach.
+Commands run between the program's own events, like the console's. In the client, `exit`, `quit` and `detach`
+detach and leave the program running, even when called from inside a procedure or a `catch`; `exit 3` makes the
+client exit with status 3. Closing the console also detaches. To end the program itself, use `destroy .`.
 
 Only the same user on the same machine can connect. On Linux, the program listens on an abstract Unix socket, with
 no file. On macOS, it listens on a Unix socket in a directory only you can read. On Windows, it listens on a named

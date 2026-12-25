@@ -62,7 +62,9 @@ python3 -m tuitkinter --console app.py  # 動いているapp.pyで、F12でコ�
 ```
 
 `--allow-attach`を付けると、動いているプログラムに別の端末からつないで、同じようにPythonを実行できます。仕組みと
-環境変数は`tuish`と同じです([別の端末からつなぐ](usage.md#別の端末からつなぐ))。
+環境変数は`tuish`と同じです([別の端末からつなぐ](usage.md#別の端末からつなぐ))。つないだ側の`exit()`、`quit()`、
+`detach()`、`sys.exit()`は切るだけで、プログラムは動き続けます。プログラム自身を終わらせるには`root.destroy()`を
+使います。
 
 ```sh
 TUITK_ATTACH_PASSWORD=secret python3 -m tuitkinter --allow-attach=demo app.py  # 一方の端末で

@@ -63,7 +63,8 @@ python3 -m tuitkinter --console app.py  # F12 opens and closes a console in the 
 
 With `--allow-attach`, you can attach to the running program from another terminal and run Python in it, in the same
 way. It works as for `tuish` ([Attaching from another terminal](usage.md#attaching-from-another-terminal)), with the
-same environment variables:
+same environment variables. In the client, `exit()`, `quit()`, `detach()` and `sys.exit()` detach and leave the
+program running; to end the program itself, use `root.destroy()`.
 
 ```sh
 TUITK_ATTACH_PASSWORD=secret python3 -m tuitkinter --allow-attach=demo app.py  # in one terminal

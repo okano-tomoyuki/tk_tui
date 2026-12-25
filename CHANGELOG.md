@@ -14,7 +14,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
   supported
 - Attach to a running program from another terminal on the same machine and run Tcl or Python in it:
   `--allow-attach` in the program, `--attach` in the other terminal. Protected by the operating system's user
-  accounts and a password (`TUITK_ATTACH_PASSWORD`), or a generated one shown on the screen
+  accounts and a password (`TUITK_ATTACH_PASSWORD`), or a generated one shown on the screen. `exit`, `quit` and
+  `detach` in the client detach and leave the program running
 - The title of the front window (`wm title`) is shown as the title of the terminal, the console window or the browser
   tab (`TUITK_TITLE=off` to disable)
 - `<FocusIn>` and `<FocusOut>` when the terminal, the console window or the browser tab gains or loses focus
