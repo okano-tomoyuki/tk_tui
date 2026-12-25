@@ -385,7 +385,7 @@ class TerminalOutput(unittest.TestCase):
             os.write(2, b"os-error\\n")
             if sys.argv[1:] == ["crash"]: os.kill(os.getpid(), 11)
             r.after(50, r.destroy)
-        r.after(50, work); r.mainloop()
+        r.update(); r.after(50, work); r.mainloop()      # 画面が開いてから(遅い機械やqemuでは、開くまでに50msより長くかかる)
         """
 
     def run_in_pty(self, *args, **env):
@@ -454,7 +454,7 @@ class TerminalOutput(unittest.TestCase):
         app = """
             import tkinter as tk
             r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
-            r.after(500, lambda: (print("width", r.tk.call("tuitk::ambiguous"), repr(e.get())), r.destroy()))
+            r.update(); r.after(500, lambda: (print("width", r.tk.call("tuitk::ambiguous"), repr(e.get())), r.destroy()))
             r.mainloop()
             """
         for reply, width in ((b"\033[1;3R", 2), (b"\033[1;2R", 1), (b"", 1)):
@@ -472,9 +472,10 @@ class TerminalOutput(unittest.TestCase):
             import tkinter as tk
             r = tk.Tk(); r.title("Main\tWindow")
             def dialog():
-                t = tk.Toplevel(r); t.title("Dialog \u6771\u4eac")
-                r.after(100, lambda: (t.destroy(), r.after(100, lambda: (r.title("\u6771" * 100 + "x"), r.after(100, r.destroy)))))
-            r.after(100, dialog); r.mainloop()
+                t = tk.Toplevel(r); t.title("Dialog \u6771\u4eac"); r.update()
+                r.after(100, lambda: (t.destroy(), r.update(), r.after(100, lambda: (r.title("\u6771" * 100 + "x"), r.update(), r.after(100, r.destroy)))))
+            # 題名を変えるたびに描く(遅い機械やqemuでも、途中の題名を飛ばさない)
+            r.update(); r.after(100, dialog); r.mainloop()
             """
         code, text = self.pty(app)
         self.assertEqual(code, 0)
@@ -494,7 +495,7 @@ class TerminalOutput(unittest.TestCase):
             r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
             e.bind("<FocusOut>", lambda ev: print("out", repr(r.focus_get())))
             e.bind("<FocusIn>", lambda ev: print("in", r.focus_get()))
-            r.after(500, r.destroy); r.mainloop()
+            r.update(); r.after(500, r.destroy); r.mainloop()
             """
         code, text = self.pty(app, send=b"\033[O\033[I")
         self.assertEqual(code, 0)

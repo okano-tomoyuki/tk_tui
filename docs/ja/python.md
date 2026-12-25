@@ -23,9 +23,11 @@ wheelはPythonの版によらず、環境ごとに1つです。
 | 環境 | 配布物 |
 |---|---|
 | Linux x86_64、ARM64(glibc 2.17以降。今使われているほぼすべてのディストリビューション) | wheel |
+| Linux 32ビットARM、armv7l(glibc 2.28以降。Raspberry Pi OS、Debian 10以降など) | wheel |
+| Linux x86_64、ARM64、armv7lでmusl 1.2以降(Alpine Linux 3.13以降など) | wheel |
 | Windows x64(python.org版のPython) | wheel |
 | macOS 11以降、Apple Silicon | wheel |
-| それ以外(MSYS2版のPython、muslのLinuxなど) | pipがsdistからビルドする |
+| それ以外(MSYS2版のPythonなど) | pipがsdistからビルドする |
 
 sdistからのビルドには、Cコンパイラ、make、pkg-config、Tclの開発用ファイルが要ります
 (Debian/Ubuntu: `sudo apt install build-essential pkg-config tcl-dev`、
