@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define TUITK_VERSION "0.2.0"
+#define TUITK_VERSION "0.3.0"
 
 /* 互換対象とするTkのバージョン。Tcl 8.6で動くとき、package provide Tk と tk_version に使う。
  * Tcl 9以降では、動いているTclと同じ版を名乗る(本物のTkと同じ)。 */
