@@ -353,6 +353,41 @@ class TerminalOutput(unittest.TestCase):
         self.assertNotIn("\033[6n", text)
         self.assertIn("width 2 ''", text)
 
+    def test_title(self):
+        """手前の窓の題名を端末の題名にし、終わるときに元の題名を戻すよう頼む"""
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); r.title("Main\tWindow")
+            def dialog():
+                t = tk.Toplevel(r); t.title("Dialog \u6771\u4eac")
+                r.after(100, lambda: (t.destroy(), r.after(100, lambda: (r.title("\u6771" * 100 + "x"), r.after(100, r.destroy)))))
+            r.after(100, dialog); r.mainloop()
+            """
+        code, text = self.pty(app)
+        self.assertEqual(code, 0)
+        titles = re.findall("\033\\]2;([^\007]*)\007", text)
+        # 長い題名は、文字の途中で切らない(バイト数で252まで)
+        self.assertEqual(titles, ["MainWindow", "Dialog \u6771\u4eac", "MainWindow", "\u6771" * 84])
+        self.assertLess(text.index("\033[22;0t"), text.index("\033]2;"))
+        self.assertGreater(text.rindex("\033[23;0t"), text.rindex("\033]2;"))
+        code, text = self.pty(app, env={"TUITK_TITLE": "off"})
+        self.assertEqual(code, 0)
+        self.assertNotIn("\033]2;", text)
+
+    def test_focus(self):
+        """端末にフォーカスの知らせを頼み、届いた知らせを<FocusOut>と<FocusIn>にする"""
+        app = """
+            import tkinter as tk
+            r = tk.Tk(); e = tk.Entry(r); e.pack(); e.focus_set()
+            e.bind("<FocusOut>", lambda ev: print("out", repr(r.focus_get())))
+            e.bind("<FocusIn>", lambda ev: print("in", r.focus_get()))
+            r.after(500, r.destroy); r.mainloop()
+            """
+        code, text = self.pty(app, send=b"\033[O\033[I")
+        self.assertEqual(code, 0)
+        self.assertIn("\033[?1004h", text)
+        self.assertIn("out None\nin .!entry", text.replace("\r\n", "\n"))   # 画面を閉じた後に、ためた出力が出る
+
     def test_frame_rate(self):
         app = """
             import time, tkinter as tk

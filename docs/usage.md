@@ -52,6 +52,12 @@ Option key in iTerm2.
 through the terminal (OSC 52), so it works only in terminals that support it. Inside tmux, `set -g set-clipboard on`
 is required. Pasting from the terminal (Ctrl+Shift+V and so on) arrives as a single paste, newlines included.
 
+**Title and focus.** The title of the front window (`wm title`) becomes the title of the terminal tab, the console
+window or the browser tab, and the original title is restored on exit where the terminal supports it (xterm, tmux and
+others). `TUITK_TITLE=off` leaves the title alone. In terminals that report focus (most modern terminals; tmux needs
+`set -g focus-events on`), and in the browser, switching to another window sends `<FocusOut>` to the focused widget
+and `focus` returns an empty string, as in Tk. Coming back sends `<FocusIn>` to the same widget.
+
 The screen is sent to the terminal at most 60 times per second (`TUITK_MAX_FPS`).
 
 ## Keyboard and mouse
@@ -172,6 +178,7 @@ tuitk (plus libm on Linux) instead of libtk.
 | `TUITK_AMBIGUOUS` | `1` `2` | Width of ambiguous-width characters in the terminal (asked automatically) |
 | `TUITK_ROOT` | `zoomed` `fullscreen` | Make the first window fill the terminal |
 | `TUITK_TASKBAR` | `on` `off` `auto` | When to show the taskbar |
+| `TUITK_TITLE` | `off` | Do not change the title of the terminal or the console window |
 | `TUITK_MAX_FPS` | number | Maximum screen updates per second (default 60, `0` for no limit) |
 | `TUITK_OUTPUT` | `pass` | Write standard output and standard error directly while the screen is in use |
 | `TUITK_CONSOLE` | `new` | Windows: open a separate console window when not started from a console |

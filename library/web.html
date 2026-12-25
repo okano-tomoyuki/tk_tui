@@ -205,6 +205,9 @@ function placeCursor() {
 }
 
 ws.onopen = () => { sendSize(); ime.focus(); };
+// ページ(タブ)のフォーカスを、端末のフォーカスと同じく知らせる
+window.addEventListener("focus", () => send("focus 1"));
+window.addEventListener("blur", () => send("focus 0"));
 ws.onmessage = (ev) => {
   const touched = new Set();
   for (const m of JSON.parse(ev.data)) {
@@ -218,6 +221,8 @@ ws.onmessage = (ev) => {
     else if (m.t === "beep") {
       screen.style.filter = "invert(1)";
       setTimeout(() => { screen.style.filter = ""; }, 80);
+    } else if (m.t === "title") {
+      document.title = m.s;
     } else if (m.t === "clip") {
       if (navigator.clipboard) navigator.clipboard.writeText(m.s).catch(() => {});
     } else if (m.t === "end") { ended = true; showStatus("アプリケーションが終了しました"); }

@@ -40,7 +40,8 @@ typedef enum TuiInputType {
     TUI_IN_WHEEL,
     TUI_IN_RESIZE,
     TUI_IN_PASTE,          /* 端末の貼り付け(bracketed paste)。textに中身が入る */
-    TUI_IN_KEYUP           /* キーを離した。中身はKEYと同じ。届けられる環境だけが送る */
+    TUI_IN_KEYUP,          /* キーを離した。中身はKEYと同じ。届けられる環境だけが送る */
+    TUI_IN_FOCUS           /* 端末(や窓)がフォーカスを得た(buttonが1)、失った(0)。届けられる環境だけが送る */
 } TuiInputType;
 
 typedef struct TuiInput {
@@ -49,7 +50,7 @@ typedef struct TuiInput {
     char keysym[16];       /* KEY・KEYUP: 文字でないキーのTk keysym名("Return"等) */
     unsigned int mods;
     int x, y;
-    int button;            /* PRESS / RELEASE */
+    int button;            /* PRESS / RELEASE。FOCUSでは、得たら1、失ったら0 */
     int delta;             /* WHEEL: 上が+120、下が-120 */
     char *text;            /* PASTE: mallocしたUTF-8の文字列。受け取った側がfreeする */
 } TuiInput;
@@ -74,6 +75,8 @@ typedef struct TuiBackend {
      * 呼ぶ関数を受け取る。startより前に呼ばれる。NULLなら使わない。
      */
     void (*notify)(void (*ready)(void));
+    /* 端末のタブや窓の題名を変える(UTF-8、制御文字は含まない)。できなければNULL。stopで元に戻す */
+    void (*set_title)(const char *utf8);
 } TuiBackend;
 
 extern const TuiBackend tuiAnsiBackend;       /* POSIXのみ */

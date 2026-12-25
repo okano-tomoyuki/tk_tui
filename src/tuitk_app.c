@@ -230,6 +230,12 @@ static void UpdateIdle(ClientData cd)
         }
         TuiTaskbar_Draw(app, sw, sh);
         TuiScreen_End();
+        {
+            Win *t = app->activeTop && !(app->activeTop->flags & WF_DEAD) ? app->activeTop : app->root;
+            if (t) {
+                TuiScreen_SetTitle(t->top->title ? t->top->title : t->name);
+            }
+        }
     }
     Tcl_Release(app);
 }
@@ -980,14 +986,16 @@ static int CellCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const o
  * tuitk::inject key|keyup keysym|文字 ?mods?      keyupはキーを離したこと
  * tuitk::inject press|release button x y / motion x y / wheel delta x y
  * tuitk::inject resize ?幅 高さ?      大きさを指定できるのはheadlessのときだけ(テスト用)
+ * tuitk::inject focus 1|0            端末がフォーカスを得た、失った
  * tuitk::inject raw バイト列 ?バイト列 ...?      端末が送る並び。引数の境目で、続きを待つのをやめる
  * バックエンドから届いたのと同じ経路で入力を流す。
  */
 static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const objv[])
 {
-    static const char *const kinds[] = {"key", "keyup", "press", "release", "motion", "wheel", "resize", "raw", NULL};
-    static const TuiInputType types[] = {TUI_IN_KEY,    TUI_IN_KEYUP, TUI_IN_PRESS,  TUI_IN_RELEASE,
-                                         TUI_IN_MOTION, TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_KEY};
+    static const char *const kinds[] = {"key",   "keyup",  "press", "release", "motion",
+                                        "wheel", "resize", "focus", "raw",     NULL};
+    static const TuiInputType types[] = {TUI_IN_KEY,   TUI_IN_KEYUP,  TUI_IN_PRESS, TUI_IN_RELEASE, TUI_IN_MOTION,
+                                         TUI_IN_WHEEL, TUI_IN_RESIZE, TUI_IN_FOCUS, TUI_IN_KEY};
     App *app = (App *)cd;
     TuiInput in;
     int k, v[3] = {0, 0, 0}, i, need = 0;
@@ -1048,12 +1056,16 @@ static int InjectCmd(ClientData cd, Tcl_Interp *interp, int objc, Tcl_Obj *const
             }
         }
     } else {
-        need = in.type == TUI_IN_RESIZE ? (objc == 4 ? 2 : 0) : in.type == TUI_IN_MOTION ? 2 : 3;
+        need = in.type == TUI_IN_RESIZE   ? (objc == 4 ? 2 : 0)
+               : in.type == TUI_IN_FOCUS  ? 1
+               : in.type == TUI_IN_MOTION ? 2
+                                          : 3;
         if (objc != 2 + need) {
             Tcl_WrongNumArgs(interp, 2, objv,
-                             in.type == TUI_IN_RESIZE ? "?width height?"
-                             : need == 3              ? "value x y"
-                                                      : "x y");
+                             in.type == TUI_IN_RESIZE  ? "?width height?"
+                             : in.type == TUI_IN_FOCUS ? "1|0"
+                             : need == 3               ? "value x y"
+                                                       : "x y");
             return TCL_ERROR;
         }
         for (i = 0; i < need; i++) {

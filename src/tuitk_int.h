@@ -69,6 +69,7 @@ void TuiScreen_Beep(void);
 int TuiScreen_Poll(TuiInput *in);
 const TuiCell *TuiScreen_Cell(int x, int y);                        /* 最後に送出した内容 */
 void TuiScreen_SetClipboard(const char *s, size_t n);
+void TuiScreen_SetTitle(const char *s);                             /* 変わったときだけバックエンドへ送る */
 char *TuiScreen_GetClipboard(void);                                 /* mallocした文字列か、NULL */
 
 void TuiDraw_Fill(Draw *d, int x, int y, int w, int h, int fg, int bg, int attr);
@@ -413,6 +414,7 @@ struct App {
     Win *firstTop;
     Win *activeTop;
     Win *focus;
+    int unfocused; /* 端末そのものがフォーカスを失っている。この間focusはNULL */
     Win *grab;
     int grabGlobal;
     Win *pressWin; /* ボタンを押したウィンドウ(離すまで入力を独占) */
@@ -562,6 +564,7 @@ void TuiEvent_Key(App *app, Win *w, const char *keysym, unsigned int ch, unsigne
 void TuiFocus_Set(App *app, Win *w);
 void TuiFocus_Activate(App *app, Win *top); /* topがNULLなら最前面を選ぶ */
 void TuiFocus_Forget(App *app, Win *w);
+void TuiFocus_App(App *app, int has);       /* 端末そのもののフォーカスを得た、失った */
 void TuiWm_Close(Win *top); /* WM_DELETE_WINDOW */
 void TuiWm_Show(Win *top); /* 元に戻して手前に出し、フォーカスを移す */
 void TuiWm_Iconify(Win *top);
