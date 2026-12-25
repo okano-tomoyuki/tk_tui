@@ -260,6 +260,63 @@ class Testing(unittest.TestCase):
             """, "hi\ntuitkinter True\n", module=True)
 
 
+class Console(unittest.TestCase):
+    maxDiff = None
+    """画面の中のコンソールで、Pythonを評価する(python -m tuitkinter --console)"""
+
+    def test_console(self):
+        rc, out, err = run("""
+            import tkinter as tk
+            r = tk.Tk()
+            value = 20
+            def inject(*keys):
+                for k in keys:
+                    r.tk.call("tuitk::inject", "key", *k.split())
+                r.update()
+            def type_line(s):
+                for ch in s:
+                    r.tk.call("tuitk::inject", "key", ch)
+                inject("Return")
+            inject("F12")
+            for line in ("value + 1", "value = 2; print('printed')", "def f(x):", "    return x * value", "", "f(5)",
+                         "1/0", "import tkinter; tkinter is tk", "input()", "if True"):
+                type_line(line)
+            text = r.tk.call(".tuitk_console.t", "get", "1.0", "end")
+            print(text.rstrip())
+            print("errors", r.tk.call(".tuitk_console.t", "tag", "ranges", "error") != (), "value", value)
+            """, module=["--console"])
+        self.assertEqual(rc, 0, err)
+        # 構文エラーの表示はPythonの版で違うので、そこは種類だけを確かめる
+        out, _, syntax = out.partition(">>> if True\n")
+        self.assertIn("SyntaxError", syntax)
+        self.assertTrue(syntax.endswith(">>>\nerrors True value 2\n"), syntax)
+        self.assertEqual(out, textwrap.dedent("""\
+            >>> value + 1
+            21
+            >>> value = 2; print('printed')
+            printed
+            >>> def f(x):
+            ...     return x * value
+            ... 
+            >>> f(5)
+            10
+            >>> 1/0
+            Traceback (most recent call last):
+              File "<console>", line 1, in <module>
+            ZeroDivisionError: division by zero
+            >>> import tkinter; tkinter is tk
+            True
+            >>> input()
+            Traceback (most recent call last):
+              File "<console>", line 1, in <module>
+            RuntimeError: standard input is not available in the console (the terminal is used by the screen)
+            """))
+
+    def test_help(self):
+        rc, out, err = run("", module=["--help"])
+        self.assertEqual((rc, out.splitlines()[0][:26]), (0, "usage: python -m tuitkinte"), err)
+
+
 @unittest.skipIf(os.name == "nt", "端末(pty)はPOSIXだけ")
 class TerminalOutput(unittest.TestCase):
     """本物の端末(pty)で、画面を使っている間の出力をためておくこと"""

@@ -51,6 +51,16 @@ python3 -m tuitkinter --root zoomed app.py      # fill the terminal (normal, zoo
 With `python3 -m tuitkinter`, everything is shown in the terminal, including what libraries use. Output of `print`
 while the screen is in use is shown after the program ends.
 
+Without a program, `python3 -m tuitkinter` opens an empty window and a Python console, where `tk` (tkinter) and
+`root` are ready to use. With `--console`, F12 opens a Python console in the running program: code runs in the
+program's own namespace (its global variables), between its events, and `print` output appears in the console.
+`input()` is an error there, because the terminal is used by the screen.
+
+```sh
+python3 -m tuitkinter                   # an empty window and a Python console
+python3 -m tuitkinter --console app.py  # F12 opens and closes a console in the running app.py
+```
+
 ## Replacing the import
 
 To switch in the program itself, replace the import:

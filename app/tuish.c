@@ -1,22 +1,53 @@
 /*
- * tuish.c -- wishに相当するシェル。  使い方: tuish script.tcl ?arg ...?
+ * tuish.c -- wishに相当するシェル。  使い方: tuish ?--console? ?script.tcl ?arg ...??
  *
  * スクリプトは、OSの文字コードに関わらずUTF-8として読む(Tcl 9のtclshと同じ)。
- * 標準入力は画面の操作に使うため、wishのような対話モードは持たない。
+ * 標準入力は画面の操作に使うため、対話は画面の中のコンソールで行う。スクリプトを渡さなければ、
+ * wishと同じく空の窓とコンソールを開く。--consoleを付けると、F12でコンソールを開け閉めできる。
  */
 #include <stdio.h>
 #include <string.h>
 #include "tuitk.h"
 
+static const char usage[] =
+    "usage: %s ?option ...? ?script.tcl ?arg ...??\n"
+    "\n"
+    "Runs a Tcl/Tk script in the terminal. Without a script, opens an empty window and a console.\n"
+    "\n"
+    "options:\n"
+    "  --console    F12 opens and closes a console to run Tcl commands in the running script\n"
+    "  --help       show this message\n";
+
+static Tcl_Obj *External(const char *s)
+{
+    Tcl_DString ds;
+    Tcl_Obj *o;
+    Tcl_ExternalToUtfDString(NULL, s, -1, &ds);
+    o = Tcl_NewStringObj(Tcl_DStringValue(&ds), -1);
+    Tcl_DStringFree(&ds);
+    return o;
+}
+
 int main(int argc, char **argv)
 {
     Tcl_Interp *interp;
-    Tcl_Obj *args, *path;
-    int i, code;
+    Tcl_Obj *args, *path = NULL;
+    int i, code, first = 1, console = 0;
 
-    if (argc < 2) {
-        fprintf(stderr, "usage: %s script.tcl ?arg ...?\n", argv[0]);
-        return 2;
+    for (; first < argc && strncmp(argv[first], "--", 2) == 0; first++) {
+        if (strcmp(argv[first], "--") == 0) {
+            first++;
+            break;
+        } else if (strcmp(argv[first], "--console") == 0) {
+            console = 1;
+        } else if (strcmp(argv[first], "--help") == 0) {
+            printf(usage, argv[0]);
+            return 0;
+        } else {
+            fprintf(stderr, "%s: unknown option %s\n", argv[0], argv[first]);
+            fprintf(stderr, usage, argv[0]);
+            return 2;
+        }
     }
     Tcl_FindExecutable(argv[0]);
     interp = Tcl_CreateInterp();
@@ -25,30 +56,30 @@ int main(int argc, char **argv)
         return 1;
     }
     args = Tcl_NewListObj(0, NULL);
-    for (i = 2; i < argc; i++) {
-        Tcl_DString ds;
-        Tcl_ExternalToUtfDString(NULL, argv[i], -1, &ds);
-        Tcl_ListObjAppendElement(NULL, args, Tcl_NewStringObj(Tcl_DStringValue(&ds), -1));
-        Tcl_DStringFree(&ds);
+    for (i = first + 1; i < argc; i++) {
+        Tcl_ListObjAppendElement(NULL, args, External(argv[i]));
     }
-    Tcl_SetVar(interp, "argv0", argv[1], TCL_GLOBAL_ONLY);
+    Tcl_SetVar2Ex(interp, "argv0", NULL, first < argc ? External(argv[first]) : External(argv[0]), TCL_GLOBAL_ONLY);
     Tcl_SetVar2Ex(interp, "argv", NULL, args, TCL_GLOBAL_ONLY);
-    Tcl_SetVar2Ex(interp, "argc", NULL, Tcl_NewIntObj(argc - 2), TCL_GLOBAL_ONLY);
-    Tcl_SetVar(interp, "tcl_interactive", "0", TCL_GLOBAL_ONLY);
+    Tcl_SetVar2Ex(interp, "argc", NULL, Tcl_NewIntObj(first < argc ? argc - first - 1 : 0), TCL_GLOBAL_ONLY);
+    Tcl_SetVar(interp, "tcl_interactive", first < argc ? "0" : "1", TCL_GLOBAL_ONLY);
 
     if (Tuitk_Init(interp) != TCL_OK) {
         fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
         return 1;
     }
-    {
-        Tcl_DString ds;
-        Tcl_ExternalToUtfDString(NULL, argv[1], -1, &ds);
-        path = Tcl_NewStringObj(Tcl_DStringValue(&ds), -1);
-        Tcl_DStringFree(&ds);
+    if (console && Tcl_Eval(interp, "::tuitk::console::BindKey") != TCL_OK) {
+        fprintf(stderr, "%s\n", Tcl_GetStringResult(interp));
+        return 1;
     }
-    Tcl_IncrRefCount(path);
-    code = Tcl_FSEvalFileEx(interp, path, "utf-8");
-    Tcl_DecrRefCount(path);
+    if (first < argc) {
+        path = External(argv[first]);
+        Tcl_IncrRefCount(path);
+        code = Tcl_FSEvalFileEx(interp, path, "utf-8");
+        Tcl_DecrRefCount(path);
+    } else {
+        code = Tcl_Eval(interp, "::tuitk::console::Interactive");
+    }
     if (code != TCL_OK) {
         const char *info = Tcl_GetVar(interp, "errorInfo", TCL_GLOBAL_ONLY);
         Tuitk_Shutdown();   /* 画面を戻してからでないと、メッセージが消えてしまう */

@@ -32,6 +32,22 @@ Anything written to standard output or standard error while the screen is in use
 processes and so on) is shown after the screen closes. To see output while debugging, `TUITK_OUTPUT=pass` writes it
 directly (the screen gets garbled).
 
+## Console
+
+Started without a script, `tuish` opens an empty window and a console, like `wish`. Type Tcl commands and see the
+window change as you go. Up and Down recall earlier commands, and closing the console (or `exit`) ends `tuish`.
+
+```sh
+build/make/tuish                          # an empty window and a console
+build/make/tuish --console app.tcl        # F12 opens and closes a console in the running script
+```
+
+With `--console`, F12 opens a console in a running script, to inspect and change it while it runs: commands are run
+in the global namespace, between the script's own events. Output of `puts` to standard output and standard error
+appears in the console. Reading standard input (`gets stdin`) is an error there, because the terminal is used by the
+screen. Scripts can also use Tk's `console` command (`console show`, `console hide`, `console title`,
+`console eval`).
+
 ## Terminals
 
 **Linux.** tuitk works in xterm-compatible terminals (most terminals, tmux, Windows Terminal and so on). The number of

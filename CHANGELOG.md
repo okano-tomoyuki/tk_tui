@@ -9,6 +9,8 @@ The library (`TUITK_VERSION` in `include/tuitk.h`) and the Python package `tuitk
 
 ### Added
 
+- A console in the screen, like `wish`: `tuish` and `python3 -m tuitkinter` without a script open an empty window and a
+  Tcl or Python console, and `--console` makes F12 open a console in a running program. Tk's `console` command
 - The title of the front window (`wm title`) is shown as the title of the terminal, the console window or the browser
   tab (`TUITK_TITLE=off` to disable)
 - `<FocusIn>` and `<FocusOut>` when the terminal, the console window or the browser tab gains or loses focus

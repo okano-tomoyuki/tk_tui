@@ -1,21 +1,26 @@
-"""python -m tuitkinter ?--pixels 幅x高さ? ?--root 状態? app.py ?引数...? / python -m tuitkinter ... -m モジュール ?引数...?"""
+"""python -m tuitkinter ?--pixels 幅x高さ? ?--root 状態? ?--console? app.py ?引数...? / ... -m モジュール ?引数...?
+
+引数が無ければ、空の窓とPythonのコンソールを開く。
+"""
 import os
 import re
 import runpy
 import sys
 import types
 
-from . import _loader
+from . import _console, _loader
 
 USAGE = """\
-usage: python -m tuitkinter [--pixels WxH] [--root STATE] (-m module | file.py) [args ...]
+usage: python -m tuitkinter [--pixels WxH] [--root STATE] [--console] [-m module | file.py] [args ...]
 
-Run an unmodified tkinter program in the terminal.
+Run an unmodified tkinter program in the terminal. Without a program, open an empty
+window and a Python console.
 
   --pixels WxH   treat one character cell as WxH pixels (for example 8x16).
                  Use it for programs that specify sizes in pixels.
   --root STATE   how to show the main window: normal (default), zoomed
-                 (fill the terminal) or fullscreen (no frame or title)."""
+                 (fill the terminal) or fullscreen (no frame or title).
+  --console      F12 opens and closes a Python console in the running program."""
 
 
 def fail(message):
@@ -40,8 +45,12 @@ def block_imagetk():
 
 def main():
     args = sys.argv[1:]
+    console = False
     while args and args[0].startswith("--") and args[0] not in ("--help",):
         option, equal, value = args.pop(0).partition("=")
+        if option == "--console" and not equal:
+            console = True
+            continue
         if option not in ("--pixels", "--root"):
             return fail("unknown option " + option)
         if not equal:
@@ -58,9 +67,15 @@ def main():
             _loader.pixelcell(*m.groups())
         except ValueError as e:
             return fail(str(e))
-    if not args or args[0] in ("-h", "--help"):
+    if args and args[0] in ("-h", "--help"):
         print(USAGE)
-        return 0 if args else 2
+        return 0
+    if not args:
+        block_imagetk()
+        _console.interactive()
+        return 0
+    if console:
+        _console.bind_key()
     if args[0] == "-m":
         if len(args) < 2:
             return fail("-m needs a module name")

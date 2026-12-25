@@ -1,0 +1,85 @@
+# 画面の中のコンソール(Tkのconsoleコマンド)
+
+proc conType {s} {
+    foreach ch [split $s ""] {
+        if {$ch eq "\n"} {tuitk::inject key Return} else {tuitk::inject key $ch}
+    }
+    update
+}
+proc conText {} {
+    string trimright [.tuitk_console.t get 1.0 end] \n
+}
+proc conCleanup {} {
+    destroy .tuitk_console
+    set ::tuitk::console::history {}
+    set ::tuitk::console::at 0
+    set ::tuitk::console::pending ""
+    cleanupWindows
+}
+
+test console-1.1 {console showで開き、Tclを評価して結果とputsの出力を出す} -body {
+    console show
+    update
+    conType "set x 6; puts hello; expr {\$x * 7}\n"
+    list [winfo ismapped .tuitk_console] [focus] [conText] [info exists ::x]
+} -cleanup {conCleanup; unset -nocomplain ::x} -result {1 .tuitk_console.t {% set x 6; puts hello; expr {$x * 7}
+hello
+42
+% } 1}
+
+test console-1.2 {続きが要る入力は次の行を待ち、エラーは赤で出す} -body {
+    console show
+    update
+    conType "proc twice v \{\nexpr \{\$v * 2\}\n\}\ntwice 4\nnosuch\n"
+    list [conText] [.tuitk_console.t tag names [.tuitk_console.t search invalid 1.0]]
+} -cleanup {conCleanup; rename twice {}} -result {{% proc twice v {
+> expr {$v * 2}
+> }
+% twice 4
+8
+% nosuch
+invalid command name "nosuch"
+% } error}
+
+test console-1.3 {履歴、プロンプトより前は書き換えられない} -body {
+    console show
+    update
+    conType "set a 1\nset b 2\n"
+    tuitk::inject key Up
+    tuitk::inject key Up
+    tuitk::inject key Down
+    update
+    set r [list [.tuitk_console.t get limit end-1c]]
+    .tuitk_console.t mark set insert 1.0
+    tuitk::inject key BackSpace
+    conType "x"
+    lappend r [.tuitk_console.t get limit end-1c] [string range [conText] 0 8]
+} -cleanup {conCleanup; unset -nocomplain ::a ::b} -result {{set b 2} {set b 2x} {% set a 1}}
+
+test console-1.4 {title、eval、hide。閉じるボタンでは隠すだけ} -body {
+    set r [console title]
+    console title "My Console"
+    console show
+    update
+    lappend r [wm title .tuitk_console] [console eval {namespace current}]
+    ::tuitk::console::Close
+    update
+    lappend r [winfo exists .tuitk_console] [winfo ismapped .tuitk_console]
+    console hide
+    lappend r [catch {console nosuch} msg] $msg
+} -cleanup {conCleanup; set ::tuitk::console::title ""} -match glob -result {* Console {My Console} ::tuitk::console 1 0 1 {bad option "nosuch": must be eval, hide, show, or title}}
+
+test console-1.5 {評価の後にputsが元に戻る。ファイルへのputsは素通し} -body {
+    console show
+    update
+    set f [makeFile {} console.out]
+    conType "set fh \[open [list $f] w\]; puts \$fh data; close \$fh; puts -nonewline stdout no\n"
+    set ch [open $f]; set data [read $ch]; close $ch
+    set tail [string range [conText] end-4 end]
+    conType "gets stdin\n"
+    list $data $tail [llength [info commands ::tuitk::console::Real*]] \
+        [info commands ::puts] [lindex [split [conText] \n] end-1]
+} -cleanup {conCleanup; removeFile console.out; unset -nocomplain ::fh} -result {{data
+} {no
+% } 0 ::puts {standard input is not available in the console (the terminal is used by the screen)}}
+

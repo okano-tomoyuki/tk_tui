@@ -51,6 +51,16 @@ python3 -m tuitkinter --root zoomed app.py      # 端末いっぱいに出す(no
 `python3 -m tuitkinter`で実行すると、使っているライブラリの分も含めて、すべて端末に表示されます。
 画面を使っている間の`print`は、終了後に表示されます。
 
+プログラムを渡さずに`python3 -m tuitkinter`を起動すると、空の窓とPythonのコンソールが開き、`tk`(tkinter)と`root`を
+すぐに使えます。`--console`を付けると、動いているプログラムの中でF12でPythonのコンソールが開きます。コードは
+プログラム自身の名前空間(グローバル変数)で、イベントの合間に実行し、`print`の出力はコンソールに出ます。
+端末は画面の操作に使っているので、`input()`はエラーになります。
+
+```sh
+python3 -m tuitkinter                   # 空の窓とPythonのコンソール
+python3 -m tuitkinter --console app.py  # 動いているapp.pyで、F12でコンソールを開け閉めする
+```
+
 ## importの置き換え
 
 プログラムの側で切り替えるときは、`import`を置き換えます。
