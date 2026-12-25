@@ -22,6 +22,8 @@ LICENSES = ("LICENSE", "thirdparty/LICENSE-tk.txt")
 # sdistに入れるもの。拡張のビルドに要る物だけで、デザイナーやテストは入れない。
 SDIST_FILES = ("Makefile", "pyproject.toml", "README.md") + LICENSES
 SDIST_DIRS = ("include", "src", "python")
+# wheelに入れるTclの拡張。Tcl 8.6用と、Tcl 9用(名前に9を付ける)。作ってあるものだけを入れる
+EXTENSIONS = ("libtuitk.so", "libtuitk9.so", "tuitk.dll", "tuitk9.dll")
 
 
 def _read(path):
@@ -83,12 +85,18 @@ def _mac_tag(library):
 def _platforms():
     """このOSで作れるwheelの環境名。最初のものが、今のPython用。"""
     platform = sysconfig.get_platform().replace("-", "_").replace(".", "_")
+    libraries = [os.path.join(PACKAGE, n) for n in sorted(os.listdir(PACKAGE)) if n in EXTENSIONS]
+    if not libraries:
+        raise RuntimeError("no extension in %s: run make python first" % PACKAGE)
     if sys.platform == "darwin":
-        return [_mac_tag(os.path.join(PACKAGE, "libtuitk.so"))]
+        return [_mac_tag(libraries[0])]
     if os.name != "nt":
         if not platform.startswith("linux_"):
             raise RuntimeError("tuitkinter does not support %s" % platform)
-        return [_linux_tag(os.path.join(PACKAGE, "libtuitk.so"), platform)]
+        # 拡張が2つあるときは、要求するglibc(musl)の版が新しい方に合わせる。manylinux_2_17_x86_64の(2, 17)で比べる
+        tags = [_linux_tag(library, platform) for library in libraries]
+        return [max(tags, key=lambda t: tuple(map(int, t.split("_")[1:3])) if t.startswith(("manylinux_", "musllinux_"))
+                    else (0, 0))]
     # DLLは同じで、pipが見る環境名だけが違う。
     tags = [platform, "win_amd64"]
     return tags[:1] if platform == "win_amd64" or not platform.startswith("mingw_x86_64") else tags
@@ -116,7 +124,7 @@ def _write(directory, platform):
         if name.endswith(".py"):
             with open(path, "rb") as f:
                 files["tuitkinter/" + name] = f.read()
-        elif name in ("libtuitk.so", "tuitk.dll"):
+        elif name in EXTENSIONS:
             files["tuitkinter/" + name] = _library(path)
     files[info + "/METADATA"] = _metadata().encode()
     files[info + "/WHEEL"] = ("Wheel-Version: 1.0\nGenerator: tuitkinter\nRoot-Is-Purelib: false\n"

@@ -23,7 +23,7 @@ used in the same process. With `python -m tuitkinter`, every use of tkinter in t
 
 Requirements:
 
-- Python 3.8 or later with the standard `tkinter` and Tcl 8.6 (Debian/Ubuntu: `sudo apt install python3-tk`)
+- Python 3.8 or later with the standard `tkinter`, on Tcl 8.6 or 9 (Debian/Ubuntu: `sudo apt install python3-tk`)
 - Linux: an xterm-compatible terminal. Windows: Command Prompt or Windows Terminal (not mintty)
 
 Output from `print` is shown after the program leaves the screen. `filedialog`, `messagebox` and `colorchooser`
